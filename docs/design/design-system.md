@@ -1,0 +1,55 @@
+# VeloAxis — Design System
+
+**Phiên bản:** 0.1 — Đề xuất.
+
+## 1. Định hướng
+
+Thương hiệu xe đạp hiện đại, thể thao, cao cấp. Storefront ưu tiên ảnh lớn và sản phẩm; Admin ưu tiên mật độ thông tin, khả năng thao tác và đọc số liệu. Giao diện sáng, tiếng Việt, giá VND.
+
+## 2. Design tokens
+
+| Token | Giá trị | Sử dụng |
+|---|---|---|
+| brand-dark | #111827 | Chữ chính, header tối |
+| brand-accent | #F97316 | Điểm nhấn thương hiệu |
+| primary | #C2410C | Nút chính chữ trắng |
+| surface | #FFFFFF | Card, nền nội dung |
+| background | #F3F4F6 | Nền phụ |
+| text-muted | #475569 | Chữ phụ |
+| border | #CBD5E1 | Viền |
+| success | #15803D | Thành công |
+| warning | #B45309 | Cảnh báo |
+| danger | #DC2626 | Lỗi |
+
+- Font: Barlow Condensed cho tiêu đề thương hiệu nếu hỗ trợ tiếng Việt; Be Vietnam Pro cho nội dung và fallback tiêu đề.
+- Cỡ chữ: 14–16px nội dung, 20–24px tiêu đề khối, 28–36px tiêu đề trang, 48–64px hero desktop.
+- Spacing: 4, 8, 12, 16, 24, 32, 48, 64px. Radius: 4px control, 8px card.
+- Logo chữ VELOAXIS; chưa chốt logo vector. Dùng ảnh xe nhất quán góc chụp, ảnh sản phẩm tỷ lệ 4:3; không nhúng chữ/giá vào ảnh.
+
+## 3. Layout
+
+| Thành phần | Quy ước |
+|---|---|
+| Storefront | Header, main, footer, chatbot widget; khung tối đa 1440px |
+| Auth | Hình thương hiệu bên trái, form bên phải; mobile chỉ ưu tiên form |
+| Account | Menu tài khoản và nội dung |
+| Checkout | Form và tóm tắt đơn |
+| Admin | Sidebar, topbar, vùng nội dung |
+
+Mobile dưới 640px: lưới 1–2 cột, form 1 cột, bộ lọc dạng drawer. Tablet 640–1023px: lưới 2 cột. Desktop từ 1024px: lưới catalog 3 cột, sidebar. Admin thu gọn menu, cuộn ngang bảng có kiểm soát; chatbot toàn màn hình trên mobile.
+
+## 4. Component dùng chung
+
+- Button, Input, Select, Checkbox, FormField, Modal, Drawer, Tabs, Badge, Toast.
+- ProductCard, Price, ImageGallery, VariantSelector, QuantityInput, StockBadge.
+- DataTable, Pagination, FilterBar, StatCard, StatusBadge, OrderTimeline.
+- ChatPanel, ChatMessage, ProductSuggestion, chatbot data table.
+- Loading/skeleton, EmptyState, ErrorState, ConfirmDialog.
+
+## 5. Quy chuẩn tương tác
+
+- Có keyboard navigation, focus rõ, label cho input, alt ảnh và thông báo lỗi cạnh trường.
+- Độ tương phản chữ thường tối thiểu 4.5:1; không dùng màu làm tín hiệu duy nhất. Không đặt chữ trắng trên cam accent nếu không đạt chuẩn.
+- Có loading, empty, error, disabled và retry phù hợp; chống submit lặp, giữ dữ liệu form khi lỗi.
+- Tiền VND theo locale vi-VN; thời gian Asia/Ho_Chi_Minh. Trạng thái hiển thị nhãn tiếng Việt nhất quán.
+- Tailwind CSS triển khai token tập trung; tái sử dụng component, không sao chép style riêng mỗi trang.

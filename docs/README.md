@@ -45,7 +45,17 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 | [0005-serverless-integrations.md](adr/0005-serverless-integrations.md) | Stripe và Mailtrap Serverless |
 | [0006-shared-ai-inference.md](adr/0006-shared-ai-inference.md) | AI inference dùng chung cho hai chatbot |
 
-## 5. Development
+## 5. Design
+
+| Tài liệu | Nội dung |
+|---|---|
+| [README.md](design/README.md) | Phạm vi UI/UX, trạng thái đề xuất và quy ước triển khai |
+| [design-system.md](design/design-system.md) | Nhận diện, màu sắc, typography, component và responsive |
+| [storefront-design.md](design/storefront-design.md) | Màn hình cửa hàng, tài khoản, checkout và User Chatbot |
+| [admin-design.md](design/admin-design.md) | Màn hình quản trị catalog, kho, đơn hàng và Admin Chatbot |
+| [Danh mục mockup](design/README.md#2-danh-mục-mockup) | Bốn mẫu bố cục gồm Trang chủ, Xe đạp, Chi tiết xe đạp và Đăng nhập |
+
+## 6. Development
 
 | Tài liệu | Nội dung |
 |---|---|
@@ -55,17 +65,17 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 | [database-migration.md](development/database-migration.md) | Quản lý migration và dữ liệu |
 | [deployment-guide.md](development/deployment-guide.md) | Quy trình triển khai hệ thống |
 
-## 6. Other Documentation
+## 7. Other Documentation
 
 Bổ sung theo tiến độ dự án.
 
 | Thư mục | Nội dung |
 |---|---|
 | `testing/` | Kế hoạch, kịch bản và kết quả kiểm thử |
-| `team/` | Phân công và quản lý công việc |
+| `team/` | Phân công frontend Storefront · [Huỳnh Minh Dũng](team/mission/01-huynh-minh-dung.md) · [Võ Hoàng Định](team/mission/01-vo-hoang-dinh.md) |
 | `report/` | Báo cáo đồ án cuối kỳ |
 
-## 7. Reading Guide
+## 8. Reading Guide
 
 Thứ tự tiếp cận dự án:
 
@@ -73,16 +83,18 @@ Thứ tự tiếp cận dự án:
 2. `requirements/` — Hiểu phạm vi và nghiệp vụ.
 3. `architecture/` — Hiểu thiết kế hệ thống.
 4. `adr/` — Hiểu lý do và trạng thái các quyết định kiến trúc.
-5. `development/` — Thiết lập môi trường và thực hiện phát triển.
+5. [`design/`](design/README.md) — Xem Design System, đặc tả màn hình và mockup trước khi triển khai giao diện.
+6. `development/` — Thiết lập môi trường và thực hiện phát triển.
 
 Tham khảo [knowledge/](../knowledge/README.md) để bổ sung kiến thức nghiệp vụ và kỹ thuật theo từng nhiệm vụ.
 
-## 8. Documentation Rules
+## 9. Documentation Rules
 
 - `course/` xác định yêu cầu và tiêu chí của môn học.
 - `requirements/` xác định hệ thống cần làm gì.
 - `architecture/` xác định hệ thống được thiết kế như thế nào.
 - `adr/` ghi nhận lý do, phương án thay thế và hệ quả của các quyết định kiến trúc.
+- `design/` xác định cách trình bày và tương tác của giao diện theo Requirements và Architecture. Mockup dùng để tham chiếu bố cục.
 - `development/` xác định cách phát triển và triển khai.
 - `knowledge/` cung cấp kiến thức tham khảo, không thay thế yêu cầu hoặc thiết kế đã thống nhất.
 - Mọi thay đổi về nghiệp vụ, API, cơ sở dữ liệu và kiến trúc phải cập nhật tài liệu tương ứng trong cùng Pull Request.
