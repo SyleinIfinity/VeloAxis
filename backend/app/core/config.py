@@ -14,3 +14,5 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     gcs_bucket: str = ""
     gcs_signer_service_account: str = ""
+    ollama_url: str = ""
+    ollama_model: str = "veloaxis-ai:latest"
