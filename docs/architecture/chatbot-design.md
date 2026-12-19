@@ -50,7 +50,7 @@ Guest cookie opaque riêng, session thuộc guest hoặc user và scope; Admin c
 
 | Cấu hình đề xuất | Giá trị |
 |---|---|
-| Model | qwen3:4b Q4_K_M, kiểm tra artifact chính xác |
+| Model thử nghiệm | `qwen3:4b-instruct-2507-q4_K_M`, bản Instruct chỉ hỗ trợ non-thinking, cần benchmark tiếng Việt trên Cloud Run |
 | Context/output | 4096 / ≤ 512 token |
 | Thinking | Tắt |
 | Tool rounds/result | ≤ 2 / ≤ 10 dòng |
