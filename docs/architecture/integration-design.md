@@ -1,0 +1,107 @@
+# Integration Design
+
+## 1. Auth (Google/Facebook)
+
+Server-side opaque session, lưu hash token, cookie HttpOnly/Secure. OAuth authorization code qua Backend; state một lần ràng buộc browser/provider/expiry/return_to allowlist; PKCE khi provider hỗ trợ, nonce nếu dùng OIDC. Xác minh token/danh tính theo provider, không tin email khai báo từ frontend. Không giữ provider token dài hạn khi chỉ dùng login.
+
+- Social cặp provider + subject nhận diện user; chưa tồn tại tạo CUSTOMER nếu đủ điều kiện. Email trùng tài khoản khác: không tự gộp; báo dùng phương thức cũ, liên kết đầy đủ P1.
+- Email thiếu/chưa đáng tin: cho nhập email, gửi challenge một lần bằng Mail Function; hash token, expiry, giới hạn thử/lượt gửi; chỉ gắn email sau xác minh và kiểm tra unique. Sandbox test bằng inbox ảo; Live cần domain.
+- Callback cùng origin frontend proxy; cookie/CSRF và return URL nhất quán local/dev/demo. Admin seed riêng; không cấp quyền từ claims hoặc role browser.
+
+## 2. GCS
+
+Shared dev dùng [bucket riêng tư đã tạo tại Singapore](infrastructure-design.md#bucket-ảnh-shared-dev). Backend lấy tên bucket từ `GCS_BUCKET`. Demo dùng bucket/identity riêng. Test/CI dùng mock hoặc bucket test cô lập.
+
+| Purpose | Object key |
+|---|---|
+| Avatar | avatars/{user_id}/{asset_id}.{ext} |
+| Category | categories/{category_id}/{asset_id}.{ext} |
+| Product/gallery | products/{product_id}/{asset_id}.{ext} |
+| Brand logo tùy chọn | brands/{brand_id}/{asset_id}.{ext} |
+
+P0 upload qua Backend: target_id phải thuộc đối tượng hợp lệ (draft catalog tạo trước khi upload), kiểm tra quyền, MIME thực, kích thước ảnh, dung lượng ≤ 5 MiB; tạo PENDING với object key UUID, upload, ghi metadata READY; attach qua API nghiệp vụ. Đối tượng mới không hiện công khai trước attach. Chuyển ảnh không xóa trước commit; cleanup asset không còn tham chiếu (kể cả order snapshot), dùng generation khi xóa. READY orphan theo TTL đề xuất 24h; không có transaction chung DB/GCS.
+
+### Đọc ảnh và ký URL
+
+- Backend kiểm tra quyền và trạng thái hiển thị trước khi cấp V4 signed GET. Avatar theo quyền tài khoản, ảnh catalog cấp cho storefront khi đã gắn với mục hiển thị công khai. TTL đề xuất 15 phút. Người có link có thể tải ảnh trong thời gian link còn hiệu lực. Frontend xin URL mới khi hết hạn. PostgreSQL giữ định danh object và metadata, còn URL được sinh khi cần.
+- IAM của bucket tách quyền thao tác object và quyền ký. Backend dùng Application Default Credentials (ADC) để thao tác object. Khi hiện thực ký URL, `GCS_SIGNER_SERVICE_ACCOUNT` là email service account có quyền đọc object trên đúng bucket. Bật IAM Service Account Credentials API, cấp cho danh tính gọi quyền `iam.serviceAccounts.signBlob` trên signer và dùng API để ký. Quản lý quyền theo môi trường và tránh phân phối file key JSON.
+- Public access prevention vẫn cho phép signed URL hợp lệ. Kiểm chứng sau tích hợp bằng một ảnh mẫu: tải trực tiếp bằng URL không ký bị từ chối, tải bằng URL do backend cấp thành công khi còn hạn, URL hết hạn bị từ chối bằng yêu cầu mới, và tài khoản ngoài phạm vi không được backend cấp link avatar.
+
+[Google Cloud: Public access prevention](https://docs.cloud.google.com/storage/docs/public-access-prevention) · [Ký URL V4 và quyền IAM](https://docs.cloud.google.com/storage/docs/access-control/signing-urls-with-helpers)
+
+## 3. Deployable serverless
+
+```text
+functions/
+├── payment/
+│   ├── checkout/
+│   ├── webhook/
+│   ├── common/
+│   ├── tests/
+│   ├── main.py
+│   └── requirements.txt
+└── send-mail/
+    ├── templates/
+    ├── tests/
+    ├── main.py
+    └── requirements.txt
+```
+
+Hai nhóm functions, ba deployment độc lập: veloaxis-payment-checkout (private), veloaxis-payment-webhook (public Stripe callback), veloaxis-send-mail (private). Dùng Python Functions Framework/HTTP service; build context functions tương ứng, tách runtime entrypoint/quyền. Functions không kết nối PostgreSQL. Environment dev/demo độc lập.
+
+## 4. Stripe Checkout
+
+```mermaid
+sequenceDiagram
+    participant B as Backend
+    participant C as Checkout Function
+    participant S as Stripe
+    B->>B: Commit Order + Reservation + Attempt
+    B->>C: CreateCheckout v1
+    C->>S: Create Session với key ổn định
+    S-->>C: Session, URL, expiry
+    C-->>B: Session result
+    B->>B: Lưu session, trả URL
+```
+
+CreateCheckout v1: {version:1,request_id,order_id,payment_id,idempotency_key,environment,currency:"VND",expected_amount,items:[{name,quantity,unit_amount}],expires_at,return_url_profile}. Function kiểm tra schema và tổng, dùng return URL cấu hình allowlist (không tùy ý client); metadata order_id/payment_id trên Session và Intent. Kết quả {session_id,checkout_url,expires_at,status}. Không cho Stripe thay lượng/giá. InspectCheckout v1 nhận {version,request_id,payment_id,order_id,session_id?,intent_id?,environment}; tìm Session bằng định danh provider đã xác minh, nếu chưa tìm được thì review thủ công, không suy chưa thu. ExpireCheckout v1 cần session_id đã xác minh. Kết quả gồm Session, Intent, amounts, currency, metadata, expiry. Secret Stripe chỉ ở checkout deployment.
+
+Attempt CREATING commit trước network; lệnh tạo lặp cùng key/tham số không mở attempt mới. Nếu không rõ kết quả, REVIEW_REQUIRED; đối soát trước retry mới. Checkout yêu cầu expires_at tối thiểu 30 phút từ thời điểm tạo Session. Đề xuất deadline đơn 35 phút từ lúc tạo, gồm tối đa 5 phút khởi tạo và ít nhất 30 phút cho Session. Gửi expires_at cố định bằng deadline đã lưu; đối chiếu expiry thực khi nhận Session. Không tạo phiên nếu thời gian còn lại không đủ, không gia hạn khi retry. Nếu không chắc đã tạo phiên, giữ reservation và đối soát; cho thử lại phiên còn mở hoặc đặt lại sau khi đóng an toàn. Nếu provider còn xử lý, giữ đến khi đối soát. Đây là điều chỉnh chính sách cần nhóm duyệt và thử Sandbox.
+
+## 5. Webhook và đối soát
+
+```mermaid
+sequenceDiagram
+    participant S as Stripe
+    participant H as Webhook Function
+    participant B as Backend
+    participant C as Checkout Function
+    S->>H: Signed webhook
+    H->>H: Verify raw body
+    H->>B: VerifiedPaymentEvent v1
+    B->>B: Lưu event duy nhất
+    B-->>H: Durable accepted
+    H-->>S: ACK
+    B->>C: Worker inspect trạng thái
+    C-->>B: Kết quả provider
+    B->>B: Commit xác nhận hoặc review
+```
+
+VerifiedPaymentEvent v1: {version:1,request_id,provider:"STRIPE",environment,provider_event_id,event_type,object_id,event_created_at,session_id?,intent_id?,order_id?,payment_id?}. Webhook kiểm chữ ký raw body, môi trường/account; chỉ chuyển trường cho phép, không gửi card/secret. Backend xác thực service caller và ghi unique event; chỉ ACK khi commit receipt; network fail retry. Worker claim event lease và inspect qua provider; tên event/metadata/redirect riêng lẻ không đủ. Event không map được payment → review. Xử lý event trùng/đến sai thứ tự dựa trên trạng thái hiện tại.
+
+Xác nhận khi trạng thái thu thực, amount/currency, session/intent, metadata/order/attempt và môi trường đúng. Trong transaction khóa order/attempt/reservations, xác nhận còn hợp lệ, cập nhật payment SUCCEEDED + allocation, order CONFIRMED, consume tồn, history, outbox và event processed. Nếu thu muộn/thu trùng/sai lệch: giữ bằng chứng khoản thu, cờ review, không tự phân bổ lần hai. Cancel/expire kiểm provider ngoài transaction, xác minh lại trạng thái dưới khóa trước release. Không mở phiên mới khi còn kết quả mơ hồ. Không tự refund P0.
+
+## 6. Mailtrap
+
+SendMail v1:
+
+- Chung: {version:1,request_id,outbox_id,event_type,environment,recipient,template_data}.
+- ORDER_PAYMENT_SUCCEEDED template_data: {order_id,order_number,payment_id,currency,total_amount,paid_at,customer_name,items:[{name,quantity,unit_price}]} lấy snapshot.
+- EMAIL_VERIFY template_data: {challenge_id,verification_url,expires_at}; link/token một lần, không log; secret ngắn hạn được bảo vệ khi lưu.
+- Kết quả {outbox_id,status,provider_message_id?,error_code?,retry_after_seconds?}; status PROVIDER_ACCEPTED/RETRYABLE/FAILED_PERMANENT/OUTCOME_UNKNOWN.
+
+Mail worker claim PENDING → SENDING, ghi attempt, commit; Function render HTML đã escape và plain text, gọi Mailtrap Sandbox; cập nhật status sau trả lời. Tối đa 3 lần gọi tổng cộng cho lỗi xác định retryable, backoff hữu hạn. Timeout hoặc mất kết quả sau khi có khả năng gửi → OUTCOME_UNKNOWN và đối soát; lease SENDING hết không tự resend. Không cam kết exactly-once đối với provider. Mail lỗi không đảo payment; provider accepted không đồng nghĩa delivered. Live P1 kiểm chứng domain/sender/quota.
+
+## 7. Quyền và contract checks
+
+FastAPI/worker → private functions bằng service identity ID token đúng audience, IAM Invoker. Webhook → Backend private VPC + kiểm token Google-signed với issuer, audience, expiry và service principal allowlist; không nhận callback chỉ qua header tự khai. Mỗi deployment chỉ secret cần thiết. Test contract và lỗi provider, auth, event lặp, hạn phiên, mail không rõ, ảnh thay lỗi theo AT-13–AT-19/AT-24/AT-26.

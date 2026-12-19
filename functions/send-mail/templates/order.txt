@@ -1,0 +1,1 @@
+Đã xác nhận thanh toán đơn ${order_number}.

@@ -1,0 +1,30 @@
+name: Infrastructure CI
+on:
+  pull_request:
+    paths:
+      - 'infrastructure/**'
+      - 'frontend/Dockerfile'
+      - 'frontend/nginx.conf.template'
+      - '.github/workflows/infrastructure-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'infrastructure/**'
+      - 'frontend/Dockerfile'
+      - 'frontend/nginx.conf.template'
+      - '.github/workflows/infrastructure-ci.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive infrastructure/terraform
+      - run: |
+          for directory in infrastructure/terraform/envs/* infrastructure/terraform/modules/*; do
+            terraform -chdir="$directory" init -backend=false
+            terraform -chdir="$directory" validate
+          done
+      - run: find infrastructure -type f -name '*.sh' -exec bash -n {} \;

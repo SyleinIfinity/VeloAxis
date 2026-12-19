@@ -1,0 +1,65 @@
+# Local environment files at any depth. Keep templates versioned.
+.env
+.env.*
+*.env
+!.env.example
+!.env.*.example
+
+# Credentials, local keys and generated cloud auth files
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+application_default_credentials.json
+gha-creds-*.json
+secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node and frontend
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+playwright-report/
+test-results/
+blob-report/
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+!*.tfvars.json.example
+crash.log
+
+# Runtime, DB dumps and editor files
+*.log
+*.pid
+*.dump
+*.sql.gz
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Cloud Build source staging
+.cloud-source/

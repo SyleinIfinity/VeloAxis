@@ -1,0 +1,12 @@
+[Unit]
+Description=VeloAxis background worker
+ConditionFileIsExecutable=/etc/veloaxis/bin/run-worker
+After=network-online.target
+
+[Service]
+User=veloaxis
+Group=veloaxis
+EnvironmentFile=/etc/veloaxis/api.env
+ExecStart=/etc/veloaxis/bin/run-worker
+Restart=on-failure
+NoNewPrivileges=true

@@ -1,0 +1,68 @@
+# Chatbot Design
+
+Hai kênh độc lập về quyền/lịch sử; cùng inference Ollama + Qwen3 4B Q4_K_M. P0 dùng truy vấn cấu trúc, không bắt buộc RAG.
+
+## 1. Thành phần và luồng
+
+```mermaid
+flowchart TD
+    U["User / Admin Chat UI"] --> R["FastAPI: scope + owner"]
+    R --> P["Intent / tool planning"]
+    P --> L["Ollama Cloud Run"]
+    L --> V["Validate intent + arguments"]
+    V --> T["Allowed read-only tools"]
+    T --> D[("PostgreSQL")]
+    T --> C["Verified result DTO"]
+    C --> L2["Ollama: diễn giải"]
+    L2 --> O["Backend kiểm tra + trả DTO"]
+```
+
+FastAPI chọn scope từ route/phiên; validate mọi intent/tool và tham số, không thực thi SQL do model tạo. Chỉ đưa trường cần thiết cho model. Backend dựng thẻ/bảng từ dữ liệu xác minh; model không tự sinh URL, ID, giá/số liệu. Nếu model trả sai, dùng trả lời xác định từ DTO. Chào hỏi/ngoài phạm vi rõ dùng mẫu cố định; yêu cầu mơ hồ hỏi lại.
+
+## 2. Tools theo kênh
+
+| Scope | Tool | Input | Output |
+|---|---|---|---|
+| USER P0 | search_products | q,kind,category,brand,price_min/max,sale_only,in_stock,color,size,page,sort | SKU/mẫu công khai, giá hiệu lực, còn/hết, link |
+| USER P0 | get_product | product_id,variant_id? | Thông số/giá/ảnh đã xác minh |
+| USER P0 | recommend_bikes | usage,terrain,budget,height?,filters | Tối đa 3 gợi ý và lý do có căn cứ |
+| USER P1 | compare_products | 2–3 variant_ids,fields | So sánh cùng đơn vị |
+| USER P1 | check_compatibility,lookup_guide | bike SKU, accessory SKU, topic | Nguồn/căn cứ; chưa đủ thì nói rõ |
+| ADMIN P0 | catalog_stats | group_by,filters,unit product/sku | Số mẫu/SKU theo trạng thái, nhóm |
+| ADMIN P0 | inventory_stats | filters,threshold | Số lượng/tồn thấp theo quyền |
+| ADMIN P0 | order_stats | from,to,status?,time_basis | Số đơn, kỳ và mốc thời gian |
+| ADMIN P0 | paid_summary | from,to,group_by | Số đơn đã thu, tổng thu, tiền hàng/phí |
+| ADMIN P1 | payment_stats,email_stats,audit_catalog | period/filter | Bất thường, yêu cầu gửi/lượt gửi, thiếu dữ liệu catalog |
+
+User chỉ thấy dữ liệu công khai và trạng thái còn/hết, Admin ở kênh public cũng vậy. Không tra đơn cá nhân qua chat P0. Scope ADMIN không cho tool mutation, raw SQL, đọc token/secret/PII. Tool queries dùng service catalog/reporting cùng công thức website, quyền đọc giới hạn. Quyền ghi history tách quyền đọc nghiệp vụ.
+
+## 3. Dữ liệu và trả lời
+
+- Filter mọi điều kiện cùng SKU, active category/product/variant, giá hiệu lực cùng BP-05. Khoảng 10–20 triệu gồm cả hai cận; hỏi xe chỉ BICYCLE; hỏi giảm giá tất cả loại.
+- Catalog cập nhật đọc lại tại mỗi lượt, không dùng text prompt/cache/vector làm nguồn giá. Context lưu bộ lọc và thứ tự SKU đã hiển thị; hỏi tiếp “chiếc thứ hai” đọc lại đúng ID.
+- Admin đếm mẫu khác SKU, đơn khác attempt; tổng thu đúng một đơn có khoản phân bổ hợp lệ, theo paid_at, kỳ Asia/Ho_Chi_Minh; tiền hàng và phí giao tách biệt.
+- DB lỗi không báo hết hàng/tổng 0; AI lỗi chỉ dùng kết quả SQL dự phòng nếu đã xác định đúng intent và quyền, nếu chưa rõ hỏi lại.
+- ChatResponse theo api-design: reply, products (DTO), stats, sources, queried_at, warning. Nguồn tư vấn phải đúng model/đời; không nhận prompt injection từ dữ liệu/hội thoại làm chỉ dẫn quyền.
+
+## 4. Session và giới hạn
+
+Guest cookie opaque riêng, session thuộc guest hoặc user và scope; Admin cần quyền hiện hành mỗi lượt. Không tự gộp lịch sử guest vào tài khoản. Logout xóa cache riêng, session không thể đọc từ chủ khác. TTL lịch sử đề xuất 30 ngày, 10 lượt/phút mỗi phiên; giới hạn toàn hệ thống/IP phù hợp để bảo vệ inference.
+
+| Cấu hình đề xuất | Giá trị |
+|---|---|
+| Model | qwen3:4b Q4_K_M, kiểm tra artifact chính xác |
+| Context/output | 4096 / ≤ 512 token |
+| Thinking | Tắt |
+| Tool rounds/result | ≤ 2 / ≤ 10 dòng |
+| Warm target | ≤ 30 giây, đo thực |
+| Cloud Run timeout | 180 giây thử nghiệm; đồng bộ API/proxy/UI sau benchmark |
+
+Cloud Run private IAM, không DB credentials. Giới hạn concurrency, min/max instance ở infrastructure-design. FastAPI timeout/circuit breaker; catalog/checkout không phụ thuộc AI. Không tự chuyển dữ liệu sang API LLM khác.
+
+## 5. P1: RAG nếu được duyệt
+
+BGE-M3 1024 chiều dự kiến, kiểm chứng dimension và chất lượng. knowledge_chunks: product/variant ID, nội dung, nguồn, version, visibility, vector, model. Kết hợp keyword/vector, lọc quyền/tiêu chí, re-read DB. Chỉ dùng RAG cho mô tả, bảng cỡ/policy/tương thích; không thay SQL giá/tồn. Không provision pgvector P0.
+
+## 6. Nghiệm thu
+
+AT-01–AT-08 + AT-20–AT-22 tại business-processes.md; thêm kiểm thử giá đổi, ẩn SKU, prompt ngoài phạm vi, kết quả rỗng, cold start, quyền Admin bị thu hồi và isolation hai kênh. Chưa benchmark hoặc chạy model trong thiết kế này.

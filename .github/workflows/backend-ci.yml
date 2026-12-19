@@ -1,0 +1,42 @@
+name: Backend CI
+on:
+  pull_request:
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/backend-ci.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test
+      TEST_DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: veloaxis_test
+          POSTGRES_USER: veloaxis_test
+          POSTGRES_PASSWORD: veloaxis_local_only
+        ports:
+          - 25432:5432
+        options: >-
+          --health-cmd "pg_isready -U veloaxis_test -d veloaxis_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - working-directory: backend
+        run: |
+          uv sync --locked
+          uv run --locked ruff check app alembic scripts tests
+          uv run --locked ruff format --check app alembic scripts tests
+          uv run --locked alembic upgrade head
+          uv run --locked pytest tests/unit/test_health.py tests/integration/test_postgres.py

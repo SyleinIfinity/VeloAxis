@@ -1,0 +1,15 @@
+name: Báo lỗi
+description: Ghi lại lỗi có thể tái hiện trong VeloAxis
+body:
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Các bước tái hiện
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Kết quả thực tế và mong đợi
+    validations:
+      required: true

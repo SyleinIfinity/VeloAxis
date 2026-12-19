@@ -1,0 +1,92 @@
+# VeloAxis — Project Documentation
+
+Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng Hai Bánh.
+
+## 1. Course
+
+| Tài liệu | Nội dung |
+|---|---|
+| [final-project-requirements.md](course/final-project-requirements.md) | Yêu cầu đồ án cuối kỳ |
+| [assessment-criteria.md](course/assessment-criteria.md) | Tiêu chí đánh giá |
+| [course-notes.md](course/course-notes.md) | Kiến thức trọng tâm của môn học |
+
+## 2. Requirements
+
+| Tài liệu | Nội dung |
+|---|---|
+| [project-scope.md](requirements/project-scope.md) | Phạm vi dự án |
+| [functional-requirements.md](requirements/functional-requirements.md) | Yêu cầu chức năng |
+| [business-rules.md](requirements/business-rules.md) | Quy tắc nghiệp vụ |
+| [business-processes.md](requirements/business-processes.md) | Quy trình nghiệp vụ |
+| [non-functional-requirements.md](requirements/non-functional-requirements.md) | Yêu cầu phi chức năng |
+
+## 3. Architecture
+
+| Tài liệu | Nội dung |
+|---|---|
+| [system-architecture.md](architecture/system-architecture.md) | Kiến trúc tổng thể |
+| [backend-architecture.md](architecture/backend-architecture.md) | Kiến trúc Backend |
+| [frontend-architecture.md](architecture/frontend-architecture.md) | Kiến trúc Frontend |
+| [database-design.md](architecture/database-design.md) | Thiết kế cơ sở dữ liệu |
+| [api-design.md](architecture/api-design.md) | Thiết kế API |
+| [integration-design.md](architecture/integration-design.md) | Tích hợp dịch vụ bên ngoài |
+| [chatbot-design.md](architecture/chatbot-design.md) | Thiết kế chatbot User và Admin |
+| [infrastructure-design.md](architecture/infrastructure-design.md) | Hạ tầng, IaC và CI/CD |
+
+## 4. Architecture Decision Records
+
+| Tài liệu | Nội dung |
+|---|---|
+| [README.md](adr/README.md) | Mục lục, trạng thái và quy tắc quản lý ADR |
+| [0001-monorepo-and-modular-monolith.md](adr/0001-monorepo-and-modular-monolith.md) | Lựa chọn kiến trúc Monorepo |
+| [0002-cloud-deployment-strategy.md](adr/0002-cloud-deployment-strategy.md) | Chiến lược triển khai Google Cloud |
+| [0003-shared-postgresql-and-gcs.md](adr/0003-shared-postgresql-and-gcs.md) | PostgreSQL và GCS dùng chung |
+| [0004-session-based-authentication.md](adr/0004-session-based-authentication.md) | Chiến lược xác thực và quản lý phiên |
+| [0005-serverless-integrations.md](adr/0005-serverless-integrations.md) | Stripe và Mailtrap Serverless |
+| [0006-shared-ai-inference.md](adr/0006-shared-ai-inference.md) | AI inference dùng chung cho hai chatbot |
+
+## 5. Development
+
+| Tài liệu | Nội dung |
+|---|---|
+| [local-setup.md](development/local-setup.md) | Thiết lập môi trường phát triển |
+| [coding-standards.md](development/coding-standards.md) | Quy chuẩn lập trình |
+| [git-workflow.md](development/git-workflow.md) | Quy trình làm việc với Git |
+| [database-migration.md](development/database-migration.md) | Quản lý migration và dữ liệu |
+| [deployment-guide.md](development/deployment-guide.md) | Quy trình triển khai hệ thống |
+
+## 6. Other Documentation
+
+Bổ sung theo tiến độ dự án.
+
+| Thư mục | Nội dung |
+|---|---|
+| `testing/` | Kế hoạch, kịch bản và kết quả kiểm thử |
+| `team/` | Phân công và quản lý công việc |
+| `report/` | Báo cáo đồ án cuối kỳ |
+
+## 7. Reading Guide
+
+Thứ tự tiếp cận dự án:
+
+1. `course/` — Nắm yêu cầu của giảng viên.
+2. `requirements/` — Hiểu phạm vi và nghiệp vụ.
+3. `architecture/` — Hiểu thiết kế hệ thống.
+4. `adr/` — Hiểu lý do và trạng thái các quyết định kiến trúc.
+5. `development/` — Thiết lập môi trường và thực hiện phát triển.
+
+Tham khảo [knowledge/](../knowledge/README.md) để bổ sung kiến thức nghiệp vụ và kỹ thuật theo từng nhiệm vụ.
+
+## 8. Documentation Rules
+
+- `course/` xác định yêu cầu và tiêu chí của môn học.
+- `requirements/` xác định hệ thống cần làm gì.
+- `architecture/` xác định hệ thống được thiết kế như thế nào.
+- `adr/` ghi nhận lý do, phương án thay thế và hệ quả của các quyết định kiến trúc.
+- `development/` xác định cách phát triển và triển khai.
+- `knowledge/` cung cấp kiến thức tham khảo, không thay thế yêu cầu hoặc thiết kế đã thống nhất.
+- Mọi thay đổi về nghiệp vụ, API, cơ sở dữ liệu và kiến trúc phải cập nhật tài liệu tương ứng trong cùng Pull Request.
+- Thay đổi quyết định kiến trúc đã chốt phải có ADR mới và cập nhật trạng thái ADR cũ.
+- Không tự áp dụng các quyết định còn ở trạng thái Proposed khi chưa được duyệt.
+- Không lưu thông tin xác thực, API Key, mật khẩu hoặc dữ liệu nhạy cảm trong tài liệu.
+- Không lặp lại nội dung giữa các file; sử dụng liên kết Markdown để tham chiếu.

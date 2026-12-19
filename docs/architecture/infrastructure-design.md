@@ -1,0 +1,126 @@
+# Infrastructure Design
+
+## 1. Môi trường
+
+| Môi trường | App | Data | Provider |
+|---|---|---|---|
+| Shared dev | Local API/Web, API dev VPS nhận callback | Cloud SQL for PostgreSQL + dev bucket | Function dev, Stripe test, Mailtrap Sandbox |
+| Test/CI | Container, test runner | PostgreSQL tạm, mock hoặc test bucket | Mock/sandbox cô lập |
+| Demo | API VPS, frontend Cloud Run | PostgreSQL veloaxis_demo + demo bucket | Function/demo credentials riêng |
+
+Cloud SQL dev đã được tạo và nhóm trưởng xác nhận kết nối DBeaver tới database mặc định `postgres`. Tên database nghiệp vụ dự kiến là `veloaxis_dev`. Region, tier, phiên bản PostgreSQL và cấu hình backup cần xác nhận trên Console. Không dùng DB/bucket demo cho local test reset, không dùng dữ liệu/tiền thật.
+
+### Bucket ảnh shared dev
+
+| Thuộc tính | Giá trị trên Google Cloud Console |
+|---|---|
+| Tên bucket | `project-84b5210a-eac2-48b6-a76-veloaxis-dev-media` |
+| Vị trí | `asia-southeast1` (Singapore) |
+| Storage class | Standard |
+| Public access | Not public |
+| Bảo vệ dữ liệu | Soft Delete |
+
+Bucket đã được tạo để lưu ảnh sản phẩm, ảnh danh mục và avatar. Danh sách object đang trống tại thời điểm xác nhận. Trong **Permissions**, cần xác nhận Uniform bucket-level access và Public access prevention. Trong **Protection**, cần xác nhận thời hạn Soft Delete. Quy trình cấp quyền và kiểm tra nằm trong [Local Setup](../development/local-setup.md#5-kết-nối-gcs-dev).
+
+## 2. Deployment và mạng
+
+```mermaid
+flowchart TD
+    I["Browser / Internet"] -->|"HTTPS"| W["Cloud Run Web"]
+    W -->|"Direct VPC egress"| N["GCE private Nginx"]
+    N -->|"Loopback"| A["FastAPI systemd"]
+    A -->|"Kết nối DB được cấp quyền"| D[("PostgreSQL")]
+    S["Stripe"] -->|"Public HTTPS"| H["Webhook Run"]
+    H -->|"VPC + service auth"| N
+    A -->|"HTTPS + IAM"| F["Checkout / Mail / AI Run"]
+    A --> G["GCS private"]
+```
+
+- Web Cloud Run public, Nginx serve React build + SPA fallback; proxy /api/v1 tới private API, không expose /internal/v1. Local Vite dùng /api/v1. Proxy giữ host/scheme có kiểm soát cho callback/cookie.
+- Direct VPC egress từ Web và Webhook; private DNS + TLS Nginx (CA tin cậy), firewall giới hạn source subnet/service tags và port. Web API proxy chỉ cho API public/user/admin; internal listener/route riêng, kiểm tra service identity. FastAPI bind loopback sau Nginx.
+- BASE_URL browser = origin frontend + /api/v1; local = Vite proxy. Thành viên truy cập API qua SSH/IAP được cấp quyền hoặc HTTPS API có xác thực nếu được duyệt.
+- Kết nối trực tiếp Cloud SQL dev dùng Public IP, TCP `5432`, TLS và Authorized networks theo IPv4 `/32`. Cấp tài khoản riêng cho thành viên và tách role migrator, runtime, readonly. Thao tác DBeaver được ghi trong [Local Setup](../development/local-setup.md#4-kết-nối-postgresql-dev).
+
+## 3. Dịch vụ
+
+| Deployable | Tên đề xuất | Quyền truy cập |
+|---|---|---|
+| GCE | veloaxis-api.service | Private Nginx; session/internal service auth |
+| GCE | veloaxis-worker.service + timers | Outbox, reconcile, expiry, cleanup |
+| GCE | veloaxis-backup.service/.timer | DB backup ra storage độc lập |
+| Cloud Run | veloaxis-web | Public HTTPS |
+| Cloud Run | veloaxis-payment-checkout | Private IAM |
+| Cloud Run | veloaxis-payment-webhook | Public HTTPS, signature |
+| Cloud Run | veloaxis-send-mail | Private IAM |
+| Cloud Run | veloaxis-ai | Private IAM, Ollama |
+
+Thêm suffix dev/demo. VPS đang có Minecraft, tách service user, thư mục, port và giới hạn CPU/RAM. Đo tải trước khi đặt API/worker chung VPS.
+
+AI thử CPU inference: 2 vCPU, 6 GiB RAM, concurrency 1, min instances 0, max 1, timeout 180s; model bake vào image đã pin, kiểm tra cold start, RAM/latency. Nếu không đạt warm target, đánh giá 4 vCPU/8 GiB hoặc cấu hình khác sau benchmark; xác nhận vùng, quota, chi phí. Không đảm bảo free tier/credit đủ.
+
+## 4. IAM và secrets
+
+### Service accounts dev đã tạo
+
+Project ID: `project-84b5210a-eac2-48b6-a76`. Trên Console, cả bốn tài khoản bên dưới đều có trạng thái **Enabled** và cột **Key ID** hiển thị **No keys**.
+
+| Email service account | Dùng cho | Role cần xác nhận hoặc cấp trên tài nguyên đích |
+|---|---|---|
+| `veloaxis-media-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Thao tác object ảnh | `roles/storage.objectUser` trên bucket ảnh shared dev |
+| `veloaxis-mail-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Send Mail Function | `roles/secretmanager.secretAccessor` trên secret token Mailtrap Sandbox |
+| `veloaxis-stripe-checkout-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Checkout Function | `roles/secretmanager.secretAccessor` trên secret Stripe Test API key |
+| `veloaxis-stripe-webhook-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Webhook Function | `roles/secretmanager.secretAccessor` trên secret ký webhook Stripe của endpoint dev |
+
+Ảnh Console xác nhận các tài khoản đã được tạo. Binding trên bucket cần đối chiếu ở tab **Permissions**. Quyền thành viên, binding Secret Manager và việc gắn tài khoản vào runtime được kiểm tra khi bàn giao hoặc triển khai. Thành viên dùng email Google cá nhân được cấp quyền theo nhiệm vụ.
+
+### Quyền theo runtime
+
+| Identity | Quyền tối thiểu |
+|---|---|
+| API runtime | Đọc/ghi ảnh trong bucket của môi trường; gọi signer qua IAM Credentials; invoke Checkout/AI; đọc secret API |
+| Worker runtime | Xóa object khi chạy cleanup theo thiết kế Media; invoke Mail/Checkout; DB job role và secret liên quan |
+| GCS signer | Đọc object trong bucket của môi trường để cấp signed GET |
+| Checkout runtime | Stripe key checkout/inspect/expire |
+| Webhook runtime | Stripe webhook secret; gọi internal API theo identity allowlist |
+| Mail runtime | Mailtrap token |
+| AI runtime | Chạy inference, không DB/GCS/payment quyền |
+| Web runtime | VPC tới Nginx, không DB/secret provider |
+| CI deploy | Quyền deploy theo môi trường, WIF/short-lived credentials |
+
+Compute Engine nếu dùng chung VM identity, các tiến trình trên VM có thể dùng chung service account gắn VM; tách runtime identity thực sự bằng workload/impersonation có điều kiện hoặc VM riêng nếu cần cô lập mạnh. Không coi systemd user là IAM boundary. Không chia sẻ key JSON; Secret Manager và env file server permission hạn chế. Stripe webhook và internal service token verify riêng; browser không chứa provider secrets.
+
+## 5. IaC và môi trường local
+
+```text
+infrastructure/
+├── terraform/         # modules, envs/dev, envs/demo
+├── compute-engine/    # systemd, nginx, release, bootstrap
+├── cloud-run/         # web, checkout, webhook, mail, ai
+└── postgres/          # role, backup/restore policy
+```
+
+Terraform VPC/subnet/firewall, bucket, IAM, VM/disk, Cloud Run, Artifact Registry, Secret Manager (resource, không secret value trong state), ngân sách/alert. Remote state bảo vệ, khóa/cấp quyền riêng dev/demo; migration chỉ qua Alembic. Không tự tái tạo VM Minecraft dùng chung; import/quản lý tài nguyên hiện có hoặc tách scope có duyệt.
+
+Local Compose API/Web + PostgreSQL test profile; DB/GCS dev shared mặc định qua kết nối được phép. Env example không secret. Lệnh make: setup, dev, dev-api, dev-web, db-check, migrate-local, migrate-dev, seed, storage-check, contracts, lint, format, test, test-e2e, build, down. Reset chỉ isolated test. Migration shared một người chạy sau review, không auto apply từ mọi máy.
+
+## 6. CI/CD
+
+| Path | Pipeline |
+|---|---|
+| backend/** | Ruff, typecheck/test, migration từ trống/bản trước, contract export, release VPS |
+| frontend/** | Lint, typecheck, Vitest/build; Cloud Build từ repository deploy Cloud Run |
+| functions/payment/** | Unit/contract test, deploy checkout + webhook độc lập |
+| functions/send-mail/** | Test, deploy mail |
+| contracts/** | Producer/consumer, generated-client drift |
+| infrastructure/** | Terraform validate/plan; apply phê duyệt |
+| tests/e2e/** | E2E môi trường cô lập |
+| docs/**, knowledge/** | Không deploy |
+
+GitHub Actions check PR; Cloud Build sở hữu deploy web, pipeline khác không deploy trùng. main ổn định, feature branch/PR; nhánh develop tùy nhóm quyết. Release VPS theo commit SHA, /opt/veloaxis/api/releases/<sha> và symlink current; chạy migration đúng một lần, health/smoke, rollback code khi schema tương thích. Cloud Run revision/tag; không rollback schema tùy tiện. WIF cho CI, không static SA key.
+
+## 7. Vận hành
+
+- Health liveness và readiness DB; theo dõi CPU/RAM/disk, request latency, lỗi, worker backlog, payment review, mail unknown, AI latency/quota.
+- Backup DB định kỳ, đề xuất mỗi ngày + trước migration; mã hóa, bucket backup độc lập quyền, retention 7 ngày dev/14 ngày demo đề xuất; thử restore sang DB riêng.
+- Kiểm tra điều kiện Google/Facebook, Stripe Sandbox VND/expires, Mailtrap Sandbox, VPC HTTPS, provider callback và AI benchmark trước chia việc. Kiểm chứng GCS theo [Local Setup](../development/local-setup.md#5-kết-nối-gcs-dev) và [Integration Design](integration-design.md#2-gcs).
+- Xác nhận trạng thái provision/deploy, cấu hình tài nguyên, region và chi phí trên GCP.

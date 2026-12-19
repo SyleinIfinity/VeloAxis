@@ -1,0 +1,34 @@
+name: Contracts CI
+on:
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'Makefile'
+      - '.github/workflows/contracts-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'contracts/**'
+      - 'backend/**'
+      - 'frontend/**'
+      - 'Makefile'
+      - '.github/workflows/contracts-ci.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: make setup
+      - working-directory: backend
+        run: uv run --locked pytest tests/unit/test_function_contracts.py
+      - run: make contracts && git diff --exit-code -- contracts/openapi frontend/src/shared/api/generated

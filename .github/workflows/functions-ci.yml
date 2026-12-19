@@ -1,0 +1,39 @@
+name: Functions CI
+on:
+  pull_request:
+    paths:
+      - 'functions/**'
+      - 'contracts/**'
+      - 'backend/uv.lock'
+      - 'backend/pyproject.toml'
+      - 'backend/tests/integration/test_mock_functions.py'
+      - '.github/workflows/functions-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'functions/**'
+      - 'contracts/**'
+      - 'backend/uv.lock'
+      - 'backend/pyproject.toml'
+      - 'backend/tests/integration/test_mock_functions.py'
+      - '.github/workflows/functions-ci.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv sync --project backend --locked
+          uv run --project backend --locked ruff check --config backend/pyproject.toml functions
+          uv run --project backend --locked ruff format --check --config backend/pyproject.toml functions
+      - working-directory: backend
+        run: uv run --locked pytest tests/integration/test_mock_functions.py
+      - run: |
+          for component in payment send-mail; do
+            uv venv --python 3.12 "$RUNNER_TEMP/veloaxis-$component"
+            uv pip sync --python "$RUNNER_TEMP/veloaxis-$component/bin/python" "functions/$component/requirements.txt"
+            (cd "functions/$component" && "$RUNNER_TEMP/veloaxis-$component/bin/python" -m unittest discover -s tests)
+          done

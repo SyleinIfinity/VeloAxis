@@ -1,0 +1,12 @@
+[Unit]
+Description=VeloAxis PostgreSQL backup
+ConditionPathExists=/etc/veloaxis/backup.env
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=veloaxis
+Group=veloaxis
+EnvironmentFile=/etc/veloaxis/backup.env
+ExecStart=/bin/bash /opt/veloaxis/api/current/infrastructure/postgres/backup.sh
+NoNewPrivileges=true

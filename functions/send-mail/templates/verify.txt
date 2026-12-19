@@ -1,0 +1,2 @@
+Mở liên kết sau để xác minh email của bạn:
+${verification_url}

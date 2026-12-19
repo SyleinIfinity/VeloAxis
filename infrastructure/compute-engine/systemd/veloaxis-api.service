@@ -1,0 +1,16 @@
+[Unit]
+Description=VeloAxis FastAPI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=veloaxis
+Group=veloaxis
+WorkingDirectory=/opt/veloaxis/api/current/backend
+EnvironmentFile=/etc/veloaxis/api.env
+ExecStart=/opt/veloaxis/api/current/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

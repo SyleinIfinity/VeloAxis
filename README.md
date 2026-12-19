@@ -1,1 +1,66 @@
 # VeloAxis
+
+Website bán xe đạp và phụ kiện của nhóm Băng Đảng Hai Bánh — Đồ án cuối kỳ, lớp A.
+
+## Tech Stack
+
+| Thành phần | Công nghệ |
+|---|---|
+| Frontend | React, TypeScript, Vite |
+| Backend | FastAPI, SQLAlchemy, Alembic |
+| Database | PostgreSQL |
+| Media | Google Cloud Storage |
+| Integrations | Stripe, Mailtrap, Google/Facebook OAuth |
+| AI | Ollama, Qwen3 4B Q4_K_M |
+| Deployment | Compute Engine, Cloud Run, Terraform |
+
+## Repository
+
+Monorepo theo kiến trúc Modular Monolith + Serverless. Các thư mục chính đã có trong repo:
+
+| Thư mục | Trách nhiệm |
+|---|---|
+| `backend/` | API và nghiệp vụ |
+| `frontend/` | React cho Customer và Admin |
+| `functions/` | Stripe Checkout/Webhook và Mailtrap |
+| `contracts/` | OpenAPI, commands và events |
+| `infrastructure/` | IaC, systemd, Nginx, Cloud Run, PostgreSQL |
+| `scripts/` | Tự động hóa phát triển và triển khai |
+| `tests/e2e/` | Kiểm thử xuyên hệ thống |
+| `.github/` | Workflow CI/CD và mẫu issue |
+| [docs/](docs/README.md) | Yêu cầu, thiết kế, ADR và hướng dẫn |
+| [knowledge/](knowledge/README.md) | Kiến thức tham khảo |
+
+Thư mục đang trống dùng `.gitkeep` để Git theo dõi. Xóa file này khi thêm nội dung vào thư mục.
+
+## Getting Started
+
+Công cụ: Git, GNU Make, Python + uv, Node.js + npm, Docker Compose và Google Cloud CLI. Phiên bản runtime được pin tại từng ứng dụng sau khi kiểm chứng.
+
+- Development: chạy ứng dụng local, kết nối Cloud SQL và bucket GCS dev đã tạo theo [Local Setup](docs/development/local-setup.md).
+- Test/CI: dùng PostgreSQL cô lập, không dùng dữ liệu hay credentials shared dev/demo.
+
+Bootstrap hiện có FastAPI, React, PostgreSQL test và hợp đồng API. Cài dependency với `make setup`, rồi chạy `make dev-api` và `make dev-web` trong hai terminal. Chạy `make help` để xem lệnh kiểm tra và khởi động PostgreSQL test. Cấu hình database đích theo Local Setup.
+
+[Functions](functions/README.md) có mock local và các entrypoint riêng cho Stripe Checkout, Stripe Webhook và Mailtrap Sandbox. Cấu hình Cloud Build, Terraform và Compute Engine nằm trong `infrastructure/`.
+
+Xem [Local Setup](docs/development/local-setup.md) để biết cấu hình và hướng dẫn chi tiết.
+
+## Development Workflow
+
+- Làm việc trên nhánh riêng, tuân thủ Conventional Commits và review Pull Request trước merge.
+- Đọc yêu cầu, thiết kế và ADR liên quan trước khi thực hiện nhiệm vụ.
+- AI Coding Agent tuân thủ [AGENTS.md](AGENTS.md).
+- Không commit secrets, tự thay đổi shared schema hoặc deploy khi chưa được phép.
+
+Chi tiết: [Git Workflow](docs/development/git-workflow.md) · [Coding Standards](docs/development/coding-standards.md).
+
+## Team
+
+| Họ tên | MSSV | Vai trò |
+|---|---|---|
+| Phan Văn Khánh | 23115053122114 | Nhóm trưởng |
+| Huỳnh Minh Dũng | 23115053122108 | Thành viên |
+| Võ Hoàng Định | 23115053122107 | Thành viên |
+| Nguyễn Thành Mạnh | 23115053122120 | Thành viên |
+| Đỗ Thành An | 23115053122301 | Thành viên |

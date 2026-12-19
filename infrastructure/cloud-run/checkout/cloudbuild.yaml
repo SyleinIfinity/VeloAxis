@@ -1,0 +1,25 @@
+# Submit from the repo root with explicit dev or demo substitutions.
+steps:
+  - name: ubuntu
+    entrypoint: bash
+    args:
+      - -ec
+      - |
+        mkdir -p /workspace/.cloud-source/contracts
+        (cd functions/payment && cp -R main.py requirements.txt checkout webhook common /workspace/.cloud-source/)
+        cp -R contracts/commands contracts/events /workspace/.cloud-source/contracts/
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --region=${_REGION}
+      - --source=.cloud-source
+      - --function=checkout
+      - --base-image=python312
+      - --service-account=${_SERVICE_ACCOUNT}
+      - --no-allow-unauthenticated
+      - --quiet
+options:
+  logging: CLOUD_LOGGING_ONLY

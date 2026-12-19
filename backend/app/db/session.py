@@ -1,0 +1,30 @@
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import ArgumentError
+from sqlalchemy.pool import NullPool
+
+
+def postgres_url(value: str) -> URL:
+    try:
+        url = make_url(value)
+    except (ArgumentError, ValueError):
+        raise ValueError("DATABASE_URL is not a valid PostgreSQL URL") from None
+    if url.drivername not in {"postgresql", "postgresql+psycopg"}:
+        raise ValueError("DATABASE_URL must use PostgreSQL with psycopg")
+    return url.set(drivername="postgresql+psycopg")
+
+
+def database_engine(value: str, *, migration: bool = False) -> Engine:
+    options = (
+        {"poolclass": NullPool}
+        if migration
+        else {
+            "pool_size": 2,
+            "max_overflow": 2,
+            "pool_timeout": 3,
+            "pool_pre_ping": True,
+        }
+    )
+    return create_engine(
+        postgres_url(value), connect_args={"connect_timeout": 3}, **options
+    )

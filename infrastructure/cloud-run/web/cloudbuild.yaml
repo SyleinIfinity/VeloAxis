@@ -1,0 +1,19 @@
+# Submit from the repo root with _IMAGE, _SERVICE, _REGION and _API_UPSTREAM.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -t, '${_IMAGE}', frontend]
+  - name: gcr.io/cloud-builders/docker
+    args: [push, '${_IMAGE}']
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_IMAGE}
+      - --region=${_REGION}
+      - --update-env-vars=API_UPSTREAM=${_API_UPSTREAM}
+      - --allow-unauthenticated
+      - --quiet
+options:
+  logging: CLOUD_LOGGING_ONLY
