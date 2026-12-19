@@ -51,7 +51,7 @@ Thành viên phát triển và kiểm thử function local, sau đó bàn giao q
 
 [Deploy Cloud Run functions](https://docs.cloud.google.com/run/docs/deploy-functions) · [Gắn secrets vào Cloud Run](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 
-AI thử cấu hình 2 vCPU, 6 GiB RAM, concurrency 1, min 0/max 1, timeout 180s theo Architecture; benchmark trước chốt. Nếu không đạt, cân nhắc cấu hình lớn hơn có duyệt ngân sách. Không cam kết free tier.
+Ollama dev đã triển khai trên Cloud Run. Xem [thông tin kết nối, trigger và smoke test](../../infrastructure/cloud-run/ai/README.md). Cấu hình tài nguyên của revision thử nghiệm có thể khác cấu hình Cloud Build.
 
 ## 4. CI/CD và IaC
 

@@ -57,7 +57,7 @@ Guest cookie opaque riêng, session thuộc guest hoặc user và scope; Admin c
 | Warm target | ≤ 30 giây, đo thực |
 | Cloud Run timeout | 180 giây thử nghiệm; đồng bộ API/proxy/UI sau benchmark |
 
-Cloud Run private IAM, không DB credentials. Giới hạn concurrency, min/max instance ở infrastructure-design. FastAPI timeout/circuit breaker; catalog/checkout không phụ thuộc AI. Không tự chuyển dữ liệu sang API LLM khác.
+Cloud Run private IAM, không DB credentials. Xem [kết nối API Ollama dev](../../infrastructure/cloud-run/ai/README.md) và giới hạn concurrency, min/max instance trong Infrastructure Design. FastAPI timeout/circuit breaker; catalog/checkout không phụ thuộc AI. Không tự chuyển dữ liệu sang API LLM khác.
 
 ## 5. P1: RAG nếu được duyệt
 
@@ -65,4 +65,4 @@ BGE-M3 1024 chiều dự kiến, kiểm chứng dimension và chất lượng. k
 
 ## 6. Nghiệm thu
 
-AT-01–AT-08 + AT-20–AT-22 tại business-processes.md; thêm kiểm thử giá đổi, ẩn SKU, prompt ngoài phạm vi, kết quả rỗng, cold start, quyền Admin bị thu hồi và isolation hai kênh. Chưa benchmark hoặc chạy model trong thiết kế này.
+AT-01–AT-08 + AT-20–AT-22 tại business-processes.md; thêm kiểm thử giá đổi, ẩn SKU, prompt ngoài phạm vi, kết quả rỗng, cold start, quyền Admin bị thu hồi và isolation hai kênh. Đã smoke test inference tiếng Việt trên Cloud Run dev. Kiểm thử chatbot với catalog, giá và quyền của hai kênh được thực hiện khi tích hợp FastAPI.
