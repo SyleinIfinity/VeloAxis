@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 // UI-local suite deliberately does not require make, Python, a database or cloud access.
 export default defineConfig({
   testDir: "./specs",
-  testMatch: /(?:catalog|product-detail)\.spec\.ts/,
+  testMatch: /(?:catalog|product-detail|storefront-preview)\.spec\.ts/,
   use: {
     baseURL: "http://127.0.0.1:5173",
     launchOptions: { executablePath: process.env.E2E_CHROMIUM_EXECUTABLE },
@@ -12,6 +12,6 @@ export default defineConfig({
     command: "npm --prefix frontend run dev",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     url: "http://127.0.0.1:5173",
-    env: { VITE_CATALOG_MODE: "local" },
+    env: { VITE_CATALOG_MODE: "local", VITE_ACCOUNT_MODE: "local" },
   },
 });
