@@ -1,5 +1,5 @@
 import type { CatalogFilter, Product } from "../model/catalog";
-import { queryProducts } from "../model/catalog";
+import { parseFilter, queryProducts } from "../model/catalog";
 
 export const isLocalCatalog =
   import.meta.env.VITE_CATALOG_MODE === "local" ||
@@ -38,3 +38,19 @@ export const catalogRepository: CatalogRepository = {
     };
   },
 };
+
+export async function getHomeCollections(signal: AbortSignal) {
+  const { categories, products } = await localData(signal);
+  const categoryCards = categories.flatMap((category) => {
+    const product = products.find(
+      (item) => item.category === category.id && item.variants.length > 0,
+    );
+    return product ? [{ ...category, image: product.variants[0].image }] : [];
+  });
+  const onSale = queryProducts(
+    products,
+    parseFilter(new URLSearchParams({ sale_only: "true" })),
+  ).items.slice(0, 3);
+
+  return { categories: categoryCards, onSale };
+}

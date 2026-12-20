@@ -7,6 +7,7 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 export default defineConfig({
   testDir: "./specs",
+  testIgnore: externalBaseUrl ? "**/storefront-preview.spec.ts" : undefined,
   use: {
     baseURL,
     launchOptions: { executablePath: process.env.E2E_CHROMIUM_EXECUTABLE },
@@ -24,6 +25,7 @@ export default defineConfig({
           command: "make dev-web",
           cwd: repoRoot,
           url: baseURL,
+          env: { VITE_ACCOUNT_MODE: "local", VITE_CATALOG_MODE: "local" },
         },
       ],
 });

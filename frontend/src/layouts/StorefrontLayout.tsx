@@ -8,7 +8,7 @@ export function StorefrontLayout() {
   const main = useRef<HTMLElement>(null);
   useEffect(() => {
     window.scrollTo(0, 0);
-    main.current?.focus();
+    main.current?.focus({ preventScroll: true });
   }, [location.pathname]);
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,6 +32,12 @@ export function StorefrontLayout() {
             VELOAXIS<span>/</span>
           </Link>
           <nav aria-label="Điều hướng chính">
+            <Link
+              to="/"
+              aria-current={location.pathname === "/" ? "page" : undefined}
+            >
+              Trang chủ
+            </Link>
             <Link
               to="/products?kind=BIKE"
               aria-current={
@@ -70,6 +76,13 @@ export function StorefrontLayout() {
             />
             <button aria-label="Tìm kiếm">⌕</button>
           </form>
+          <Link
+            className="header-account"
+            to="/account"
+            aria-current={location.pathname === "/account" ? "page" : undefined}
+          >
+            Tài khoản
+          </Link>
         </div>
       </header>
       <main id="main-content" ref={main} tabIndex={-1}>
