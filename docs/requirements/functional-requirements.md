@@ -72,4 +72,6 @@ Mức ưu tiên và chính sách theo [Project Scope](project-scope.md). Chức 
 
 ## 8. Nghiệm thu
 
+Đối chiếu [bảng màn hình Admin theo mã FR](../design/admin-design.md#1-điều-hướng) khi giao việc và kiểm tra giao diện. Các ca thử bằng dữ liệu mẫu chỉ kiểm chứng UI.
+
 Đủ YC01–YC07 và chức năng P0 đã duyệt; kiểm thử các luồng liên nghiệp vụ, không đánh giá riêng từng nút giao diện. Chi tiết và fixture ở [business-processes.md](business-processes.md).

@@ -4,7 +4,7 @@
 
 ## Context
 
-Năm thành viên cần phát triển local trên cùng catalog, ảnh và dữ liệu mẫu; dữ liệu riêng lẻ dễ lệch giữa các chức năng.
+Các thành viên cần phát triển local trên cùng catalog, ảnh và dữ liệu mẫu; dữ liệu riêng lẻ dễ lệch giữa các chức năng.
 
 ## Decision
 

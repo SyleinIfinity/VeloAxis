@@ -1,5 +1,9 @@
 # Nguyễn Thành Mạnh — Khởi tạo cơ sở dữ liệu Cloud SQL
 
+**Đọc trước** · Chưa có báo cáo migration trước đó. Đối chiếu [thiết kế dữ liệu](../../architecture/database-design.md) và [quy trình migration](../../development/database-migration.md) trước khi tạo schema.
+
+**Báo cáo** · [Mẫu chung](../report/README.md) → `docs/team/report/01-nguyen-thanh-manh-rp.md`
+
 ## Nhiệm vụ
 
 Chuẩn bị cơ sở dữ liệu PostgreSQL `veloaxis_dev` trên Cloud SQL instance `veloaxis-dev-db` và bàn giao migration khởi tạo schema P0.

@@ -1,5 +1,9 @@
 # Huỳnh Minh Dũng — Trang chủ và tài khoản
 
+**Đọc trước** · [Báo cáo 01 của Võ Hoàng Định](../report/01-vo-hoang-dinh-rp.md) về cách dùng chung `StorefrontLayout`, `ProductCard` và bộ lọc khuyến mãi trên trang chủ.
+
+**Báo cáo** · [Mẫu chung](../report/README.md) → `docs/team/report/01-huynh-minh-dung-rp.md`
+
 ## Nhiệm vụ frontend
 
 | Trang | Nội dung cần làm | Tham chiếu |

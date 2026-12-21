@@ -15,6 +15,8 @@ Xây dựng cửa hàng trực tuyến bán xe đạp và phụ kiện, hỗ tr�
 | Võ Hoàng Định | 23115053122107 | Thành viên |
 | Nguyễn Thành Mạnh | 23115053122120 | Thành viên |
 | Đỗ Thành An | 23115053122301 | Thành viên |
+| Trần Nguyễn Thanh Dương | 22115053122110 | Thành viên |
+| Nguyễn Lương Bin | 23115053122303 | Thành viên |
 
 ## 2. Tác nhân
 
@@ -22,7 +24,7 @@ Xây dựng cửa hàng trực tuyến bán xe đạp và phụ kiện, hỗ tr�
 |---|---|
 | Visitor | Xem, tìm kiếm sản phẩm, sử dụng User Chatbot |
 | Customer | Quyền Visitor, quản lý hồ sơ, đặt hàng, thanh toán, theo dõi đơn cá nhân |
-| Admin | Quản lý catalog, giá, tồn, đơn; xem tình trạng tích hợp, báo cáo và Admin Chatbot |
+| [Admin](../design/admin-design.md) | Quản lý danh mục, hãng, mẫu, ảnh, giá và tồn theo SKU. Xử lý đơn, theo dõi thanh toán và email, tra cứu Dashboard và trợ lý AI. |
 | Google, Facebook | Xác thực danh tính |
 | Stripe | Xử lý thanh toán |
 | Mailtrap | Tiếp nhận email |
@@ -100,4 +102,4 @@ Nguồn: YEU_CAU_CUOI_KY.md, PHAN_TICH_YEU_CAU_CUOI_KY.md, THIET_KE_KIEN_TRUC_V2
 
 Mốc theo tài liệu giảng viên: danh sách nhóm trước tối 21/12/2026; hoàn thiện nội bộ đề xuất 08–09/01/2027; nộp source và PDF trước 11/01/2027; báo cáo online 11/01/2027. PDF mô tả thành viên, bảng/quan hệ DB, xử lý chức năng. Kiểm thử YC01–YC07; đóng góp thực, hiểu code, không sao chép dự án có sẵn.
 
-Chưa thiết kế ERD, API hoặc source code. Mọi ca nghiệm thu ở bản này là yêu cầu cần kiểm chứng, không phải kết quả đã đạt.
+Các ca nghiệm thu cần được kiểm chứng khi tích hợp. Xem [thiết kế dữ liệu](../architecture/database-design.md), [API](../architecture/api-design.md) và [màn hình Admin](../design/admin-design.md).

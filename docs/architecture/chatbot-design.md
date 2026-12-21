@@ -19,6 +19,8 @@ flowchart TD
 
 FastAPI chọn scope từ route/phiên; validate mọi intent/tool và tham số, không thực thi SQL do model tạo. Chỉ đưa trường cần thiết cho model. Backend dựng thẻ/bảng từ dữ liệu xác minh; model không tự sinh URL, ID, giá/số liệu. Nếu model trả sai, dùng trả lời xác định từ DTO. Chào hỏi/ngoài phạm vi rõ dùng mẫu cố định; yêu cầu mơ hồ hỏi lại.
 
+Trong [giao diện quản trị](../design/admin-design.md#5-tổng-quan-và-trợ-lý-ai), `/admin/assistant` là trang riêng. Kết quả có kỳ, thời điểm truy vấn và đơn vị để đối chiếu Dashboard. Bản local có thể mô phỏng phản hồi từ cùng dữ liệu mẫu, kể cả lỗi và kết quả rỗng.
+
 ## 2. Tools theo kênh
 
 | Scope | Tool | Input | Output |

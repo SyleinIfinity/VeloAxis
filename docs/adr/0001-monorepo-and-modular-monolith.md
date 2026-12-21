@@ -4,7 +4,7 @@
 
 ## Context
 
-Nhóm 5 người, thời gian phát triển ngắn; các chức năng dùng chung dữ liệu và hợp đồng API nhưng có nhiều đơn vị triển khai.
+Nhóm nhỏ, thời gian phát triển ngắn. Các chức năng dùng chung dữ liệu và hợp đồng API nhưng có nhiều đơn vị triển khai.
 
 ## Decision
 

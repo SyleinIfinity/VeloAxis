@@ -52,7 +52,7 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 | [README.md](design/README.md) | Phạm vi UI/UX, trạng thái đề xuất và quy ước triển khai |
 | [design-system.md](design/design-system.md) | Nhận diện, màu sắc, typography, component và responsive |
 | [storefront-design.md](design/storefront-design.md) | Màn hình cửa hàng, tài khoản, checkout và User Chatbot |
-| [admin-design.md](design/admin-design.md) | Màn hình quản trị catalog, kho, đơn hàng và Admin Chatbot |
+| [admin-design.md](design/admin-design.md) | 9 đường dẫn Admin, form sản phẩm, giá và kho theo SKU, xử lý đơn, Dashboard, trợ lý AI và ca thử local |
 | [Danh mục mockup](design/README.md#2-danh-mục-mockup) | Bốn mẫu bố cục gồm Trang chủ, Xe đạp, Chi tiết xe đạp và Đăng nhập |
 
 ## 6. Development
@@ -73,9 +73,12 @@ Bổ sung theo tiến độ dự án.
 |---|---|
 | `testing/` | Kế hoạch, kịch bản và kết quả kiểm thử |
 | `team/` | Phân công frontend Storefront · [Huỳnh Minh Dũng](team/mission/01-huynh-minh-dung.md) · [Võ Hoàng Định](team/mission/01-vo-hoang-dinh.md) |
+| `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương](team/mission/01-tran-nguyen-thanh-duong.md) |
+| `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin](team/mission/01-nguyen-luong-bin.md) |
 | `team/` | Phân công cơ sở dữ liệu Cloud SQL · [Nguyễn Thành Mạnh](team/mission/01-nguyen-thanh-manh.md) |
 | `team/` | Phân công frontend Admin · [Đỗ Thành An](team/mission/01-do-thanh-an.md) |
 | `team/` | Phân công Ollama và chatbot P0 · [Phan Văn Khánh](team/mission/01-phan-van-khanh.md) |
+| [`team/report/`](team/report/README.md) | Báo cáo từng nhiệm vụ theo [mẫu chung](team/report/README.md) · [Báo cáo 01 của Võ Hoàng Định](team/report/01-vo-hoang-dinh-rp.md) |
 | `report/` | Báo cáo đồ án cuối kỳ |
 
 ## 8. Reading Guide
@@ -99,6 +102,10 @@ Tham khảo [knowledge/](../knowledge/README.md) để bổ sung kiến thức n
 - `adr/` ghi nhận lý do, phương án thay thế và hệ quả của các quyết định kiến trúc.
 - `design/` xác định cách trình bày và tương tác của giao diện theo Requirements và Architecture. Mockup dùng để tham chiếu bố cục.
 - `development/` xác định cách phát triển và triển khai.
+- Khi giao việc, rà soát báo cáo nhiệm vụ trước và báo cáo của người bàn giao phần liên quan. Trong **Đọc trước**, nêu rõ cần đọc báo cáo nào của ai, vì sao và kèm liên kết. Nếu chưa có, chỉ dẫn tới nhiệm vụ hoặc tài liệu thay thế.
+- Ghi tên báo cáo cần nộp theo đúng số nhiệm vụ hiện tại. Ví dụ, `02-vo-hoang-dinh.md` → `02-vo-hoang-dinh-rp.md`.
+- Lưu phân công trong [team/mission/](team/mission/) và báo cáo trong [team/report/](team/report/README.md). Nếu cần ghi tạm kế hoạch thực hiện nhiệm vụ trong `docs/`, hãy xóa trước khi commit hoặc bàn giao. Không lưu bản sao ở nơi khác trong repo.
+- Đính kèm ảnh minh chứng trực tiếp vào PR. Không đưa ảnh bàn giao vào repo.
 - `knowledge/` cung cấp kiến thức tham khảo, không thay thế yêu cầu hoặc thiết kế đã thống nhất.
 - Mọi thay đổi về nghiệp vụ, API, cơ sở dữ liệu và kiến trúc phải cập nhật tài liệu tương ứng trong cùng Pull Request.
 - Thay đổi quyết định kiến trúc đã chốt phải có ADR mới và cập nhật trạng thái ADR cũ.

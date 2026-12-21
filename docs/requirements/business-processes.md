@@ -177,6 +177,8 @@ Mỗi ca dùng fixture gốc nếu không ghi cập nhật; so tập SKU, không
 
 ## 12. Ca nghiệm thu tích hợp
 
+Trước khi tích hợp, dùng [ca thử Admin local](../design/admin-design.md#6-phạm-vi-demo-và-nghiệm-thu) cho catalog (BP-03–06), đơn và giao dịch (BP-10–12), báo cáo và trợ lý (BP-14). Khi nghiệm thu YC01, kiểm tra thêm dữ liệu sau tải lại và giá mới trên Storefront.
+
 | ID | Tình huống | Kết quả |
 |---|---|---|
 | AT-09 | Login thường, Google, Facebook, logout | Cả 3 hoạt động thực; không tự gộp email; logout mất quyền |

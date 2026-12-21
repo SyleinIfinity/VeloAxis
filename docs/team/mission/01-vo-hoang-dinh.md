@@ -1,5 +1,9 @@
 # Võ Hoàng Định — Catalog và chi tiết sản phẩm
 
+**Đọc trước** · Nhiệm vụ đầu tiên về catalog. Đối chiếu [đặc tả Storefront](../../design/storefront-design.md) về bộ lọc và lựa chọn SKU.
+
+**Báo cáo** · [Mẫu chung](../report/README.md) → `docs/team/report/01-vo-hoang-dinh-rp.md`
+
 ## Nhiệm vụ frontend
 
 | Trang | Nội dung cần làm | Tham chiếu |
