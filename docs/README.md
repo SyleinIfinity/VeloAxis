@@ -75,6 +75,7 @@ Bổ sung theo tiến độ dự án.
 | `team/` | Phân công frontend Storefront · [Huỳnh Minh Dũng](team/mission/01-huynh-minh-dung.md) · [Võ Hoàng Định](team/mission/01-vo-hoang-dinh.md) |
 | `team/` | Phân công cơ sở dữ liệu Cloud SQL · [Nguyễn Thành Mạnh](team/mission/01-nguyen-thanh-manh.md) |
 | `team/` | Phân công frontend Admin · [Đỗ Thành An](team/mission/01-do-thanh-an.md) |
+| `team/` | Phân công Ollama và chatbot P0 · [Phan Văn Khánh](team/mission/01-phan-van-khanh.md) |
 | `report/` | Báo cáo đồ án cuối kỳ |
 
 ## 8. Reading Guide
