@@ -1,50 +1,100 @@
-# VeloAxis — Admin Design
+# VeloAxis — Giao diện quản trị
 
-**Phiên bản:** 0.2 — Thiết kế phạm vi P0.
+**Phiên bản 0.3 · Thiết kế P0** · Ưu tiên YC01 — thêm xe đạp, thêm phụ kiện và chỉnh giá theo SKU. [Mission 01 của An](../team/mission/01-do-thanh-an.md) triển khai UI bằng dữ liệu mẫu local. Tài liệu này mô tả giao diện đích, chưa xác nhận chức năng đã tích hợp.
 
-## 1. Layout và điều hướng
+## 1. Điều hướng
 
-Sidebar: Tổng quan · Danh mục · Thương hiệu · Sản phẩm · Tồn kho (trong quản lý sản phẩm) · Đơn hàng · AI Assistant. Topbar: tiêu đề trang, tài khoản, đăng xuất. Chỉ Admin truy cập; backend kiểm tra quyền từng thao tác.
+Dùng chung ứng dụng React và `/login` với cửa hàng. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-## 2. Danh sách màn hình
+Sidebar gồm **Tổng quan · Danh mục · Thương hiệu · Sản phẩm · Đơn hàng · Trợ lý AI**. Topbar có tiêu đề, đường quay lại danh sách khi xem chi tiết, tài khoản và đăng xuất. Xem [Design System](design-system.md) về bố cục, bảng và tương tác.
 
-| Route | Bố cục và chức năng |
+| Đường dẫn giao diện | Mục đích | Yêu cầu |
+|---|---|---|
+| `/admin` | Tổng quan, chọn kỳ và mở đơn hoặc SKU cần xử lý | FR-B03 |
+| `/admin/categories` | Danh mục xe, phụ kiện và ảnh đại diện | FR-C01, C04 |
+| `/admin/brands` | Thương hiệu và logo | FR-C01, C04 |
+| `/admin/products` | Danh sách mẫu, tìm SKU, chỉnh giá nhanh | FR-C01–05 |
+| `/admin/products/new` | Tạo mẫu và lưu nháp | FR-C01, C05 |
+| `/admin/products/:id` | Sửa mẫu, ảnh, SKU, giá, kho và trạng thái bán | FR-C01–05 |
+| `/admin/orders` | Tìm và lọc đơn cần xử lý | FR-O03 |
+| `/admin/orders/:id` | Xử lý đơn, theo dõi thanh toán và email | FR-O03–04, FR-P03, FR-M02 |
+| `/admin/assistant` | Tra cứu số liệu bằng hội thoại chỉ đọc | FR-B03–04 |
+
+## 2. Danh mục và thương hiệu
+
+Dùng bảng có tìm kiếm, lọc trạng thái, phân trang khi cần và form thêm/sửa trong ngăn bên. Giữ bộ lọc sau khi lưu. Báo slug trùng tại trường nhập. Xác nhận khi ẩn và nêu ảnh hưởng đã biết.
+
+| Màn hình | Cột chính | Form |
+|---|---|---|
+| Danh mục | Ảnh, tên, loại, danh mục cha, hiển thị | Tên, slug, loại, cha cùng loại, mô tả, ảnh, thứ tự, hiển thị. Loại chính nó và các danh mục con khỏi danh sách chọn cha. |
+| Thương hiệu | Logo, tên, quốc gia, hiển thị | Tên, slug, logo, quốc gia, mô tả, hiển thị. Cho phép sản phẩm không có hãng. |
+
+Ẩn danh mục ảnh hưởng đến sản phẩm thuộc nhánh đó. Chính sách ẩn thương hiệu còn chờ duyệt, không tự ẩn sản phẩm theo hãng.
+
+## 3. Sản phẩm và SKU
+
+**Danh sách** · Mỗi dòng là một mẫu. Tìm theo tên hoặc mã SKU, lọc loại, danh mục, hãng và trạng thái. Hiện ảnh, tên, số SKU, giá hiệu lực hoặc khoảng giá, tổng tồn khả dụng và trạng thái bán. Tách nhãn hết hàng khỏi nhãn ẩn/ngừng bán. Chỉnh giá nhanh phải xác định đúng SKU. Thao tác kho mở thẳng tab Tồn kho của mẫu.
+
+**Tạo và sửa** · Dùng chung một form có 5 tab. Giữ dữ liệu khi chuyển tab. Tạo nháp trước khi gắn ảnh và SKU. Khi sửa mẫu đang bán, dùng **Lưu thay đổi**. Hiện hành động phù hợp với trạng thái hiện tại.
+
+| Tab | Nội dung và thao tác |
 |---|---|
-| /admin | Bộ lọc kỳ báo cáo, thẻ số liệu, biểu đồ tổng thu/đơn, cảnh báo tồn và đơn gần đây |
-| /admin/categories | Bảng danh mục, tạo/sửa tên, loại, ảnh đại diện, trạng thái |
-| /admin/brands | Bảng thương hiệu, tạo/sửa, trạng thái |
-| /admin/products | Tìm/lọc theo loại, hãng, trạng thái; bảng mẫu, số SKU, giá, tồn, ảnh |
-| /admin/products/:id | Editor thông tin chung, thông số, ảnh, SKU, giá và kho; tạo/sửa mẫu |
-| /admin/orders | Bảng mã đơn, ngày, khách, tổng, trạng thái đơn/payment; tìm/lọc |
-| /admin/orders/:id | Snapshot, tiến trình, payment attempts, yêu cầu email, thao tác hợp lệ |
-| /admin/assistant | Hội thoại, câu hỏi nhanh, bảng số liệu, thời điểm/kỳ truy vấn |
+| Thông tin chung | Tên, slug, loại xe đạp/phụ kiện, danh mục theo loại, hãng tùy chọn, model, năm, mô tả ngắn, mô tả chi tiết và thời gian bảo hành. |
+| Thông số | Xe có khung, phuộc, phanh, truyền động, số tốc độ, bánh, lốp, trọng lượng. Phụ kiện đổi trường theo nhóm, ví dụ vòng đầu (cm), độ sáng (lm), chiều dài khóa (cm). Hiện đơn vị, để trống dữ liệu chưa biết. |
+| Hình ảnh | Chọn nhiều ảnh, xem trước, hiển thị tiến độ hoặc lỗi từng ảnh, thử lại, sắp xếp, chọn một ảnh chính, nhập mô tả, gán ảnh theo SKU và gỡ khỏi gallery. Lỗi thay ảnh giữ nguyên ảnh cũ. |
+| SKU và giá | Bảng phiên bản và form thêm/sửa mã, màu, cỡ, cấu hình, thông số riêng, ảnh, giá, trạng thái. Chỉ tạo tổ hợp thực bán. Chặn trùng mã hoặc cấu hình. Mẫu đơn giản dùng một SKU mặc định. |
+| Tồn kho | Bảng từng SKU gồm tồn thực, đang giữ, khả dụng và thao tác điều chỉnh. Không cho sửa trực tiếp lượng đang giữ. |
 
-Admin không có mockup riêng; triển khai theo [Design System](design-system.md) và đặc tả trên. Danh mục/hãng dùng bảng và form chung; kho dùng khối SKU/inventory trong Product Editor.
+**Giá và lịch giảm** · Dùng cùng hộp chỉnh giá ở danh sách và tab SKU. Hiện tên, mã, màu/cỡ, giá niêm yết, giá giảm và giá hiệu lực. Giá là số nguyên VND, giá niêm yết dương. Nếu giảm, yêu cầu 0 < giá giảm < giá niêm yết. Cho giảm ngay hoặc nhập đủ hai mốc, bắt đầu trước kết thúc. Hiển thị chưa giảm, sắp diễn ra, đang giảm hoặc đã kết thúc. Nếu có xung đột khi lưu, báo dữ liệu đã thay đổi và cho tải lại.
 
-## 3. Catalog Editor
+**Điều chỉnh kho** · Nhập tăng/giảm, số lượng và lý do. Xem trước tồn thực và khả dụng mới trước khi xác nhận. Khả dụng bằng tồn thực trừ đang giữ. Chặn giảm tồn thực xuống dưới lượng đang giữ.
 
-- Thông tin chung: tên, slug, loại, danh mục, hãng, mô tả và thông số theo loại.
-- Media: upload, preview, ảnh chính, sắp xếp gallery; chỉ thay ảnh cũ khi ảnh mới hợp lệ.
-- SKU: mã, màu/cỡ/cấu hình, giá niêm yết, giá giảm/lịch giảm, trạng thái; hiển thị tồn thực/đang giữ/khả dụng.
-- Kho: điều chỉnh theo số lượng tăng/giảm và lý do; không giảm dưới lượng giữ.
-- Lưu nháp, xuất bản, ẩn/ngừng bán; báo trường thiếu khi publish. Không xóa cứng dữ liệu đã phát sinh giao dịch.
-- Giá và tồn hiển thị theo SKU; bảng mẫu có thể tổng hợp nhưng không giả định mỗi mẫu chỉ có một SKU.
+**Xuất bản** · Bản nháp cho phép thiếu dữ liệu. Khi xuất bản, chỉ rõ tab và trường cần sửa nếu thiếu tên, loại, danh mục, mô tả, ảnh hợp lệ hoặc ít nhất một SKU đang bán có giá và tồn hợp lệ. Mẫu hết hàng vẫn có thể hiển thị. Xác nhận trước khi ẩn hoặc ngừng bán mẫu/SKU. Không xóa vĩnh viễn dữ liệu giao dịch.
 
-## 4. Quản lý đơn
+## 4. Đơn hàng
 
-- Tách trạng thái đơn, payment và email. Hiển thị lý do, lịch sử và các trường hợp cần đối soát.
-- Đơn: Chờ thanh toán → Đã xác nhận → Đang chuẩn bị → Đang giao → Hoàn tất; có Hủy/Hết hạn khi đủ điều kiện.
-- Hiển thị thao tác chuyển trạng thái dựa trên API; xác nhận thao tác quan trọng, ghi lý do khi cần.
-- Không có nút tự đánh dấu đã thanh toán, hoàn tiền P0 hoặc chỉnh sửa giá đơn đã chốt.
-- Email provider_accepted là nhà cung cấp đã tiếp nhận, không phải khách đã nhận.
+**Danh sách** · Tìm mã đơn, lọc khoảng ngày, trạng thái đơn và thanh toán. Hiện mã, ngày tạo, khách, tổng tiền, hai trạng thái riêng và cảnh báo cần đối soát. Giữ bộ lọc và trang khi quay lại từ chi tiết.
 
-## 5. Dashboard và Admin Chatbot
+**Chi tiết** · Đầu trang có mã, ngày tạo, trạng thái và hành động tiếp theo. Hiện người nhận, địa chỉ, ghi chú, ảnh nếu có, SKU, cấu hình, số lượng, đơn giá, tiền hàng, phí giao và tổng theo dữ liệu đã chốt khi đặt. Sửa catalog hoặc hồ sơ không làm thay đổi đơn cũ.
 
-- Phân biệt số mẫu, SKU, tồn thực/giữ/khả dụng, số đơn và tổng thu hợp lệ; tổng thu không phải lợi nhuận.
-- Kỳ thống kê dùng Asia/Ho_Chi_Minh, phân biệt ngày tạo đơn và thời điểm thu; tách Sandbox/live.
-- Chatbot dùng chung định nghĩa báo cáo và kỳ dữ liệu với dashboard, hỗ trợ hỏi về catalog, tồn, đơn, tổng thu.
-- Chỉ đọc qua truy vấn được kiểm soát; không thực thi SQL tùy ý, đổi giá/tồn, xử lý đơn hoặc gửi mail bằng chat. Cách ly lịch sử với User Chatbot.
+| Trạng thái đơn | Thao tác |
+|---|---|
+| Chờ thanh toán | Xem giao dịch, yêu cầu hủy khi đủ điều kiện. Nếu đang kiểm tra, chưa báo hủy thành công. |
+| Đã xác nhận | Bắt đầu chuẩn bị hàng |
+| Đang chuẩn bị | Bắt đầu giao hàng |
+| Đang giao | Xác nhận hoàn thành |
+| Hoàn thành, đã hủy, hết hạn | Xem lịch sử |
 
-## 6. Nghiệm thu UI
+Chỉ hiện hành động được phép. Hỏi xác nhận, yêu cầu lý do khi cần và cập nhật cả danh sách lẫn chi tiết. Hệ thống xác nhận khoản thu và hết hạn đơn. Admin không tự đánh dấu đã thu, sửa giá đã chốt hoặc hoàn tiền P0.
 
-FR-C01–05, FR-O03–04, FR-P03, FR-M02, FR-B03–04. Kiểm tra tạo mẫu xe/phụ kiện, thêm SKU, sửa giá, upload ảnh lỗi, giữ tồn, publish thiếu dữ liệu, xử lý đơn sai trạng thái và quyền truy cập trái phép.
+### Lịch sử, thanh toán và email
+
+- **Tiến trình** · Hiện các mốc thực tế, thời điểm, người thực hiện và lý do. Đơn hủy/hết hạn kết thúc ở mốc tương ứng.
+- **Thanh toán** · Mỗi lần thử có số tiền, thời điểm và trạng thái tạo phiên, chờ, xử lý, thành công, thất bại, hủy, hết hạn hoặc cần đối soát. Khi bất thường, hiện cảnh báo và **Yêu cầu đối soát** nếu được phép. Phân biệt kết quả của một lần thử với kết quả toàn đơn.
+- **Email** · Hiện người nhận, số lần gửi, thời điểm và trạng thái chờ gửi, đang gửi, nhà cung cấp đã tiếp nhận, lỗi hoặc chưa rõ kết quả. Tiếp nhận chưa chứng minh thư đã đến khách. Lỗi email không thay đổi kết quả thanh toán. Chưa có thao tác gửi lại thủ công.
+
+## 5. Tổng quan và trợ lý AI
+
+**Tổng quan** · Chọn hôm nay, tuần này, tháng này hoặc khoảng ngày. Đầu trang hiển thị số đơn tạo trong kỳ, số đơn đã thu và tổng thu. Tiếp theo là biểu đồ thu theo thời gian và phân bố trạng thái đơn. Tách số mẫu, số SKU và tồn hiện tại khỏi thống kê theo kỳ. Từ đơn gần đây hoặc cảnh báo tồn, mở đúng chi tiết đơn hoặc SKU. Chỉ cảnh báo sắp hết khi có ngưỡng.
+
+**Trợ lý AI** · Trang hội thoại riêng, có ô nhập, gửi và câu hỏi gợi ý về catalog, kho, đơn và tổng thu. Hiện trả lời, bảng kết quả, đơn vị, kỳ và thời điểm truy vấn. Phân biệt đang xử lý, cần làm rõ, không có kết quả, lỗi và quá thời gian. Cho thử lại. Tách lịch sử khỏi chatbot cửa hàng. Chỉ tra cứu, không đổi dữ liệu, xử lý đơn, gửi thư hoặc chạy SQL tùy ý.
+
+**Đối chiếu số liệu** · Hai màn dùng chung quy tắc BR-R01–05. Kỳ theo Asia/Ho_Chi_Minh, tuần bắt đầu thứ Hai. Phân biệt ngày tạo đơn và thời điểm thu. Chỉ cộng một lần mỗi đơn có khoản thu hợp lệ, tách tiền hàng và phí giao, tách Sandbox và live. Không diễn giải tổng thu thành lợi nhuận hoặc báo 0 khi tải lỗi.
+
+## 6. Phạm vi demo và nghiệm thu
+
+Trong bản local, dùng chung dữ liệu mẫu giữa các trang Admin trong cùng phiên. Thao tác phải cập nhật được dữ liệu mẫu. Mô phỏng quyền, upload, đối soát, email và hội thoại. Ghi rõ phạm vi mô phỏng khi bàn giao.
+
+| Ca thử | Kết quả mong đợi |
+|---|---|
+| Thêm xe nhiều cỡ và phụ kiện một SKU | Lưu nháp được, báo đúng trường thiếu khi xuất bản, sửa xong xuất hiện trong danh sách |
+| Trùng SKU, sai lịch giảm, thay ảnh lỗi | Giữ dữ liệu hợp lệ trước đó, chỉ rõ lỗi. Sửa giá một SKU không đổi SKU khác |
+| Tồn thực 10, đang giữ 3 | Khả dụng 7, chặn giảm 8 |
+| Đơn chờ thu, đã thu, cần đối soát, email lỗi | Đúng hành động từng trạng thái, không bỏ qua bước xử lý hoặc đảo khoản thu |
+| Hai đơn đã thu 12 triệu/đơn, thêm một đơn chưa thu và nhiều lần thử | Cả hai màn báo 2 đơn đã thu và 24 triệu đồng |
+| Hết phiên hoặc thiếu quyền | Không lộ dữ liệu quản trị hoặc lịch sử hội thoại |
+| 320, 390, 768 và 1440 px | Điều hướng, sửa và xác nhận được bằng bàn phím. Chỉ bảng được cuộn ngang khi cần |
+
+**Khi tích hợp** · Kiểm tra lại quyền thật, dữ liệu sau tải lại, đồng bộ giá với cửa hàng/chatbot và các [ca nghiệm thu liên nghiệp vụ](../requirements/business-processes.md#12-ca-nghiệm-thu-tích-hợp). Cần đối chiếu bộ lọc mã đơn/thanh toán, chuỗi dữ liệu biểu đồ và cảnh báo tồn với [thiết kế API](../architecture/api-design.md).
+
+**Chưa giao trong P0** · Chế độ tồn toàn kho `/admin/products?view=inventory` và lịch sử biến động kho là đề xuất. Chưa tách trang cho khuyến mãi, thanh toán, email, cấu hình dịch vụ, quản lý khách hàng hoặc phân quyền.

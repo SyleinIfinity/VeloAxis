@@ -2,7 +2,7 @@
 
 ## 1. Branch
 
-Đề xuất trunk-based đơn giản cho nhóm 5 người; chưa cần nhánh develop riêng.
+Đề xuất trunk-based đơn giản cho nhóm 7 người. Chưa cần nhánh develop riêng.
 
 | Nhánh | Mục đích |
 |---|---|
@@ -37,8 +37,10 @@ PR cần có:
 - Mục tiêu và FR/BR/AT liên quan.
 - Những thay đổi chính, test đã chạy và kết quả thật.
 - Migration, contract, env mới hoặc yêu cầu deploy nếu có.
-- Ảnh/UI minh chứng nếu cần, hạn chế dữ liệu nhạy cảm.
+- Nếu cần minh chứng, che dữ liệu nhạy cảm và đính kèm ảnh trực tiếp vào PR, không commit ảnh bàn giao.
 - Các vấn đề chưa xử lý.
+
+Khi bàn giao nhiệm vụ, viết báo cáo theo [mẫu chung](../team/report/README.md) tại `docs/team/report/STT-ho-ten-rp.md` (STT lấy từ tên file nhiệm vụ đang làm) và gắn liên kết vào PR. Trước khi commit hoặc bàn giao, xóa kế hoạch tạm khỏi `docs/` và kiểm tra không còn bản sao trong repo.
 
 ## 4. CI theo phạm vi
 

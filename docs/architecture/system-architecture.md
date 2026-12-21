@@ -106,7 +106,7 @@ Backend module owners và ranh giới tại [backend-architecture.md](backend-ar
 | Checkout → Payment | Snapshot order + giữ tồn + attempt |
 | Payment → Order/Inventory/Email | Một transaction nghiệp vụ; outbox gửi sau commit |
 | Avatar/Catalog → GCS | Media lifecycle dùng chung |
-| Dashboard/Admin Chatbot | Reporting query chung, phân quyền |
+| [Dashboard và trợ lý Admin](../design/admin-design.md#5-tổng-quan-và-trợ-lý-ai) | Dùng chung truy vấn báo cáo, kỳ thống kê và quy tắc tính khoản thu |
 
 ## 6. Thiết kế và điểm chặn
 

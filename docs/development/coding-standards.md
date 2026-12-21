@@ -23,6 +23,7 @@ Một session/request hoặc job; service quản lý commit/rollback. Không gi�
 
 ## 3. Frontend
 
+- Khi làm [UI Admin](../design/admin-design.md), kiểm tra cả danh sách và chi tiết sau thao tác. Tách dữ liệu mẫu local khỏi luồng tích hợp và ghi rõ phần mô phỏng trong báo cáo.
 - TypeScript strict; PascalCase component, camelCase biến/hàm/hook; colocate theo feature, shared chỉ khi dùng chung.
 - Route/layout theo quyền; API từ generated client, TanStack Query quản lý server state, React Hook Form/Zod cho form.
 - Không tính giá authoritative, quyết định đã thanh toán, phân quyền hoặc tồn khả dụng từ frontend.

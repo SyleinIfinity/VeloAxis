@@ -37,7 +37,7 @@ frontend/
 └── Dockerfile
 ```
 
-Cart feature P1, dùng Checkout hiện có. React Router, TanStack Query, React Hook Form/Zod, Tailwind CSS. Chọn design system khi thiết kế UI; chưa chốt màu/brand assets.
+Cart feature P1, dùng Checkout hiện có. React Router, TanStack Query, React Hook Form/Zod, Tailwind CSS. Tham chiếu [Design System đề xuất](../design/design-system.md) cho cả hai layout.
 
 ## 2. Route map
 
@@ -50,16 +50,20 @@ Cart feature P1, dùng Checkout hiện có. React Router, TanStack Query, React 
 | /account/orders, /account/orders/:id | Customer | Theo dõi, retry/hủy nếu hợp lệ |
 | /checkout | Customer | Mặt hàng, địa chỉ, xác nhận giá |
 | /checkout/result/:id | Customer | Đọc trạng thái đơn sau Stripe |
-| /admin | Admin | Dashboard |
-| /admin/categories, /admin/brands | Admin | Catalog metadata |
-| /admin/products, /admin/products/:id | Admin | Mẫu, SKU, giá, ảnh, tồn, trạng thái |
-| /admin/orders, /admin/orders/:id | Admin | Xử lý đơn, payment, email |
-| /admin/assistant | Admin | Chatbot quản trị |
+| /admin | Admin | Tổng quan theo kỳ, đơn gần đây và tồn hiện tại |
+| /admin/categories, /admin/brands | Admin | Danh sách và form thêm/sửa trong ngăn bên |
+| /admin/products | Admin | Danh sách mẫu, tìm SKU, chỉnh giá nhanh |
+| /admin/products/new, /admin/products/:id | Admin | Dùng chung ProductEditor để tạo nháp, sửa và xuất bản |
+| /admin/orders, /admin/orders/:id | Admin | Lọc đơn, tiến trình, thanh toán và email |
+| /admin/assistant | Admin | Trợ lý chỉ đọc, dùng số liệu cùng Dashboard |
+
+Các route `/admin` dùng AdminLayout riêng và đăng nhập chung qua `/login`. Tách đường dẫn tạo mới khỏi ID sản phẩm. Kho nằm trong ProductEditor, thanh toán và email nằm trong chi tiết đơn. Xem [đặc tả Admin](../design/admin-design.md).
 
 User chatbot widget ở Storefront. /cart, /register, /forgot-password và so sánh là P1.
 
 ## 3. State và API
 
+- Bản Admin local dùng chung dữ liệu mẫu giữa danh sách, chi tiết, Dashboard và trợ lý trong phiên. Giữ bộ lọc khi quay lại, cập nhật các màn liên quan sau thao tác. Tách dữ liệu mẫu khỏi nguồn dữ liệu tích hợp.
 - Server state: TanStack Query, cache theo filter và user/scope; invalidate sau save giá/tồn/ảnh/đơn; clear private cache khi logout/chuyển user.
 - URL query: category, brand, q, price_min/max, sale_only, in_stock, page, sort. Các điều kiện áp dụng cùng SKU.
 - Form/local state: React Hook Form + Zod; validation UX không thay validation Backend.
@@ -72,4 +76,4 @@ User chatbot widget ở Storefront. /cart, /register, /forgot-password và so s�
 
 ## 4. UX và kiểm thử
 
-Mobile/desktop, VND, tiếng Việt, keyboard, focus, label, empty/loading/error rõ. Admin form SKU phân biệt thuộc tính chung/riêng, chỉ bật publish khi đủ dữ liệu (backend xác minh). Checkout không có ô nhập thẻ, chuyển đến Stripe. E2E login 3 phương thức, catalog, checkout, lịch sử, chatbot và quyền; media lỗi vẫn giữ ảnh hiện tại.
+Mobile/desktop, VND, tiếng Việt, keyboard, focus, label, empty/loading/error rõ. Form Admin cho lưu nháp, chỉ rõ trường thiếu theo tab và chặn xuất bản khi chưa hợp lệ. Xem [ca thử UI local](../design/admin-design.md#6-phạm-vi-demo-và-nghiệm-thu). Checkout không có ô nhập thẻ, chuyển đến Stripe. E2E login 3 phương thức, catalog, checkout, lịch sử, chatbot và quyền; media lỗi vẫn giữ ảnh hiện tại.

@@ -38,11 +38,18 @@ Thương hiệu xe đạp hiện đại, thể thao, cao cấp. Storefront ưu t
 
 Mobile dưới 640px: lưới 1–2 cột, form 1 cột, bộ lọc dạng drawer. Tablet 640–1023px: lưới 2 cột. Desktop từ 1024px: lưới catalog 3 cột, sidebar. Admin thu gọn menu, cuộn ngang bảng có kiểm soát; chatbot toàn màn hình trên mobile.
 
+### Bố cục Admin
+
+- Desktop có thể dùng sidebar tối rộng 240–260px, nền phụ sáng và vùng dữ liệu trắng. Nhóm menu theo công việc, đánh dấu mục hiện tại. Trên màn nhỏ, chuyển sidebar thành ngăn đóng/mở được.
+- Đặt tiêu đề và hành động chính ở đầu trang, bộ lọc ngay trên bảng. Căn phải số tiền và số lượng. Tách trạng thái bán với tồn kho, trạng thái đơn với thanh toán và email. Mỗi nhãn có chữ dễ đọc.
+- Form ngắn dùng ngăn bên hoặc hộp thoại. [Form sản phẩm](admin-design.md#3-sản-phẩm-và-sku) dùng trang riêng. Khi đổi tab, giữ nội dung chưa lưu và đánh dấu tab có lỗi.
+- Với bảng rộng, ưu tiên mã, tên, trạng thái và thao tác trên mobile. Giới hạn cuộn ngang trong bảng. Hộp thoại nhận focus khi mở và trả focus về nút gọi khi đóng.
+
 ## 4. Component dùng chung
 
 - Button, Input, Select, Checkbox, FormField, Modal, Drawer, Tabs, Badge, Toast.
 - ProductCard, Price, ImageGallery, VariantSelector, QuantityInput, StockBadge.
-- DataTable, Pagination, FilterBar, StatCard, StatusBadge, OrderTimeline.
+- DataTable, Pagination, FilterBar, StatCard, StatusBadge, OrderTimeline. Dùng lại ImageUploader và PriceInput khi nhiều form cùng cần.
 - ChatPanel, ChatMessage, ProductSuggestion, chatbot data table.
 - Loading/skeleton, EmptyState, ErrorState, ConfirmDialog.
 

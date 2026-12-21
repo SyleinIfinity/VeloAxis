@@ -64,3 +64,5 @@ Chi tiết: [Git Workflow](docs/development/git-workflow.md) · [Coding Standard
 | Võ Hoàng Định | 23115053122107 | Thành viên |
 | Nguyễn Thành Mạnh | 23115053122120 | Thành viên |
 | Đỗ Thành An | 23115053122301 | Thành viên |
+| Trần Nguyễn Thanh Dương | 22115053122110 | Thành viên |
+| Nguyễn Lương Bin | 23115053122303 | Thành viên |

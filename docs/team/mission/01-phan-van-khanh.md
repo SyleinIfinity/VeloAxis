@@ -1,5 +1,9 @@
 # Phan Văn Khánh — Ollama và chatbot P0
 
+**Đọc trước** · [Báo cáo 01 của Võ Hoàng Định](../report/01-vo-hoang-dinh-rp.md) về giá, giảm giá và tồn kho trên cùng SKU để thống nhất dữ liệu mẫu cho chatbot.
+
+**Báo cáo** · [Mẫu chung](../report/README.md) → `docs/team/report/01-phan-van-khanh-rp.md`
+
 ## Nhiệm vụ
 
 Hoàn thành luồng tư vấn sản phẩm để demo trong lúc nhóm triển khai catalog và database. FastAPI chạy local khi phát triển và gọi Ollama trên Cloud Run dev. Cùng một dịch vụ suy luận sẽ phục vụ chatbot cửa hàng và chatbot quản trị.

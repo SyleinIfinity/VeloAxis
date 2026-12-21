@@ -20,6 +20,8 @@
 - Kiểm tra [ADR](docs/adr/README.md); không tự áp dụng quyết định Proposed. Báo mâu thuẫn hoặc quyết định chưa duyệt.
 - [Knowledge](knowledge/README.md) chỉ dùng tham khảo, không thay contract đã chốt.
 
+Khi giao việc, đọc các báo cáo liên quan trong `docs/team/report/`, gồm nhiệm vụ trước của người nhận và phần bàn giao của người phụ trách công việc liên quan. Trong mục **Đọc trước** của nhiệm vụ, ghi tác giả, số nhiệm vụ, liên kết và nội dung cần đối chiếu. Nếu chưa có báo cáo, dẫn tới nhiệm vụ hoặc tài liệu thay thế. Ghi rõ tên file báo cáo cần nộp.
+
 ## 2. Architecture Boundaries
 
 - Một FastAPI Modular Monolith; một React SPA cho Customer/Admin; Stripe và Mailtrap qua serverless.
@@ -47,6 +49,9 @@
 - Không sử dụng dữ liệu khách thật, tiền thật hoặc credentials dev/demo trong test/CI.
 
 ## 5. Verification & Handoff
+
+- Kế hoạch nhiệm vụ chỉ được ghi tạm trong `docs/`. Xóa trước khi commit hoặc bàn giao, không để lại ở bất kỳ thư mục nào trong repo.
+- Khi viết báo cáo nhiệm vụ, dùng [mẫu báo cáo](docs/team/report/README.md) và giữ nguyên số nhiệm vụ đang làm (`02-ho-ten.md` → `02-ho-ten-rp.md`). Đính kèm ảnh minh chứng vào PR khi cần, không lưu trong repo.
 
 - Dùng lệnh hiện có trong Makefile (`make help`); không giả định target chưa triển khai đã chạy. Xem [Local Setup](docs/development/local-setup.md).
 - Bổ sung test phù hợp FR/BR/AT; chạy lint, test, build, migration hoặc contract check theo phạm vi.
