@@ -19,8 +19,12 @@ test("home routes to the shared catalog, categories and product detail on mobile
 
   await page.goBack();
   const sales = page.getByRole("region", { name: "Sản phẩm đang giảm giá" });
-  await sales.getByRole("link", { name: "VeloAxis Trail X" }).click();
-  await expect(page).toHaveURL(/\/products\/veloaxis-trail-x$/);
+  await sales
+    .getByRole("link", { name: "VeloAxis Trail X", exact: true })
+    .click();
+  await expect(page).toHaveURL(
+    /\/products\/veloaxis-trail-x\?variant_id=veloaxis-trail-x-black-m$/,
+  );
   await expect(
     page.getByRole("heading", { name: "VeloAxis Trail X" }),
   ).toBeVisible();
@@ -35,6 +39,125 @@ test("home routes to the shared catalog, categories and product detail on mobile
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
 });
+
+test("all R1 sale card links open the matching SKU and survive reload", async ({
+  page,
+}) => {
+  for (const name of [
+    "Xem ảnh và chi tiết VeloAxis R1",
+    "VeloAxis R1",
+    "Xem chi tiết",
+  ]) {
+    await page.goto("/");
+    const sale = page.getByRole("region", { name: "Sản phẩm đang giảm giá" });
+    const card = sale
+      .getByRole("article")
+      .filter({
+        has: page.getByRole("heading", { name: "VeloAxis R1", exact: true }),
+      });
+    await expect(card).toContainText("20.900.000");
+    await card.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(
+      /\/products\/veloaxis-r1\?variant_id=r1-green-m$/,
+    );
+    await expect(
+      page.getByRole("button", { name: "Xanh", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("button", { name: "M", exact: true }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("selected-price")).toContainText(
+      "20.900.000",
+    );
+    await expect(page.locator(".detail-image img")).toHaveAttribute(
+      "src",
+      "/catalog/bike-green.svg",
+    );
+    await expect(page.getByRole("button", { name: "Mua ngay" })).toBeEnabled();
+  }
+  await page.reload();
+  await expect(page.getByTestId("selected-price")).toContainText("20.900.000");
+  await expect(page.getByRole("button", { name: "Mua ngay" })).toBeEnabled();
+});
+
+test("detail falls back for an unknown SKU and keeps a sold-out SKU disabled", async ({
+  page,
+}) => {
+  await page.goto("/products/veloaxis-r1?variant_id=not-a-variant");
+  const buy = page.getByRole("button", { name: "Mua ngay" });
+  await expect(buy).toBeDisabled();
+  await expect(page.getByTestId("selected-price")).toContainText("18.900.000");
+  await expect(
+    page.getByRole("button", { name: "Xanh", exact: true }),
+  ).toHaveAttribute("aria-pressed", "false");
+
+  await page.goto("/products/veloaxis-r1?variant_id=r1-black-l");
+  await expect(
+    page.getByRole("button", { name: "L", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Hết hàng", { exact: true })).toBeVisible();
+  await expect(buy).toBeDisabled();
+});
+
+for (const width of [320, 390, 768, 1440]) {
+  test(`storefront stays usable at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    const header = page.getByRole("banner");
+    const search = header.getByRole("searchbox", { name: "Tìm kiếm sản phẩm" });
+    await expect(search).toBeVisible();
+    await expect(
+      header.getByRole("link", { name: "Trang chủ", exact: true }),
+    ).toHaveAttribute("aria-current", "page");
+    await expect(
+      page.getByText("Bản xem trước dùng dữ liệu mẫu", { exact: true }),
+    ).toHaveCount(1);
+    const images = page.locator(".home-category img");
+    await expect(images).toHaveCount(5);
+    await expect
+      .poll(() =>
+        images.evaluateAll((nodes) =>
+          nodes.every((node) => (node as HTMLImageElement).naturalWidth > 0),
+        ),
+      )
+      .toBe(true);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+
+    await search.fill("Trail X");
+    await search.press("Enter");
+    await expect(page).toHaveURL(/\/products\?q=Trail\+X$/);
+    await expect(
+      page.getByRole("heading", { name: "1 sản phẩm" }),
+    ).toBeVisible();
+
+    await header.getByRole("link", { name: "Tài khoản", exact: true }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(
+      header.getByRole("link", { name: "Tài khoản", exact: true }),
+    ).toHaveAttribute("aria-current", "location");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.getByRole("link", { name: "Đăng ký", exact: true }).click();
+    await expect(
+      page.getByLabel("Mật khẩu", { exact: true }),
+    ).toHaveAccessibleDescription("Ít nhất 8 ký tự.");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+
+    await page.getByRole("link", { name: "Đăng nhập", exact: true }).click();
+    await page.getByRole("button", { name: "Tiếp tục với Google" }).click();
+    await expect(
+      page.getByLabel("Email", { exact: true }),
+    ).toHaveAccessibleDescription("Email đã được xác minh.");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+  });
+}
 
 test("home hides empty collections and shows a retry when the catalog fails", async ({
   page,
@@ -100,12 +223,28 @@ test("register preview presents field errors and returns to login", async ({
   await expect(page.getByLabel("Tên đăng nhập")).toBeFocused();
   await expect(page.getByRole("alert")).toHaveCount(4);
   await page.getByLabel("Tên đăng nhập").fill("velotest");
+  await expect(page.getByLabel("Tên đăng nhập")).not.toHaveAttribute(
+    "aria-invalid",
+    "true",
+  );
+  await expect(
+    page.getByText("Nhập tên đăng nhập.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(3);
   await page.getByLabel("Email").fill("velo@example.com");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("Test1234!");
+  await page
+    .getByRole("button", { name: "Hiện mật khẩu", exact: true })
+    .click();
+  await expect(page.getByLabel("Mật khẩu", { exact: true })).toHaveAttribute(
+    "type",
+    "text",
+  );
   await page.getByLabel("Nhập lại mật khẩu").fill("Mismatch1234!");
   await page.getByRole("button", { name: "Đăng ký" }).click();
   await expect(page.getByRole("alert")).toContainText("Nhập lại cùng mật khẩu");
   await page.getByLabel("Nhập lại mật khẩu").fill("Test1234!");
+  await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Đăng ký" }).click();
   await expect(page.getByRole("status")).toContainText("Biểu mẫu hợp lệ");
   expect(
@@ -120,11 +259,15 @@ test("social previews support profile updates, avatar errors, email verification
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/login");
-  await page.getByRole("button", { name: "Google", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Tiếp tục với Google", exact: true })
+    .click();
   await expect(page.getByLabel("Họ và tên")).toHaveValue("Lê Minh");
   await expect(page.getByText("Email đã được xác minh.")).toBeVisible();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await page.getByRole("button", { name: "Facebook", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Tiếp tục với Facebook", exact: true })
+    .click();
   await expect(
     page.getByText("Thêm và lưu địa chỉ email để xác minh."),
   ).toBeVisible();
@@ -185,7 +328,9 @@ test("social previews support profile updates, avatar errors, email verification
   ).toBeVisible();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole("button", { name: "Facebook", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Tiếp tục với Facebook", exact: true })
+    .click();
   await expect(page.getByLabel("Email", { exact: true })).toHaveValue("");
   await expect(avatarImage).toHaveCount(0);
 });

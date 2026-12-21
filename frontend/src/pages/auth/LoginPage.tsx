@@ -5,12 +5,12 @@ import {
   previewCredentials,
   useLocalAccount,
 } from "../../features/auth/LocalAccount";
+import { PasswordField } from "../../features/auth/PasswordField";
 import { FormField } from "../../shared/ui/FormField";
 
 export function LoginPage() {
   const { profile, startPreview } = useLocalAccount();
   const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     document.title = "Đăng nhập | VeloAxis";
@@ -40,8 +40,7 @@ export function LoginPage() {
       <p className="auth-note">
         {isLocalAccount ? (
           <>
-            Bản xem trước. Dùng tài khoản mẫu{" "}
-            <strong>{previewCredentials.username}</strong> /{" "}
+            Tài khoản mẫu <strong>{previewCredentials.username}</strong> /{" "}
             <strong>{previewCredentials.password}</strong>
           </>
         ) : (
@@ -61,23 +60,12 @@ export function LoginPage() {
           required
           disabled={!isLocalAccount}
         />
-        <FormField
+        <PasswordField
           label="Mật khẩu"
           name="password"
-          type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           required
           disabled={!isLocalAccount}
-          action={
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setShowPassword(!showPassword)}
-              disabled={!isLocalAccount}
-            >
-              {showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-            </button>
-          }
         />
         {error && (
           <p className="form-alert" role="alert">
@@ -89,17 +77,23 @@ export function LoginPage() {
         </button>
       </form>
 
-      <p className="auth-divider">Hoặc tiếp tục với</p>
+      <p className="auth-divider">Hoặc</p>
       <div className="social-actions" aria-label="Đăng nhập qua mạng xã hội">
         {(["Google", "Facebook"] as const).map((provider) => (
           <button
             key={provider}
             type="button"
-            className="button subtle"
+            className="button provider-button"
             onClick={() => startPreview(provider)}
             disabled={!isLocalAccount}
           >
-            {provider}
+            <img
+              src={`/storefront/sign-in/${provider.toLowerCase()}.png`}
+              alt=""
+              width={18}
+              height={18}
+            />
+            Tiếp tục với {provider}
           </button>
         ))}
       </div>

@@ -5,9 +5,34 @@
   --color-muted: #475569;
   --color-line: #cbd5e1;
 }
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-ExtraBoldItalic.ttf") format("truetype");
+  font-weight: 800;
+  font-style: italic;
+  font-display: swap;
+}
 :root {
-  font-family: "Segoe UI", Arial, sans-serif;
-  color: #111827;
+  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
+  color: var(--color-ink);
   background: #fff;
   font-synthesis: none;
   font-size: 15px;
@@ -125,21 +150,8 @@ fieldset:after {
   text-align: center;
   background: #fff3e9;
   color: #9a3412;
-  font-size: 11px;
-  padding: 5px 16px;
-  letter-spacing: 0.04em;
-}
-.site-header {
-  border-bottom: 1px solid #e2e8f0;
-  background: #fff;
-}
-.header-inner {
-  max-width: 1320px;
-  margin: auto;
-  padding: 22px 36px;
-  display: flex;
-  align-items: center;
-  gap: 56px;
+  font-size: 13px;
+  padding: 6px 16px;
 }
 .wordmark {
   font-size: 27px;
@@ -152,36 +164,6 @@ fieldset:after {
   color: #f97316;
   font-style: normal;
   margin-left: 2px;
-}
-.site-header nav {
-  display: flex;
-  gap: 28px;
-  white-space: nowrap;
-  font-weight: 600;
-}
-.site-header nav a[aria-current] {
-  color: #c2410c;
-}
-.header-search {
-  display: flex;
-  border: 1px solid #cbd5e1;
-  border-radius: 25px;
-  margin-left: auto;
-  overflow: hidden;
-  width: 265px;
-}
-.header-search input {
-  border: 0;
-  width: 100%;
-  padding: 7px 15px;
-  font-size: 13px;
-  background: #f8fafc;
-}
-.header-search button {
-  border: 0;
-  border-radius: 0;
-  font-size: 22px;
-  padding: 0 14px;
 }
 .catalog-hero {
   background: #182624;
@@ -497,32 +479,6 @@ fieldset:after {
   color: white;
   border-color: #111827;
 }
-.site-footer {
-  background: #111c1b;
-  color: white;
-  padding: 40px 0;
-}
-.footer-inner {
-  display: flex;
-  justify-content: space-between;
-  gap: 30px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.site-footer p {
-  font-size: 12px;
-  color: #bec8c4;
-  margin-top: 12px;
-}
-.site-footer nav {
-  display: flex;
-  gap: 25px;
-  font-size: 13px;
-}
-.site-footer small {
-  font-size: 10px;
-  color: #b1bcb8;
-}
 .breadcrumb {
   display: flex;
   gap: 13px;
@@ -678,10 +634,6 @@ fieldset:after {
   justify-content: space-between;
   font-size: 17px;
 }
-.local-note {
-  font-size: 11px;
-  margin-top: 10px;
-}
 .spec-section {
   margin-top: 60px;
   padding-top: 35px;
@@ -818,12 +770,6 @@ dialog::backdrop {
   top: 10px;
 }
 @media (max-width: 1100px) {
-  .header-inner {
-    gap: 25px;
-  }
-  .header-search {
-    width: 210px;
-  }
   .hero-bike {
     right: -130px;
   }
@@ -848,21 +794,8 @@ dialog::backdrop {
     padding-left: 20px;
     padding-right: 20px;
   }
-  .header-inner {
-    padding: 20px;
-    flex-wrap: wrap;
-    gap: 22px;
-    justify-content: space-between;
-  }
   .wordmark {
     font-size: 24px;
-  }
-  .site-header nav {
-    gap: 20px;
-    font-size: 12px;
-  }
-  .header-search {
-    display: none;
   }
   .hero-inner {
     height: 280px;
@@ -924,12 +857,6 @@ dialog::backdrop {
     gap: 25px;
     margin-top: 35px;
   }
-  .site-footer nav {
-    gap: 18px;
-  }
-  .footer-inner {
-    align-items: flex-start;
-  }
   .detail-image {
     aspect-ratio: 4/3;
   }
@@ -943,11 +870,11 @@ dialog::backdrop {
   }
   .card-meta {
     display: block;
-    font-size: 9px;
+    font-size: 12px;
   }
   .card-meta .stock {
     display: block;
-    font-size: 10px;
+    font-size: 12px;
     margin-top: 3px;
   }
   .product-card h3 {
@@ -956,28 +883,16 @@ dialog::backdrop {
   .price {
     font-size: 16px;
   }
-  .card-description {
-    font-size: 10px;
-    min-height: 32px;
-  }
   .sale-tag {
-    font-size: 9px;
+    font-size: 11px;
     top: 8px;
     left: 8px;
   }
   .card-link {
-    font-size: 11px;
+    font-size: 13px;
   }
   .category-tabs span {
     display: none;
-  }
-  .header-inner {
-    justify-content: center;
-    gap: 17px;
-  }
-  .header-inner nav {
-    width: 100%;
-    justify-content: center;
   }
   .hero-index {
     font-size: 8px;
