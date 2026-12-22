@@ -1,6 +1,6 @@
 # 02 · Võ Hoàng Định — Hoàn thiện Catalog và chi tiết sản phẩm
 
-[Nhiệm vụ 02](../mission/02-vo-hoang-dinh.md) · Nhánh `feature/02-vo-hoang-dinh-catalog`, nền `dev` tại `7a4ce70`.
+[Nhiệm vụ 02](../mission/02-vo-hoang-dinh.md) · [PR #10](https://github.com/SyleinIfinity/VeloAxis/pull/10) · Nhánh `feature/02-vo-hoang-dinh-catalog`, nền `dev` tại `7a4ce70`.
 
 ## Đã làm
 
@@ -28,7 +28,8 @@ npm --prefix frontend run dev
 - Lint và build frontend đạt; build bao gồm TypeScript typecheck. `git diff --check` đạt.
 - Playwright local **27/27 đạt**, gồm hồi quy catalog/detail/tài khoản/trang chủ và các ca mới: sáu liên kết mở đúng R1 Xanh/M, reload, thiếu/sai/SKU sản phẩm khác/hết hàng, SKU mặc định sai, xóa từng điều kiện, ẩn phân trang một trang, drawer/footer/focus và bố cục 320/390/768/1440px.
 - Chạy lại: cài dependencies trong `tests/e2e`, cài Chromium nếu cần, dừng Vite đang dùng cổng 5173, rồi `npm --prefix tests/e2e test -- --config playwright.catalog.config.ts`.
-- Đã kiểm tra ảnh thực sự tải được; chụp 20 ảnh ngoài repo cho catalog, phụ kiện, chi tiết, trang chủ, drawer và ảnh cận cảnh. Các màn ở bốn độ rộng không tràn ngang và không có lỗi JavaScript. Ảnh minh chứng sẽ đính kèm trực tiếp khi tạo PR; chưa tạo PR task 02.
+- Đã kiểm tra ảnh thực sự tải được; chụp 20 ảnh ngoài repo cho catalog, phụ kiện, chi tiết, trang chủ, drawer và ảnh cận cảnh. Các màn ở bốn độ rộng không tràn ngang và không có lỗi JavaScript. Sáu ảnh đại diện đã được đính kèm trực tiếp trong mô tả PR #10, không lưu ảnh bàn giao vào repo.
+- Frontend CI và Contracts CI trên PR #10 đạt tại commit triển khai `2efe84d`; phần cập nhật báo cáo sau đó chỉ bổ sung liên kết PR và trạng thái bàn giao.
 - Chưa chạy E2E tích hợp backend/provider thật hoặc kiểm tra deploy. Toàn bộ giá/tồn/thông số là fixture, không chứng minh nghiệp vụ API đã đạt.
 
 ## Phối hợp tiếp
