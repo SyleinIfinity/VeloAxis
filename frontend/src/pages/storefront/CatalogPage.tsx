@@ -59,14 +59,44 @@ export function CatalogPage() {
   }
   const title =
     filter.kind === "ACCESSORY"
-      ? "Trang bị cho hành trình."
-      : filter.sale
-        ? "Thêm lựa chọn. Giá tốt hơn."
-        : "Tìm chiếc xe của bạn.";
+      ? "Phụ kiện"
+      : filter.kind === "BIKE"
+        ? "Xe đạp"
+        : filter.sale
+          ? "Sản phẩm giảm giá"
+          : "Sản phẩm";
+  const applied = [
+    ["q", filter.q ? `Từ khóa: ${filter.q}` : ""],
+    [
+      "kind",
+      filter.kind ? (filter.kind === "BIKE" ? "Xe đạp" : "Phụ kiện") : "",
+    ],
+    [
+      "category_id",
+      filter.category
+        ? (facets.data?.categories.find((c) => c.id === filter.category)
+            ?.name ?? filter.category)
+        : "",
+    ],
+    ["brand_id", filter.brand],
+    [
+      "price_min",
+      filter.min !== undefined
+        ? `Từ ${filter.min.toLocaleString("vi-VN")} ₫`
+        : "",
+    ],
+    [
+      "price_max",
+      filter.max !== undefined
+        ? `Đến ${filter.max.toLocaleString("vi-VN")} ₫`
+        : "",
+    ],
+    ["in_stock", filter.stock ? "Còn hàng" : ""],
+    ["sale_only", filter.sale ? "Đang giảm giá" : ""],
+  ].filter(([, label]) => label);
   const filterControls = (
     <>
       <div className="filter-heading">
-        <h2>Bộ lọc</h2>
         <button
           className="text-button"
           onClick={() => {
@@ -185,41 +215,29 @@ export function CatalogPage() {
       <section className="catalog-hero">
         <div className="container hero-inner">
           <div>
-            <p className="eyebrow">KHÁM PHÁ VELOAXIS</p>
             <h1>{title}</h1>
             <p>
-              Từ phố quen đến cung đường mới.
-              <br />
-              Chọn người bạn đồng hành tiếp theo.
+              {filter.kind === "ACCESSORY"
+                ? "Mũ bảo hiểm và trang bị đạp xe."
+                : "Đường trường, địa hình và đi phố."}
             </p>
-            <span className="hero-index" aria-hidden="true">
-              RIDE YOUR OWN WAY / 01
-            </span>
           </div>
-          <img src="/catalog/hero-bike.svg" alt="" className="hero-bike" />
+          <img
+            src={
+              filter.kind === "ACCESSORY"
+                ? "/catalog/photos/helmet.png"
+                : "/catalog/photos/r1-black.png"
+            }
+            alt=""
+            className="hero-bike"
+          />
         </div>
       </section>
       <div className="container catalog-content">
-        <div className="category-tabs" aria-label="Loại sản phẩm">
-          {[
-            ["", "Tất cả"],
-            ["BIKE", "Xe đạp"],
-            ["ACCESSORY", "Phụ kiện"],
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              className={filter.kind === value ? "active" : ""}
-              aria-pressed={filter.kind === value}
-              onClick={() => update({ kind: value, category_id: "" })}
-            >
-              {label}
-              <span aria-hidden="true">↗</span>
-            </button>
-          ))}
-        </div>
         <div className="catalog-layout">
           <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm">
-            {filterControls}
+            <h2 className="sidebar-title">Bộ lọc</h2>
+            {!drawerOpen && filterControls}
           </aside>
           <section aria-label="Danh sách sản phẩm">
             <div className="results-toolbar">
@@ -275,8 +293,24 @@ export function CatalogPage() {
               />
               <button className="button subtle">Tìm kiếm</button>
             </form>
-            {filter.q && (
-              <p className="search-summary">Kết quả cho “{filter.q}”</p>
+            {applied.length > 0 && (
+              <div className="applied-filters" aria-label="Bộ lọc đang áp dụng">
+                {applied.map(([key, label]) => (
+                  <button
+                    key={key}
+                    aria-label={`Xóa lọc: ${label}`}
+                    onClick={() =>
+                      update({
+                        [key]: "",
+                        ...(key === "kind" ? { category_id: "" } : {}),
+                      })
+                    }
+                  >
+                    {label}
+                    <span aria-hidden="true">×</span>
+                  </button>
+                ))}
+              </div>
             )}
             {data.isPending ? (
               <Loading />
@@ -312,33 +346,39 @@ export function CatalogPage() {
                     />
                   ))}
                 </div>
-                <nav className="pagination" aria-label="Phân trang">
-                  <button
-                    aria-label="Trang trước"
-                    disabled={data.data.page === 1}
-                    onClick={() => update({ page: String(data.data.page - 1) })}
-                  >
-                    ←
-                  </button>
-                  {Array.from({ length: data.data.pages }, (_, i) => (
+                {data.data.pages > 1 && (
+                  <nav className="pagination" aria-label="Phân trang">
                     <button
-                      key={i}
-                      aria-current={
-                        data.data.page === i + 1 ? "page" : undefined
+                      aria-label="Trang trước"
+                      disabled={data.data.page === 1}
+                      onClick={() =>
+                        update({ page: String(data.data.page - 1) })
                       }
-                      onClick={() => update({ page: String(i + 1) })}
                     >
-                      {i + 1}
+                      ←
                     </button>
-                  ))}
-                  <button
-                    aria-label="Trang sau"
-                    disabled={data.data.page === data.data.pages}
-                    onClick={() => update({ page: String(data.data.page + 1) })}
-                  >
-                    →
-                  </button>
-                </nav>
+                    {Array.from({ length: data.data.pages }, (_, i) => (
+                      <button
+                        key={i}
+                        aria-current={
+                          data.data.page === i + 1 ? "page" : undefined
+                        }
+                        onClick={() => update({ page: String(i + 1) })}
+                      >
+                        {i + 1}
+                      </button>
+                    ))}
+                    <button
+                      aria-label="Trang sau"
+                      disabled={data.data.page === data.data.pages}
+                      onClick={() =>
+                        update({ page: String(data.data.page + 1) })
+                      }
+                    >
+                      →
+                    </button>
+                  </nav>
+                )}
               </>
             )}
           </section>
@@ -360,13 +400,15 @@ export function CatalogPage() {
             ✕
           </button>
         </div>
-        {drawerOpen && filterControls}
-        <button
-          className="button primary"
-          onClick={() => drawer.current?.close()}
-        >
-          Xem kết quả
-        </button>
+        <div className="drawer-content">{drawerOpen && filterControls}</div>
+        <div className="drawer-footer">
+          <button
+            className="button primary"
+            onClick={() => drawer.current?.close()}
+          >
+            Xem kết quả{data.data ? ` (${data.data.total})` : ""}
+          </button>
+        </div>
       </dialog>
     </>
   );

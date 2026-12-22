@@ -1,5 +1,6 @@
 import type { Product, Variant } from "../model/catalog";
 
+// Entire catalog is illustrative local data, including the product specifications.
 export const categories = [
   { id: "road", name: "Đường trường", kind: "BIKE" },
   { id: "mtb", name: "Địa hình", kind: "BIKE" },
@@ -7,6 +8,7 @@ export const categories = [
   { id: "helmet", name: "Mũ bảo hiểm", kind: "ACCESSORY" },
   { id: "gear", name: "Trang bị", kind: "ACCESSORY" },
 ];
+const photo = (name: string) => `/catalog/photos/${name}.png`;
 const variant = (
   id: string,
   color: string,
@@ -15,70 +17,111 @@ const variant = (
   image: string,
   inStock = true,
   listPrice = price,
-): Variant => ({ id, color, size, price, image, inStock, listPrice });
-const bike = (
+  detail?: string,
+): Variant => ({
+  id,
+  color,
+  size,
+  price,
+  image: photo(image),
+  inStock,
+  listPrice,
+  images: [photo(image), ...(detail ? [photo(detail)] : [])],
+});
+function bike(
   slug: string,
   name: string,
   category: string,
+  color: string,
   price: number,
   image: string,
+  description: string,
+  specs: Record<string, string>,
   brand = "VeloAxis",
   inStock = true,
-): Product => ({
-  id: slug,
-  slug,
-  name,
-  kind: "BIKE",
-  category,
-  brand,
-  description:
-    category === "road"
-      ? "Khung xe nhẹ, tư thế lái linh hoạt. Sẵn sàng cho những cung đường dài và những chuyến đi cuối tuần."
-      : "Người bạn đồng hành cho hành trình mỗi ngày. Thiết kế gọn gàng, vận hành linh hoạt trên nhiều cung đường.",
-  specs: {
-    Khung: "Nhôm 6061",
-    "Bộ truyền động": "Shimano 2 × 11",
-    Phanh: "Đĩa thủy lực",
-    "Bánh xe": "700C",
-  },
-  variants: [variant(`${slug}-black-m`, "Đen", "M", price, image, inStock)],
-  images: [image, "/catalog/bike-detail.svg"],
-});
+): Product {
+  return {
+    id: slug,
+    slug,
+    name,
+    kind: "BIKE",
+    category,
+    brand,
+    description,
+    highlight: Object.entries(specs)
+      .slice(0, 2)
+      .map(([, v]) => v)
+      .join(" · "),
+    specs,
+    variants: [variant(`${slug}-black-m`, color, "M", price, image, inStock)],
+    images: [photo(image)],
+  };
+}
 const r1 = bike(
   "veloaxis-r1",
   "VeloAxis R1",
   "road",
+  "Đen",
   18900000,
-  "/catalog/bike-orange.svg",
+  "r1-black",
+  "Xe gravel khung nhôm với ghi đông cong, phù hợp đi đường nhựa và đường sỏi nhẹ. Chọn phiên bản màu và kích thước khung theo nhu cầu.",
+  {
+    Khung: "Nhôm 6061",
+    "Bộ truyền động": "Shimano GRX 2 × 11",
+    Phanh: "Đĩa thủy lực",
+    "Bánh xe": "700 × 40C",
+    Phuộc: "Carbon cứng",
+  },
 );
 r1.variants = [
-  variant("r1-black-s", "Đen", "S", 18900000, "/catalog/bike-orange.svg"),
-  variant("r1-black-m", "Đen", "M", 18900000, "/catalog/bike-orange.svg"),
+  variant(
+    "r1-black-s",
+    "Đen",
+    "S",
+    18900000,
+    "r1-black",
+    true,
+    18900000,
+    "r1-closeup",
+  ),
+  variant(
+    "r1-black-m",
+    "Đen",
+    "M",
+    18900000,
+    "r1-black",
+    true,
+    18900000,
+    "r1-closeup",
+  ),
   variant(
     "r1-black-l",
     "Đen",
     "L",
     18900000,
-    "/catalog/bike-orange.svg",
+    "r1-black",
     false,
+    18900000,
+    "r1-closeup",
   ),
-  variant(
-    "r1-green-m",
-    "Xanh",
-    "M",
-    20900000,
-    "/catalog/bike-green.svg",
-    true,
-    22900000,
-  ),
+  variant("r1-green-m", "Xanh", "M", 20900000, "r1-green", true, 22900000),
 ];
-r1.images.push("/catalog/bike-green.svg");
+r1.images = [photo("r1-black"), photo("r1-closeup")];
 const trail = bike(
   "veloaxis-trail-x",
   "VeloAxis Trail X",
   "mtb",
+  "Xanh",
   14500000,
-  "/catalog/bike-green.svg",
+  "trail",
+  "Xe địa hình hardtail dành cho đường mòn. Phuộc trước giảm chấn và lốp gai giúp kiểm soát xe khi đi qua bề mặt gồ ghề.",
+  {
+    Khung: "Nhôm hardtail",
+    Phuộc: "Hành trình 120 mm",
+    "Bộ truyền động": "Shimano Deore 1 × 12",
+    Phanh: "Đĩa thủy lực",
+    "Bánh xe": "29 × 2.25 inch",
+  },
 );
 trail.variants[0].listPrice = 15900000;
 export const products: Product[] = [
@@ -88,22 +131,46 @@ export const products: Product[] = [
     "veloaxis-urban-3",
     "VeloAxis Urban 3",
     "city",
+    "Xanh dương",
     8900000,
-    "/catalog/bike-blue.svg",
+    "urban",
+    "Xe đi phố với baga sau và chắn bùn, thuận tiện cho việc đi làm và chở đồ nhẹ mỗi ngày.",
+    {
+      Khung: "Nhôm đô thị",
+      "Trang bị": "Baga và chắn bùn",
+      "Bộ truyền động": "Shimano Altus 2 × 9",
+      "Bánh xe": "700 × 35C",
+    },
   ),
   bike(
     "veloaxis-sprint-s",
     "VeloAxis Sprint S",
     "road",
+    "Trắng",
     22900000,
-    "/catalog/bike-white.svg",
+    "sprint",
+    "Xe đường trường chú trọng tốc độ, sử dụng vành cao và khung khí động học. Phù hợp các buổi tập trên đường bằng.",
+    {
+      Khung: "Carbon T700",
+      "Bộ truyền động": "Shimano 105 2 × 12",
+      Vành: "Carbon cao 50 mm",
+      "Bánh xe": "700 × 28C",
+    },
   ),
   bike(
     "veloaxis-summit",
     "VeloAxis Summit",
     "mtb",
+    "Đỏ",
     19900000,
-    "/catalog/bike-orange.svg",
+    "summit",
+    "Xe địa hình full suspension với giảm chấn trước và sau, dành cho những cung đường mòn nhiều chướng ngại vật.",
+    {
+      Khung: "Nhôm full suspension",
+      Phuộc: "Hành trình 140 mm",
+      "Bộ truyền động": "Shimano Deore 1 × 12",
+      "Bánh xe": "29 × 2.4 inch",
+    },
     "VeloAxis",
     false,
   ),
@@ -111,23 +178,47 @@ export const products: Product[] = [
     "veloaxis-city-2",
     "VeloAxis City 2",
     "city",
+    "Kem",
     7500000,
-    "/catalog/bike-green.svg",
+    "city",
+    "Khung thấp dễ lên xuống, yên nâu và giỏ trước cho những chuyến đi chợ hoặc dạo phố thư thả.",
+    {
+      Khung: "Nhôm thấp step-through",
+      "Trang bị": "Giỏ trước và chắn bùn",
+      "Bộ truyền động": "Shimano 1 × 7",
+      "Bánh xe": "26 × 1.75 inch",
+    },
   ),
   bike(
     "giant-contend",
     "Giant Contend",
     "road",
+    "Xanh dương",
     25000000,
-    "/catalog/bike-blue.svg",
+    "contend",
+    "Mẫu xe đường trường endurance với tư thế lái thoải mái, thích hợp tập luyện sức bền và đi xa cuối tuần.",
+    {
+      Khung: "Nhôm endurance",
+      "Bộ truyền động": "Shimano Sora 2 × 9",
+      Phuộc: "Composite cứng",
+      "Bánh xe": "700 × 28C",
+    },
     "Giant",
   ),
   bike(
     "giant-escape",
     "Giant Escape",
     "city",
+    "Bạc",
     11000000,
-    "/catalog/bike-white.svg",
+    "escape",
+    "Xe hybrid ghi đông ngang, kết hợp tư thế lái dễ quan sát và lốp đường phố cho những chuyến đi làm hằng ngày.",
+    {
+      Khung: "Nhôm hybrid",
+      "Ghi đông": "Ngang fitness",
+      "Bộ truyền động": "Shimano 2 × 8",
+      "Bánh xe": "700 × 32C",
+    },
     "Giant",
   ),
   {
@@ -137,21 +228,39 @@ export const products: Product[] = [
     kind: "ACCESSORY",
     category: "helmet",
     brand: "VeloAxis",
-    description: "Mũ bảo hiểm gọn nhẹ với khe thoáng khí và quai điều chỉnh.",
-    specs: { Vỏ: "Polycarbonate", "Lớp đệm": "EPS", "Khối lượng": "260 g" },
+    description:
+      "Mũ bảo hiểm vỏ cam với khe thoáng khí, đệm EPS và núm điều chỉnh phía sau. Hai lựa chọn kích cỡ M và L.",
+    highlight: "Vỏ polycarbonate · Núm chỉnh vòng đầu",
+    specs: {
+      Vỏ: "Polycarbonate",
+      "Lớp đệm": "EPS",
+      "Khối lượng": "260 g",
+      "Cỡ M": "54–58 cm",
+      "Cỡ L": "58–62 cm",
+    },
     variants: [
       variant(
         "helmet-m",
         "Cam",
         "M",
         450000,
-        "/catalog/helmet.svg",
+        "helmet",
         true,
         600000,
+        "helmet-closeup",
       ),
-      variant("helmet-l", "Cam", "L", 600000, "/catalog/helmet.svg", false),
+      variant(
+        "helmet-l",
+        "Cam",
+        "L",
+        600000,
+        "helmet",
+        false,
+        600000,
+        "helmet-closeup",
+      ),
     ],
-    images: ["/catalog/helmet.svg"],
+    images: [photo("helmet"), photo("helmet-closeup")],
   },
   {
     id: "bottle",
@@ -161,11 +270,14 @@ export const products: Product[] = [
     category: "gear",
     brand: "Giant",
     description:
-      "Bình nước cho các chuyến đạp xe hằng ngày, nắp dễ mở và thân bình dễ cầm.",
-    specs: { "Dung tích": "650 ml", "Chất liệu": "Nhựa không BPA" },
-    variants: [
-      variant("bottle-default", "", "", 180000, "/catalog/bottle.svg"),
-    ],
-    images: ["/catalog/bottle.svg"],
+      "Bình nước thể thao màu xanh trong, nắp bật dễ thao tác và thân bình có vùng bám tay. Dùng cùng gọng bình tiêu chuẩn.",
+    highlight: "650 ml · Nhựa không BPA",
+    specs: {
+      "Dung tích": "650 ml",
+      "Chất liệu": "Nhựa không BPA",
+      Nắp: "Vòi thể thao",
+    },
+    variants: [variant("bottle-default", "", "", 180000, "bottle")],
+    images: [photo("bottle")],
   },
 ];

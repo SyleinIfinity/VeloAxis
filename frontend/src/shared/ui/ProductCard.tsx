@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { money, type Product } from "../../features/catalog/model/catalog";
+import {
+  cardVariant,
+  productHref,
+} from "../../features/catalog/model/selection";
 
 export function ProductImage({
   src,
@@ -39,26 +43,32 @@ export function StockBadge({ inStock }: { inStock: boolean }) {
 export function ProductCard({
   product,
   from,
+  variantId,
 }: {
   product: Product;
   from?: string;
+  variantId?: string;
 }) {
+  const cheapest = cardVariant(product, variantId);
+  if (!cheapest) return null;
+  const href = productHref(product, cheapest.id);
   const prices = product.variants.map((v) => v.price);
   const min = Math.min(...prices),
     max = Math.max(...prices);
   const sale = product.variants.some((v) => v.price < v.listPrice);
-  const cheapest = product.variants.find((v) => v.price === min)!;
   const lowestOnSale = cheapest.price < cheapest.listPrice;
   return (
     <article className="product-card">
       <Link
-        to={`/products/${product.slug}`}
+        to={href}
         state={{ from }}
         className="product-picture"
-        tabIndex={-1}
-        aria-hidden="true"
+        aria-label={`Ảnh ${product.name}`}
       >
-        <ProductImage src={product.variants[0].image} alt={product.name} />
+        <ProductImage
+          src={cheapest.image}
+          alt={`${product.name}${cheapest.color ? ` — ${cheapest.color}` : ""}`}
+        />
         {sale && (
           <span className="sale-tag">
             {lowestOnSale ? "Đang giảm giá" : "Có phiên bản giảm giá"}
@@ -68,26 +78,26 @@ export function ProductCard({
       <div className="card-body">
         <div className="card-meta">
           <span>{product.brand}</span>
-          <StockBadge inStock={product.variants.some((v) => v.inStock)} />
+          <StockBadge inStock={cheapest.inStock} />
         </div>
         <h3>
-          <Link to={`/products/${product.slug}`} state={{ from }}>
+          <Link to={href} state={{ from }}>
             {product.name}
           </Link>
         </h3>
-        <p className="card-description">{product.description}</p>
-        <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
-          {min !== max && <small>Từ </small>}
-          {money(min)}
+        <p className="card-description">
+          {product.highlight ?? product.description}
+        </p>
+        <div className="card-pricing">
+          <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
+            {!variantId && min !== max && <small>Từ </small>}
+            {money(cheapest.price)}
+          </div>
+          {lowestOnSale && (
+            <del className="original-price">{money(cheapest.listPrice)}</del>
+          )}
         </div>
-        {min === max && lowestOnSale && (
-          <del className="original-price">{money(cheapest.listPrice)}</del>
-        )}
-        <Link
-          className="card-link"
-          to={`/products/${product.slug}`}
-          state={{ from }}
-        >
+        <Link className="card-link" to={href} state={{ from }}>
           Xem chi tiết <span aria-hidden="true">↗</span>
         </Link>
       </div>

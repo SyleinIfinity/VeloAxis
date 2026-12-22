@@ -19,10 +19,12 @@ test("home routes to the shared catalog, categories and product detail on mobile
 
   await page.goBack();
   const sales = page.getByRole("region", { name: "Sản phẩm đang giảm giá" });
-  await sales.getByRole("link", { name: "VeloAxis Trail X" }).click();
-  await expect(page).toHaveURL(/\/products\/veloaxis-trail-x$/);
+  await sales
+    .getByRole("link", { name: "VeloAxis Trail X", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/products\/veloaxis-trail-x\?variant=/);
   await expect(
-    page.getByRole("heading", { name: "VeloAxis Trail X" }),
+    page.getByRole("heading", { name: "VeloAxis Trail X", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Đường dẫn" })

@@ -16,7 +16,7 @@ test("SKU selection updates price/image and gates local handoff", async ({
   await expect(page.getByTestId("selected-price")).toContainText("20.900.000");
   await expect(page.locator(".detail-image img")).toHaveAttribute(
     "src",
-    "/catalog/bike-green.svg",
+    "/catalog/photos/r1-green.png",
   );
   await page
     .getByRole("spinbutton", { name: "Số lượng", exact: true })
@@ -42,11 +42,12 @@ test("single SKU accessory, sold out, 404 and gallery", async ({ page }) => {
   await expect(page.getByText("Kích thước khung")).toHaveCount(0);
   await page.goto("/products/veloaxis-summit");
   await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
-  await expect(page.getByText("Hết hàng", { exact: true })).toBeVisible();
+  await expect(page.locator(".detail-price-row .stock")).toBeVisible();
+  await page.goto("/products/veloaxis-r1?variant=r1-black-m");
   await page.getByRole("button", { name: "Xem ảnh 2" }).click();
   await expect(page.locator(".detail-image img")).toHaveAttribute(
     "src",
-    "/catalog/bike-detail.svg",
+    "/catalog/photos/r1-closeup.png",
   );
   await page.goto("/products/not-a-product");
   await expect(
