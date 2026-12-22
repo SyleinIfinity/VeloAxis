@@ -63,3 +63,4 @@ FR-A01–04, FR-S01–02, FR-O01–02/04, FR-P01/03, FR-B01–02/04. Kiểm tra 
 - `/register` kiểm tra biểu mẫu local. Trường và quy tắc chính thức sẽ đối chiếu với contract P1 khi tích hợp.
 - Các phần chờ tích hợp gồm đăng nhập và phiên thật, OAuth Google/Facebook, cập nhật hồ sơ, tải avatar qua media và gửi/xác minh email. Đối chiếu [API Design](../architecture/api-design.md#2-accountauthmedia) và [ADR 0004](../adr/0004-session-based-authentication.md) trước khi nối API.
 - Chạy `npm test -- --config playwright.catalog.config.ts` trong `tests/e2e` để kiểm tra Storefront bằng dữ liệu local.
+- Checkout mẫu bật khi cả tài khoản và catalog mẫu đều bật. Mua ngay mở `/checkout?variant_id=…&quantity=…`; thanh toán dùng trang mô phỏng thay Stripe, đơn lưu trong `sessionStorage` của tab. Thêm `&mock=price_changed|out_of_stock|unavailable|redirect_error` để thử lỗi.
