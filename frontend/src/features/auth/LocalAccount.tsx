@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 export const isLocalAccount =
@@ -10,6 +11,7 @@ export const previewCredentials = {
 };
 
 export interface LocalProfile {
+  id: string;
   fullName: string;
   email: string;
   phone: string;
@@ -28,6 +30,7 @@ const LocalAccountContext = createContext<{
 
 export function LocalAccountProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<LocalProfile | null>(null);
+  const queryClient = useQueryClient();
 
   function startPreview(method: LoginMethod) {
     if (!isLocalAccount) return;
@@ -38,6 +41,7 @@ export function LocalAccountProvider({ children }: { children: ReactNode }) {
       Facebook: "Trần Mai",
     };
     setProfile({
+      id: `local-${method.toLowerCase()}`,
       fullName: names[method],
       email: method === "Facebook" ? "" : "an@example.com",
       phone: "",
@@ -52,7 +56,10 @@ export function LocalAccountProvider({ children }: { children: ReactNode }) {
         profile,
         startPreview,
         saveProfile: (next) => setProfile((current) => (current ? next : null)),
-        signOut: () => setProfile(null),
+        signOut: () => {
+          queryClient.removeQueries({ queryKey: ["orders"] });
+          setProfile(null);
+        },
       }}
     >
       {children}

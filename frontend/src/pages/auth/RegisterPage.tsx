@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { useLocalAccount } from "../../features/auth/LocalAccount";
 import { FormField } from "../../shared/ui/FormField";
 
@@ -7,6 +7,7 @@ type RegisterField = "username" | "email" | "password" | "confirmPassword";
 
 export function RegisterPage() {
   const { profile } = useLocalAccount();
+  const { state } = useLocation();
   const [errors, setErrors] = useState<Partial<Record<RegisterField, string>>>(
     {},
   );
@@ -98,7 +99,7 @@ export function RegisterPage() {
         <button className="button primary">Đăng ký</button>
       </form>
       <p className="auth-switch">
-        Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
+        Đã có tài khoản? <Link to="/login" state={state}>Đăng nhập</Link>
       </p>
     </section>
   );

@@ -5,11 +5,12 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   useLocalAccount,
   type LocalProfile,
 } from "../../features/auth/LocalAccount";
+import { returnPath } from "../../features/auth/returnPath";
 import { FormField } from "../../shared/ui/FormField";
 
 const previewVerificationCode = "123456";
@@ -277,6 +278,7 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
 
 export function AccountPage() {
   const { profile, signOut } = useLocalAccount();
+  const from = returnPath(useLocation().state);
 
   useEffect(() => {
     document.title = "Tài khoản | VeloAxis";
@@ -291,6 +293,11 @@ export function AccountPage() {
         <div className="account-grid">
           <aside className="account-menu" aria-label="Tài khoản của bạn">
             <p>{profile.fullName}</p>
+            {from && profile.emailVerified && (
+              <Link className="button primary" to={from}>
+                Quay lại thanh toán
+              </Link>
+            )}
             <button type="button" className="button subtle" onClick={signOut}>
               Đăng xuất
             </button>

@@ -1,16 +1,19 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   isLocalAccount,
   previewCredentials,
   useLocalAccount,
 } from "../../features/auth/LocalAccount";
+import { returnPath } from "../../features/auth/returnPath";
 import { FormField } from "../../shared/ui/FormField";
 
 export function LoginPage() {
   const { profile, startPreview } = useLocalAccount();
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const { state } = useLocation();
+  const from = returnPath(state);
 
   useEffect(() => {
     document.title = "Đăng nhập | VeloAxis";
@@ -32,7 +35,7 @@ export function LoginPage() {
     startPreview("password");
   }
 
-  if (profile) return <Navigate to="/account" replace />;
+  if (profile) return <Navigate to={from ?? "/account"} replace />;
 
   return (
     <section className="auth-card" aria-labelledby="login-title">
@@ -105,7 +108,7 @@ export function LoginPage() {
       </div>
       {isLocalAccount && (
         <p className="auth-switch">
-          Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
+          Chưa có tài khoản? <Link to="/register" state={state}>Đăng ký</Link>
         </p>
       )}
       <Link className="auth-back" to="/">
