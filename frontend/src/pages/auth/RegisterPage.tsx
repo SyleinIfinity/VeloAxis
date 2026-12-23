@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   useLocalAccount,
   type SocialProvider,
 } from "../../features/auth/LocalAccount";
 import { PasswordField } from "../../features/auth/PasswordField";
+import { returnPath } from "../../features/auth/returnPath";
 import {
   SocialAccountPicker,
   SocialActions,
@@ -43,6 +44,7 @@ export function RegisterPage() {
   const { profile, getSocialIdentities, registerWithSocial } =
     useLocalAccount();
   const [errors, setErrors] = useState<RegisterErrors>({});
+  const { state } = useLocation();
   const [submitted, setSubmitted] = useState(false);
   const [validated, setValidated] = useState(false);
   const [provider, setProvider] = useState<SocialProvider>();
@@ -90,7 +92,13 @@ export function RegisterPage() {
   }
 
   if (profile)
-    return <Navigate to="/account" replace state={{ registeredProvider }} />;
+    return (
+      <Navigate
+        to="/account"
+        replace
+        state={{ registeredProvider, from: returnPath(state) }}
+      />
+    );
 
   return (
     <section className="auth-card" aria-labelledby="register-title">
@@ -156,7 +164,7 @@ export function RegisterPage() {
           {socialError === "exists" && (
             <div className="form-alert" role="alert">
               Tài khoản {provider} này đã tồn tại.{" "}
-              <Link to="/login">Chuyển sang đăng nhập</Link>
+              <Link to="/login" state={state}>Chuyển sang đăng nhập</Link>
             </div>
           )}
           {socialError === "unavailable" && (
@@ -168,7 +176,7 @@ export function RegisterPage() {
       )}
       {socialError !== "exists" && (
         <p className="auth-switch">
-          Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
+          Đã có tài khoản? <Link to="/login" state={state}>Đăng nhập</Link>
         </p>
       )}
     </section>

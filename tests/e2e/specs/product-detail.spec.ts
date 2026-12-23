@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-test("SKU selection updates price/image and gates local handoff", async ({
+test("SKU selection updates price/image and gates checkout", async ({
   page,
 }) => {
   await page.goto("/products/veloaxis-r1");
@@ -30,11 +30,10 @@ test("SKU selection updates price/image and gates local handoff", async ({
     .getByRole("spinbutton", { name: "Số lượng", exact: true })
     .fill("2");
   await buy.click();
-  await expect(page.getByRole("dialog")).toContainText("Số lượng: 2");
-  await expect(page.getByRole("dialog")).toContainText("r1-green-m");
-  await expect(page.getByRole("dialog")).toContainText("chưa tạo đơn");
-  await page.keyboard.press("Escape");
-  await expect(buy).toBeFocused();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(
+    await page.evaluate(() => history.state?.usr?.from),
+  ).toBe("/checkout?variant_id=r1-green-m&quantity=2");
 });
 test("single SKU accessory, sold out, 404 and gallery", async ({ page }) => {
   await page.goto("/products/binh-nuoc-flow");

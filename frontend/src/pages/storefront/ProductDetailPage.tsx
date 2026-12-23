@@ -1,6 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { catalogRepository } from "../../features/catalog/api/repository";
 import {
   money,
@@ -55,6 +61,7 @@ function ProductDetail({
   initialVariant?: Variant;
 }) {
   const location = useLocation();
+  const navigate = useNavigate();
   const from =
     typeof location.state?.from === "string" &&
     location.state.from.startsWith("/products?")
@@ -64,7 +71,6 @@ function ProductDetail({
   const [size, setSize] = useState(initialVariant?.size ?? "");
   const [quantity, setQuantity] = useState("1");
   const [galleryImage, setGalleryImage] = useState<string>();
-  const dialog = useRef<HTMLDialogElement>(null);
   const colors = [...new Set(product.variants.map((v) => v.color))].filter(
     Boolean,
   );
@@ -257,7 +263,11 @@ function ProductDetail({
           <button
             className="button primary buy-button"
             disabled={!buyable}
-            onClick={() => dialog.current?.showModal()}
+            onClick={() =>
+              navigate(
+                `/checkout?${new URLSearchParams({ variant_id: selected!.id, quantity: String(Number(quantity)) })}`,
+              )
+            }
           >
             Mua ngay <span aria-hidden="true">↗</span>
           </button>
@@ -278,29 +288,6 @@ function ProductDetail({
           ))}
         </dl>
       </section>
-      <dialog
-        className="handoff-dialog"
-        ref={dialog}
-        aria-labelledby="handoff-title"
-      >
-        <p className="eyebrow">LỰA CHỌN CỦA BẠN</p>
-        <h2 id="handoff-title">Sẵn sàng cho bước tiếp theo</h2>
-        <p>
-          {product.name} · {selected?.color} {selected?.size}
-        </p>
-        <p>Số lượng: {quantity}</p>
-        <p>
-          Checkout chưa được tích hợp trong bản local. Lựa chọn này chưa tạo đơn
-          và chưa giữ tồn kho.
-        </p>
-        <p className="selection-hint">SKU: {selected?.id}</p>
-        <button
-          className="button primary"
-          onClick={() => dialog.current?.close()}
-        >
-          Tiếp tục xem sản phẩm
-        </button>
-      </dialog>
     </div>
   );
 }

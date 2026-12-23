@@ -1,0 +1,55 @@
+/* Hai lớp để thắng .container trong styles.css được nạp sau. */
+.container.checkout-page {
+  padding-block: 32px 64px;
+}
+.container.checkout-page h1 {
+  font-size: clamp(28px, 3vw, 36px);
+}
+.checkout-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 24px;
+}
+.order-line {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 16px;
+  margin-block: 16px;
+  overflow-wrap: anywhere;
+}
+.order-line img,
+.order-line .image-placeholder {
+  width: 96px;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+}
+.order-totals div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 8px;
+}
+.order-totals dd {
+  margin: 0;
+}
+.order-total {
+  border-top: 1px solid var(--color-line);
+  font-size: 20px;
+  font-weight: 700;
+}
+.checkout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 16px;
+}
+@media (max-width: 767px) {
+  .checkout-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.checkout-return {
+  margin-block: 0 16px;
+}

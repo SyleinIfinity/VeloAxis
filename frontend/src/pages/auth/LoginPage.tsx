@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   isLocalAccount,
   previewCredentials,
@@ -7,6 +7,7 @@ import {
   type SocialProvider,
 } from "../../features/auth/LocalAccount";
 import { PasswordField } from "../../features/auth/PasswordField";
+import { returnPath } from "../../features/auth/returnPath";
 import {
   SocialAccountPicker,
   SocialActions,
@@ -21,6 +22,8 @@ export function LoginPage() {
     signInWithSocial,
   } = useLocalAccount();
   const [error, setError] = useState("");
+  const { state } = useLocation();
+  const from = returnPath(state);
   const [provider, setProvider] = useState<SocialProvider>();
   const socialAccounts = provider
     ? getSocialIdentities(provider).filter((identity) => identity.registered)
@@ -55,7 +58,7 @@ export function LoginPage() {
     else setProvider(nextProvider);
   }
 
-  if (profile) return <Navigate to="/account" replace />;
+  if (profile) return <Navigate to={from ?? "/account"} replace />;
 
   return (
     <section className="auth-card" aria-labelledby="login-title">
@@ -114,7 +117,7 @@ export function LoginPage() {
       )}
       {isLocalAccount && (
         <p className="auth-switch">
-          Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
+          Chưa có tài khoản? <Link to="/register" state={state}>Đăng ký</Link>
         </p>
       )}
       <Link className="auth-back" to="/">

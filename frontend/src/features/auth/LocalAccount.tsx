@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useState, type ReactNode } from "react";
 
 export const isLocalAccount =
@@ -10,6 +11,7 @@ export const previewCredentials = {
 };
 
 export interface LocalProfile {
+  id: string;
   fullName: string;
   email: string;
   phone: string;
@@ -75,11 +77,12 @@ function readPreviewRegistrations(): string[] {
 }
 
 function profileFromIdentity({
+  id,
   fullName,
   email,
   emailVerified,
 }: SocialIdentity): LocalProfile {
-  return { fullName, email, emailVerified, phone: "", avatar: null };
+  return { id, fullName, email, emailVerified, phone: "", avatar: null };
 }
 
 const LocalAccountContext = createContext<{
@@ -98,11 +101,13 @@ const LocalAccountContext = createContext<{
 export function LocalAccountProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<LocalProfile | null>(null);
   const [registrations, setRegistrations] = useState(readPreviewRegistrations);
+  const queryClient = useQueryClient();
 
   function startPasswordPreview() {
     if (!isLocalAccount) return;
 
     setProfile({
+      id: "local-password",
       fullName: "Nguyễn An",
       email: "an@example.com",
       phone: "",
@@ -155,7 +160,10 @@ export function LocalAccountProvider({ children }: { children: ReactNode }) {
         signInWithSocial,
         registerWithSocial,
         saveProfile: (next) => setProfile((current) => (current ? next : null)),
-        signOut: () => setProfile(null),
+        signOut: () => {
+          queryClient.removeQueries({ queryKey: ["orders"] });
+          setProfile(null);
+        },
       }}
     >
       {children}

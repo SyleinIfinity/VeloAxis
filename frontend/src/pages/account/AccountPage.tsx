@@ -5,11 +5,12 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   useLocalAccount,
   type LocalProfile,
 } from "../../features/auth/LocalAccount";
+import { returnPath } from "../../features/auth/returnPath";
 import { FormField } from "../../shared/ui/FormField";
 
 const previewVerificationCode = "123456";
@@ -279,7 +280,9 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
 
 export function AccountPage() {
   const { profile, signOut } = useLocalAccount();
-  const registeredProvider: unknown = useLocation().state?.registeredProvider;
+  const { state } = useLocation();
+  const registeredProvider: unknown = state?.registeredProvider;
+  const from = returnPath(state);
 
   useEffect(() => {
     document.title = "Tài khoản | VeloAxis";
@@ -295,6 +298,13 @@ export function AccountPage() {
           registeredProvider === "Facebook") && (
           <p className="form-success account-registration-notice" role="status">
             Đã tạo tài khoản mẫu bằng {registeredProvider}.
+          </p>
+        )}
+        {from && profile.emailVerified && (
+          <p className="checkout-return">
+            <Link className="button primary" to={from}>
+              Quay lại thanh toán
+            </Link>
           </p>
         )}
         <ProfileForm profile={profile} />
