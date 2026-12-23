@@ -24,6 +24,7 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const { state } = useLocation();
   const from = returnPath(state);
+  const loginReason = (state as { reason?: string } | null)?.reason;
   const [provider, setProvider] = useState<SocialProvider>();
   const socialAccounts = provider
     ? getSocialIdentities(provider).filter((identity) => identity.registered)
@@ -63,6 +64,8 @@ export function LoginPage() {
   return (
     <section className="auth-card" aria-labelledby="login-title">
       <h1 id="login-title">Đăng nhập</h1>
+      {loginReason === "expired" && <p className="form-alert" role="status">Phiên quản trị mẫu đã kết thúc. Vui lòng đăng nhập lại để tiếp tục.</p>}
+      {loginReason === "required" && <p className="auth-note">Vui lòng đăng nhập để truy cập khu vực quản trị.</p>}
       <p className="auth-note">
         {isLocalAccount ? (
           <>

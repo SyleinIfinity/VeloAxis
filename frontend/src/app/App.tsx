@@ -9,8 +9,8 @@ import { AccountLayout } from "../layouts/AccountLayout";
 import { AuthLayout } from "../layouts/AuthLayout";
 import { StorefrontLayout } from "../layouts/StorefrontLayout";
 import { AccountPage } from "../pages/account/AccountPage";
-import { OrderDetailPage } from "../pages/account/OrderDetailPage";
-import { OrdersPage } from "../pages/account/OrdersPage";
+import { OrderDetailPage as AccountOrderDetailPage } from "../pages/account/OrderDetailPage";
+import { OrdersPage as AccountOrdersPage } from "../pages/account/OrdersPage";
 import { CheckoutPage } from "../pages/checkout/CheckoutPage";
 import { CheckoutResultPage } from "../pages/checkout/CheckoutResultPage";
 import { MockPaymentPage } from "../pages/checkout/MockPaymentPage";
@@ -20,6 +20,11 @@ import { CatalogPage } from "../pages/storefront/CatalogPage";
 import { HomePage } from "../pages/storefront/HomePage";
 import { ProductDetailPage } from "../pages/storefront/ProductDetailPage";
 import { NotFound } from "../shared/ui/States";
+import { AdminProvider } from "../features/admin/store/AdminStore";
+import { AdminLayout } from "../layouts/admin/AdminLayout";
+import { AssistantPage, BrandsPage, CategoriesPage, DashboardPage, OrderDetailPage as AdminOrderDetailPage, OrdersPage as AdminOrdersPage, ProductsPage } from "../pages/admin/AdminPages";
+import { ProductFormPage } from "../pages/admin/ProductFormPage";
+import { AdminNotFound } from "../pages/admin/AdminNotFound";
 
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
@@ -43,8 +48,8 @@ export function App() {
               </Route>
               <Route path="account" element={<AccountLayout />}>
                 <Route index element={<AccountPage />} />
-                <Route path="orders" element={<OrdersPage />} />
-                <Route path="orders/:id" element={<OrderDetailPage />} />
+                <Route path="orders" element={<AccountOrdersPage />} />
+                <Route path="orders/:id" element={<AccountOrderDetailPage />} />
               </Route>
               <Route path="checkout" element={<CheckoutPage />} />
               <Route
@@ -58,6 +63,18 @@ export function App() {
                 />
               )}
               <Route path="*" element={<NotFound />} />
+            </Route>
+            <Route path="admin" element={<AdminProvider><AdminLayout /></AdminProvider>}>
+              <Route index element={<DashboardPage />} />
+              <Route path="categories" element={<CategoriesPage />} />
+              <Route path="brands" element={<BrandsPage />} />
+              <Route path="products" element={<ProductsPage />} />
+              <Route path="products/new" element={<ProductFormPage />} />
+              <Route path="products/:id" element={<ProductFormPage />} />
+              <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="orders/:id" element={<AdminOrderDetailPage />} />
+              <Route path="assistant" element={<AssistantPage />} />
+              <Route path="*" element={<AdminNotFound />} />
             </Route>
           </Routes>
         </BrowserRouter>
