@@ -5,11 +5,12 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import {
   useLocalAccount,
   type LocalProfile,
 } from "../../features/auth/LocalAccount";
+import { returnPath } from "../../features/auth/returnPath";
 import { FormField } from "../../shared/ui/FormField";
 
 const previewVerificationCode = "123456";
@@ -41,13 +42,7 @@ function Avatar({ file, name }: { file: File | null; name: string }) {
   );
 }
 
-function EmailVerification({
-  verified,
-  onVerify,
-}: {
-  verified: boolean;
-  onVerify: () => void;
-}) {
+function EmailVerification({ onVerify }: { onVerify: () => void }) {
   const [requested, setRequested] = useState(false);
   const [error, setError] = useState("");
 
@@ -69,11 +64,7 @@ function EmailVerification({
       aria-labelledby="verification-title"
     >
       <h2 id="verification-title">Xác minh email</h2>
-      {verified ? (
-        <p className="form-success" role="status">
-          Email đã được xác minh.
-        </p>
-      ) : requested ? (
+      {requested ? (
         <form className="account-form" onSubmit={verify}>
           <p id="verification-hint">
             Mã xác minh mẫu là <strong>{previewVerificationCode}</strong>.
@@ -92,16 +83,13 @@ function EmailVerification({
           <button className="button primary">Xác minh email</button>
         </form>
       ) : (
-        <>
-          <p>Email của bạn cần được xác minh.</p>
-          <button
-            type="button"
-            className="button subtle"
-            onClick={() => setRequested(true)}
-          >
-            Tạo mã xác minh mẫu
-          </button>
-        </>
+        <button
+          type="button"
+          className="button subtle"
+          onClick={() => setRequested(true)}
+        >
+          Tạo mã xác minh mẫu
+        </button>
       )}
     </section>
   );
@@ -116,6 +104,13 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
   const [avatarError, setAvatarError] = useState("");
   const [avatarReading, setAvatarReading] = useState(false);
   const [notice, setNotice] = useState("");
+  const emailEdited = draft.email.trim() !== profile.email;
+  const emailVerified = !emailEdited && profile.emailVerified;
+  let emailStatus = "Email chưa được xác minh.";
+  if (emailEdited) emailStatus = "Lưu email trước khi xác minh.";
+  else if (emailVerified) emailStatus = "Email đã được xác minh.";
+  else if (!profile.email)
+    emailStatus = "Thêm và lưu địa chỉ email để xác minh.";
 
   function updateDraft(values: Partial<ProfileDraft>) {
     setDraft((current) => ({ ...current, ...values }));
@@ -182,8 +177,9 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
       <h2 id="profile-title">Thông tin cá nhân</h2>
       <form className="account-form" onSubmit={save}>
         <div className="avatar-editor">
-          <Avatar file={draft.avatar} name={draft.fullName} />
+          <Avatar file={draft.avatar} name={profile.fullName} />
           <div>
+            <p className="profile-name">{profile.fullName}</p>
             <label className="button subtle avatar-picker">
               Chọn ảnh đại diện
               <input
@@ -233,14 +229,24 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
             updateDraft({ fullName: event.target.value });
           }}
         />
-        <FormField
-          label="Email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          value={draft.email}
-          onChange={(event) => updateDraft({ email: event.target.value })}
-        />
+        <div className="profile-email">
+          <FormField
+            label="Email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            value={draft.email}
+            aria-describedby="profile-email-status"
+            onChange={(event) => updateDraft({ email: event.target.value })}
+          />
+          <p
+            id="profile-email-status"
+            className={emailVerified ? "email-status verified" : "email-status"}
+            role="status"
+          >
+            {emailStatus}
+          </p>
+        </div>
         <FormField
           label="Số điện thoại"
           name="phone"
@@ -249,7 +255,10 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
           value={draft.phone}
           onChange={(event) => updateDraft({ phone: event.target.value })}
         />
-        <button className="button primary" disabled={avatarReading}>
+        <button
+          className="button primary profile-save"
+          disabled={avatarReading}
+        >
           Lưu thay đổi
         </button>
         {notice && (
@@ -259,24 +268,21 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
         )}
       </form>
 
-      {draft.email.trim() === profile.email &&
-        (profile.email ? (
-          <EmailVerification
-            key={profile.email}
-            verified={profile.emailVerified}
-            onVerify={() => saveProfile({ ...profile, emailVerified: true })}
-          />
-        ) : (
-          <p className="email-verification">
-            Thêm và lưu địa chỉ email để xác minh.
-          </p>
-        ))}
+      {!emailEdited && profile.email && !emailVerified && (
+        <EmailVerification
+          key={profile.email}
+          onVerify={() => saveProfile({ ...profile, emailVerified: true })}
+        />
+      )}
     </section>
   );
 }
 
 export function AccountPage() {
   const { profile, signOut } = useLocalAccount();
+  const { state } = useLocation();
+  const registeredProvider: unknown = state?.registeredProvider;
+  const from = returnPath(state);
 
   useEffect(() => {
     document.title = "Tài khoản | VeloAxis";
@@ -288,14 +294,24 @@ export function AccountPage() {
     <div className="account-page">
       <div className="container account-content">
         <h1>Tài khoản</h1>
-        <div className="account-grid">
-          <aside className="account-menu" aria-label="Tài khoản của bạn">
-            <p>{profile.fullName}</p>
-            <button type="button" className="button subtle" onClick={signOut}>
-              Đăng xuất
-            </button>
-          </aside>
-          <ProfileForm profile={profile} />
+        {(registeredProvider === "Google" ||
+          registeredProvider === "Facebook") && (
+          <p className="form-success account-registration-notice" role="status">
+            Đã tạo tài khoản mẫu bằng {registeredProvider}.
+          </p>
+        )}
+        {from && profile.emailVerified && (
+          <p className="checkout-return">
+            <Link className="button primary" to={from}>
+              Quay lại thanh toán
+            </Link>
+          </p>
+        )}
+        <ProfileForm profile={profile} />
+        <div className="account-signout">
+          <button type="button" className="button subtle" onClick={signOut}>
+            Đăng xuất
+          </button>
         </div>
       </div>
     </div>

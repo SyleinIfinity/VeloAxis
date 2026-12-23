@@ -58,6 +58,13 @@ export const money = (value: number) =>
   new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(
     value,
   );
+export function lowestPricedVariant(variants: Variant[]) {
+  return variants.reduce<Variant | undefined>(
+    (lowest, variant) =>
+      !lowest || variant.price < lowest.price ? variant : lowest,
+    undefined,
+  );
+}
 export function matchingVariants(product: Product, filter: CatalogFilter) {
   return product.variants.filter(
     (v) =>

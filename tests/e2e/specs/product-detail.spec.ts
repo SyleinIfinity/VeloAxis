@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-test("SKU selection updates price/image and gates local handoff", async ({
+test("SKU selection updates price/image and gates checkout", async ({
   page,
 }) => {
   await page.goto("/products/veloaxis-r1");
@@ -30,11 +30,18 @@ test("SKU selection updates price/image and gates local handoff", async ({
     .getByRole("spinbutton", { name: "Số lượng", exact: true })
     .fill("2");
   await buy.click();
-  await expect(page.getByRole("dialog")).toContainText("Số lượng: 2");
-  await expect(page.getByRole("dialog")).toContainText("r1-green-m");
-  await expect(page.getByRole("dialog")).toContainText("chưa tạo đơn");
-  await page.keyboard.press("Escape");
-  await expect(buy).toBeFocused();
+  await expect(page).toHaveURL(/\/login$/);
+  expect(await page.evaluate(() => history.state?.usr?.from)).toBe(
+    "/checkout?variant_id=r1-green-m&quantity=2",
+  );
+  await page.getByLabel("Tên đăng nhập").fill("demo");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("VeloAxis123!");
+  await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+  await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
+  const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
+  await expect(summary).toContainText("SKU: r1-green-m");
+  await expect(summary).toContainText("Số lượng: 2");
+  await expect(summary).toContainText("41.800.000");
 });
 test("single SKU accessory, sold out, 404 and gallery", async ({ page }) => {
   await page.goto("/products/binh-nuoc-flow");
@@ -43,7 +50,7 @@ test("single SKU accessory, sold out, 404 and gallery", async ({ page }) => {
   await page.goto("/products/veloaxis-summit");
   await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
   await expect(page.locator(".detail-price-row .stock")).toBeVisible();
-  await page.goto("/products/veloaxis-r1?variant=r1-black-m");
+  await page.goto("/products/veloaxis-r1?variant_id=r1-black-m");
   await page.getByRole("button", { name: "Xem ảnh 2" }).click();
   await expect(page.locator(".detail-image img")).toHaveAttribute(
     "src",

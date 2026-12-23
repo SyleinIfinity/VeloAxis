@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { money, type Product } from "../../features/catalog/model/catalog";
 import {
-  cardVariant,
-  productHref,
-} from "../../features/catalog/model/selection";
+  lowestPricedVariant,
+  money,
+  type Product,
+} from "../../features/catalog/model/catalog";
 
 export function ProductImage({
   src,
@@ -49,26 +49,32 @@ export function ProductCard({
   from?: string;
   variantId?: string;
 }) {
-  const cheapest = cardVariant(product, variantId);
-  if (!cheapest) return null;
-  const href = productHref(product, cheapest.id);
-  const prices = product.variants.map((v) => v.price);
-  const min = Math.min(...prices),
-    max = Math.max(...prices);
-  const sale = product.variants.some((v) => v.price < v.listPrice);
-  const lowestOnSale = cheapest.price < cheapest.listPrice;
+  const variant =
+    product.variants.find((item) => item.id === variantId) ??
+    (product.variants.length === 1 ? product.variants[0] : undefined);
+  const offers = variant ? [variant] : product.variants;
+  const lowest = lowestPricedVariant(offers);
+  if (!lowest) return null;
+
+  const multiplePrices = offers.some((item) => item.price !== lowest.price);
+  const sale = offers.some((item) => item.price < item.listPrice);
+  const lowestOnSale = lowest.price < lowest.listPrice;
+  const target = {
+    pathname: `/products/${product.slug}`,
+    search: variant
+      ? new URLSearchParams({ variant_id: variant.id }).toString()
+      : "",
+  };
+  const navigationState = { from };
   return (
     <article className="product-card">
       <Link
-        to={href}
-        state={{ from }}
+        to={target}
+        state={navigationState}
         className="product-picture"
-        aria-label={`Ảnh ${product.name}`}
+        aria-label={`Xem ảnh và chi tiết ${product.name}`}
       >
-        <ProductImage
-          src={cheapest.image}
-          alt={`${product.name}${cheapest.color ? ` — ${cheapest.color}` : ""}`}
-        />
+        <ProductImage src={(variant ?? offers[0]).image} alt="" />
         {sale && (
           <span className="sale-tag">
             {lowestOnSale ? "Đang giảm giá" : "Có phiên bản giảm giá"}
@@ -78,10 +84,10 @@ export function ProductCard({
       <div className="card-body">
         <div className="card-meta">
           <span>{product.brand}</span>
-          <StockBadge inStock={cheapest.inStock} />
+          <StockBadge inStock={offers.some((v) => v.inStock)} />
         </div>
         <h3>
-          <Link to={href} state={{ from }}>
+          <Link to={target} state={navigationState}>
             {product.name}
           </Link>
         </h3>
@@ -90,14 +96,14 @@ export function ProductCard({
         </p>
         <div className="card-pricing">
           <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
-            {!variantId && min !== max && <small>Từ </small>}
-            {money(cheapest.price)}
+            {multiplePrices && <small>Từ </small>}
+            {money(lowest.price)}
           </div>
-          {lowestOnSale && (
-            <del className="original-price">{money(cheapest.listPrice)}</del>
+          {!multiplePrices && lowestOnSale && (
+            <del className="original-price">{money(lowest.listPrice)}</del>
           )}
         </div>
-        <Link className="card-link" to={href} state={{ from }}>
+        <Link className="card-link" to={target} state={navigationState}>
           Xem chi tiết <span aria-hidden="true">↗</span>
         </Link>
       </div>

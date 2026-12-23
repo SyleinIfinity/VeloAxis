@@ -136,7 +136,7 @@ for (const source of ["/", "/products?sale_only=true"]) {
       await links
         .nth(target === "image" ? 0 : target === "name" ? 1 : 2)
         .click();
-      await expect(page).toHaveURL(/variant=r1-green-m/);
+      await expect(page).toHaveURL(/variant_id=r1-green-m/);
       await expect(
         page.getByRole("button", { name: "Xanh", exact: true }),
       ).toHaveAttribute("aria-pressed", "true");
@@ -163,21 +163,21 @@ test("missing, foreign, invalid and sold-out SKU links are handled safely", asyn
 }) => {
   for (const query of [
     "",
-    "?variant=unknown",
-    "?variant=helmet-m",
-    "?variant=",
+    "?variant_id=unknown",
+    "?variant_id=helmet-m",
+    "?variant_id=",
   ]) {
     await page.goto(`/products/veloaxis-r1${query}`);
     await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
     if (query)
       await expect(page.getByRole("alert")).toContainText("không hợp lệ");
   }
-  await page.goto("/products/veloaxis-r1?variant=r1-black-m");
+  await page.goto("/products/veloaxis-r1?variant_id=r1-black-m");
   await expect(page.locator(".detail-image img")).toHaveAttribute(
     "src",
     "/catalog/photos/r1-black.png",
   );
-  await page.goto("/products/veloaxis-r1?variant=r1-black-l");
+  await page.goto("/products/veloaxis-r1?variant_id=r1-black-l");
   await expect(
     page.getByRole("button", { name: "L", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
@@ -228,7 +228,7 @@ for (const width of [320, 390, 768, 1440]) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await page.goto("/products/veloaxis-r1?variant=r1-green-m");
+    await page.goto("/products/veloaxis-r1?variant_id=r1-green-m");
     await expect(
       page.getByRole("heading", { name: "VeloAxis R1" }),
     ).toBeVisible();
@@ -243,7 +243,7 @@ for (const width of [320, 390, 768, 1440]) {
 test("invalid default-SKU link requires an explicit valid choice", async ({
   page,
 }) => {
-  await page.goto("/products/binh-nuoc-flow?variant=unknown");
+  await page.goto("/products/binh-nuoc-flow?variant_id=unknown");
   await expect(page.getByRole("alert")).toContainText("không hợp lệ");
   const buy = page.getByRole("button", { name: "Mua ngay" });
   await expect(buy).toBeDisabled();
