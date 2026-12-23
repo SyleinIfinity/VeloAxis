@@ -8,6 +8,7 @@ import { isLocalOrders } from "../../features/orders/api/repository";
 import { canResumePayment, OrderError, paymentView, type PaymentView } from "../../features/orders/model";
 import { cancelPendingMessage, OrderLoading } from "../../features/orders/OrderInfo";
 import { resumePayment, useOrder } from "../../features/orders/queries";
+import { Reorder } from "../../features/orders/Reorder";
 
 const maxChecks = 5;
 const copy: Record<PaymentView, [string, string]> = {
@@ -123,14 +124,7 @@ function Result({ id, profile }: { id: string; profile: LocalProfile }) {
               Thanh toán lại
             </button>
           )}
-          {view === "expired" && (
-            <Link
-              className="button primary"
-              to={`/products/${order.items[0].product_slug}`}
-            >
-              Đặt lại
-            </Link>
-          )}
+          {view === "expired" && <Reorder items={order.items} />}
           {view === "confirming" && (
             <button className="button subtle" onClick={() => void refetch()}>
               Kiểm tra lại

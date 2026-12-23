@@ -247,6 +247,45 @@
   margin-block: 16px 24px;
 }
 
+.reorder-dialog ul {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.reorder-item {
+  display: grid;
+  grid-template-columns: 24% minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.reorder-item:hover,
+.reorder-item:focus-visible {
+  border-color: var(--color-brand);
+  background: #fff7ed;
+}
+
+.reorder-item img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+}
+
+.reorder-item strong + span {
+  display: block;
+  font-size: 14px;
+  color: var(--color-muted);
+}
+
+.reorder-dialog .button {
+  width: 100%;
+}
+
 @media (min-width: 768px) {
   .order-columns {
     grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);

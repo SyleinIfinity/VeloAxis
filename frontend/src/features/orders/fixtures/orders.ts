@@ -26,17 +26,17 @@ const iso = (time: number) => new Date(time).toISOString();
 // Snapshot độc lập với catalog hiện tại, kể cả khi giá mẫu thay đổi.
 const bike: OrderLine = {
   variant_id: "r1-green-m", sku: "r1-green-m", product_name: "VeloAxis R1",
-  product_slug: "veloaxis-r1", color: "Xanh", size: "M", image: "/catalog/bike-green.svg",
+  product_slug: "veloaxis-r1", color: "Xanh", size: "M", image: "/catalog/photos/r1-green.png",
   quantity: 1, unit_price: 20900000, line_total: 20900000,
 };
 const helmet: OrderLine = {
   variant_id: "helmet-m", sku: "helmet-m", product_name: "Mũ bảo hiểm Aero",
-  product_slug: "mu-aero", color: "Cam", size: "M", image: "/catalog/helmet.svg",
+  product_slug: "mu-aero", color: "Cam", size: "M", image: "/catalog/photos/helmet.png",
   quantity: 2, unit_price: 450000, line_total: 900000,
 };
 const bottle: OrderLine = {
   variant_id: "bottle-default", sku: "bottle-default", product_name: "Bình nước Flow",
-  product_slug: "binh-nuoc-flow", color: "", size: "", image: "/catalog/bottle.svg",
+  product_slug: "binh-nuoc-flow", color: "", size: "", image: "/catalog/photos/bottle.png",
   quantity: 1, unit_price: 180000, line_total: 180000,
 };
 const baskets = [[bike], [helmet], [bottle], [bike, helmet], [bike, bottle]];

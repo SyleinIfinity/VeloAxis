@@ -5,6 +5,7 @@ import { getOrderRepository, type Owner } from "./api/repository";
 import { canResumePayment, paymentView, type Order } from "./model";
 import { cancelPendingMessage, OrderTime } from "./OrderInfo";
 import { detailKey, listKey, resumePayment } from "./queries";
+import { Reorder } from "./Reorder";
 
 export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
   const client = useQueryClient();
@@ -71,11 +72,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
               Kiểm tra thanh toán
             </Link>
           )}
-          {view === "expired" && (
-            <Link className="button primary" to={`/products/${order.items[0].product_slug}`}>
-              Đặt lại
-            </Link>
-          )}
+          {view === "expired" && <Reorder items={order.items} />}
           {canCancel && (
             <button
               className="button subtle"

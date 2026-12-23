@@ -218,13 +218,25 @@ export function createLocalOrderRepository(
 export async function seedSampleOrders(ownerId: string) {
   const { sampleOrders } = await import("../fixtures/orders");
   const db = load();
-  const missing = sampleOrders.filter(
-    (sample) => !db.orders.some((o) => o.id === sample.id && o.owner_id === ownerId),
-  );
-  if (missing.length) {
-    db.orders.push(...missing.map((sample) => ({ ...sample, owner_id: ownerId })));
-    save(db);
+  let changed = false;
+  for (const sample of sampleOrders) {
+    const stored = db.orders.find((o) => o.id === sample.id && o.owner_id === ownerId);
+    if (!stored) {
+      db.orders.push({ ...sample, owner_id: ownerId });
+      changed = true;
+      continue;
+    }
+    // Tab đã nạp mẫu trước khi catalog bỏ SVG vẫn giữ nguyên đơn và lịch sử.
+    for (const line of stored.items) {
+      if (!line.image?.endsWith(".svg")) continue;
+      const source = sample.items.find((item) => item.variant_id === line.variant_id);
+      if (source) {
+        line.image = source.image;
+        changed = true;
+      }
+    }
   }
+  if (changed) save(db);
 }
 
 export type Outcome =

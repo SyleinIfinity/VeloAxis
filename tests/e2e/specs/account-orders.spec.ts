@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const list = "/account/orders";
 
@@ -17,6 +17,114 @@ const back = (page: Page) => page.getByRole("link", { name: "Danh sách đơn h�
 const timeline = (page: Page) => page.getByRole("region", { name: "Tiến trình đơn hàng" });
 const card = (page: Page, code: string) => page.getByRole("article", { name: code });
 const menu = (page: Page) => page.getByRole("navigation", { name: "Menu tài khoản" });
+
+async function expectLoadedImages(images: Locator, count: number) {
+  await expect(images).toHaveCount(count);
+  await expect.poll(() => images.evaluateAll((nodes) =>
+    nodes.filter((node) => node instanceof HTMLImageElement && node.complete && node.naturalWidth > 0).length,
+  )).toBe(count);
+}
+
+test("all sample order photos load on both list pages and in details", async ({ page }) => {
+  await login(page);
+  for (const start of [1, 6]) {
+    if (start === 6) await button(page, "Sau").click();
+    for (let number = start; number < start + 5; number++) {
+      const row = card(page, "VA-SAMPLE" + String(number).padStart(2, "0"));
+      await expectLoadedImages(row.locator("img"), 1);
+      await row.getByRole("link").click();
+      const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
+      const count = [4, 5, 9, 10].includes(number) ? 2 : 1;
+      await expectLoadedImages(summary.locator("img"), count);
+      await back(page).click();
+    }
+  }
+});
+
+test("a previously seeded order keeps its snapshot when old photos are replaced", async ({ page }) => {
+  await login(page, list + "?page=2");
+  const row = card(page, "VA-SAMPLE10");
+  await expect(row).toBeVisible();
+  const before = await page.evaluate(() => {
+    const db = JSON.parse(sessionStorage.getItem("veloaxis.orders")!);
+    const order = db.orders.find((item: { id: string }) => item.id === "sample-10");
+    const original = structuredClone(order);
+    order.items[0].image = "/catalog/bike-green.svg";
+    order.items[1].image = "/catalog/bottle.svg";
+    sessionStorage.setItem("veloaxis.orders", JSON.stringify(db));
+    return original;
+  });
+  await row.getByRole("link").click();
+  const photos = page.getByRole("region", { name: "Đơn hàng của bạn" }).locator("img");
+  await expectLoadedImages(photos, 2);
+  await expect(photos.first()).toHaveAttribute("src", "/catalog/photos/r1-green.png");
+  await expect(photos.last()).toHaveAttribute("src", "/catalog/photos/bottle.png");
+  const after = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem("veloaxis.orders")!).orders.find(
+      (item: { id: string }) => item.id === "sample-10",
+    ),
+  );
+  expect(after).toEqual(before);
+});
+
+for (const route of ["/account/orders/sample-10", "/checkout/result/sample-10"]) {
+  test(`reorder either item from ${route} with its own variant`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await login(page, route);
+    const open = button(page, "Đặt lại");
+    const picker = page.getByRole("dialog", { name: "Chọn sản phẩm đặt lại" });
+    await open.click();
+    await expect(picker.getByRole("link")).toHaveCount(2);
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+    for (const [name, slug, id, price] of [
+      ["VeloAxis R1", "veloaxis-r1", "r1-green-m", "20.900.000"],
+      ["Bình nước Flow", "binh-nuoc-flow", "bottle-default", "180.000"],
+    ]) {
+      await open.click();
+      await picker.getByRole("link", { name: new RegExp(name) }).click();
+      await expect(page).toHaveURL(`/products/${slug}?variant_id=${id}`);
+      await expect(page.getByTestId("selected-price")).toContainText(price);
+      if (id === "r1-green-m") {
+        await expect(button(page, "Xanh")).toHaveAttribute("aria-pressed", "true");
+        await expect(button(page, "M")).toHaveAttribute("aria-pressed", "true");
+      }
+      await page.getByRole("button", { name: "Mua ngay" }).click();
+      await expect(page).toHaveURL(`/checkout?variant_id=${id}&quantity=1`);
+      await page.goBack();
+      await page.goBack();
+      await expect(open).toBeVisible();
+    }
+  });
+}
+
+test("reordering reads current price and stock without rewriting the expired order", async ({ page }) => {
+  await login(page, list + "/sample-10");
+  async function chooseBike() {
+    await button(page, "Đặt lại").click();
+    await page.getByRole("dialog").getByRole("link", { name: /VeloAxis R1/ }).click();
+    await expect(page).toHaveURL(/variant_id=r1-green-m$/);
+  }
+  await chooseBike();
+  await expect(page.getByRole("button", { name: "Mua ngay" })).toBeEnabled();
+  await page.goBack();
+  await page.evaluate(async () => {
+    const path = "/src/features/catalog/fixtures/products.ts";
+    const { products } = await import(path);
+    const bike = products.find((product: { slug: string }) => product.slug === "veloaxis-r1");
+    const variant = bike.variants.find((item: { id: string }) => item.id === "r1-green-m");
+    variant.price = 21400000;
+    variant.inStock = false;
+  });
+  await chooseBike();
+  await expect(page.getByTestId("selected-price")).toContainText("21.400.000");
+  await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
+  await page.goBack();
+  const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
+  await expect(summary).toContainText("20.900.000");
+  await expect(summary).toContainText("21.080.000");
+  await expect(timeline(page)).toContainText("Hết hạn");
+});
 
 test("account menu, pagination, stored totals and every order history", async ({ page }) => {
   await login(page, "/account");
