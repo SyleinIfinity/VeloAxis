@@ -10,6 +10,14 @@ const shopLinks = [
   { id: "sale", label: "Khuyến mãi", to: "/products?sale_only=true" },
 ];
 
+function StoreLogo() {
+  return (
+    <Link to="/" className="store-logo" aria-label="VeloAxis — Trang chủ">
+      <img src="/media/brand/veloaxis.svg" alt="" width="76" height="76" />
+    </Link>
+  );
+}
+
 export function StorefrontLayout() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -56,9 +64,7 @@ export function StorefrontLayout() {
       )}
       <header className="site-header">
         <div className="header-inner">
-          <Link to="/" className="wordmark" aria-label="VeloAxis — Trang chủ">
-            VELOAXIS<span>/</span>
-          </Link>
+          <StoreLogo />
           <nav aria-label="Điều hướng chính">
             {shopLinks.map(({ id, label, to }) => (
               <Link
@@ -110,11 +116,7 @@ export function StorefrontLayout() {
       </main>
       <footer className="site-footer">
         <div className="container footer-inner">
-          <div>
-            <Link className="wordmark" to="/" aria-label="VeloAxis — Trang chủ">
-              VELOAXIS<span>/</span>
-            </Link>
-          </div>
+          <StoreLogo />
           <nav aria-labelledby="footer-shop">
             <h2 id="footer-shop">Mua sắm</h2>
             {shopLinks
