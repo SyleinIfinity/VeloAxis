@@ -69,7 +69,7 @@ test("mobile drawer keyboard handling and accessories", async ({ page }) => {
   await trigger.click();
   const drawer = page.getByRole("dialog");
   await expect(
-    drawer.getByRole("heading", { name: "Bộ lọc", exact: true }),
+    drawer.getByRole("heading", { name: "Lọc sản phẩm", exact: true }),
   ).toBeVisible();
   await drawer.getByLabel("Loại sản phẩm").selectOption("ACCESSORY");
   await page.keyboard.press("Escape");
@@ -88,7 +88,7 @@ test("bad deep link page is normalized", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "2 sản phẩm" })).toBeVisible();
 });
 test("image failure has a readable fallback", async ({ page }) => {
-  await page.route("**/catalog/bike-orange.svg", (r) => r.abort());
+  await page.route("**/catalog/photos/r1-black.png", (r) => r.abort());
   await page.goto("/products?kind=BIKE");
   await expect(
     page.locator(".product-card .image-placeholder").first(),
@@ -116,4 +116,138 @@ test("loading and data-source failure are distinct from empty stock", async ({
   await expect(page.getByRole("alert")).toContainText("Chưa tải được sản phẩm");
   await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
   await expect(page.getByText("Hết hàng", { exact: true })).toHaveCount(0);
+});
+
+for (const source of ["/", "/products?sale_only=true"]) {
+  for (const target of ["image", "name", "details"]) {
+    test(`sale R1 preserves green M from ${source} via ${target}`, async ({
+      page,
+    }) => {
+      await page.goto(source);
+      const card = page.locator(".product-card").filter({
+        has: page.getByRole("heading", { name: "VeloAxis R1", exact: true }),
+      });
+      await expect(card).toBeVisible();
+      const links = card.locator("a");
+      const destinations = await links.evaluateAll((nodes) =>
+        nodes.map((n) => n.getAttribute("href")),
+      );
+      expect(new Set(destinations).size).toBe(1);
+      await links
+        .nth(target === "image" ? 0 : target === "name" ? 1 : 2)
+        .click();
+      await expect(page).toHaveURL(/variant_id=r1-green-m/);
+      await expect(
+        page.getByRole("button", { name: "Xanh", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(
+        page.getByRole("button", { name: "M", exact: true }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByTestId("selected-price")).toContainText(
+        "20.900.000",
+      );
+      await expect(page.locator(".detail-image img")).toHaveAttribute(
+        "src",
+        "/catalog/photos/r1-green.png",
+      );
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "Mua ngay" }),
+      ).toBeEnabled();
+    });
+  }
+}
+
+test("missing, foreign, invalid and sold-out SKU links are handled safely", async ({
+  page,
+}) => {
+  for (const query of [
+    "",
+    "?variant_id=unknown",
+    "?variant_id=helmet-m",
+    "?variant_id=",
+  ]) {
+    await page.goto(`/products/veloaxis-r1${query}`);
+    await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
+    if (query)
+      await expect(page.getByRole("alert")).toContainText("không hợp lệ");
+  }
+  await page.goto("/products/veloaxis-r1?variant_id=r1-black-m");
+  await expect(page.locator(".detail-image img")).toHaveAttribute(
+    "src",
+    "/catalog/photos/r1-black.png",
+  );
+  await page.goto("/products/veloaxis-r1?variant_id=r1-black-l");
+  await expect(
+    page.getByRole("button", { name: "L", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
+  await expect(page.locator(".detail-price-row .stock")).toContainText(
+    "Hết hàng",
+  );
+});
+
+for (const width of [320, 390, 768, 1440]) {
+  test(`catalog and detail layout, chips and drawer at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/products?kind=ACCESSORY&sale_only=true");
+    await expect(
+      page.getByRole("navigation", { name: "Phân trang" }),
+    ).toHaveCount(0);
+    const chips = page.getByLabel("Bộ lọc đang áp dụng");
+    await chips
+      .getByRole("button", { name: "Xóa lọc: Đang giảm giá", exact: true })
+      .click();
+    await expect(page).not.toHaveURL(/sale_only/);
+    await expect(page).toHaveURL(/kind=ACCESSORY/);
+    if (width < 1024) {
+      const trigger = page.getByRole("button", { name: "☷ Bộ lọc" });
+      await expect(trigger).toBeVisible();
+      const rect = await trigger.boundingBox();
+      expect(rect!.height).toBeLessThan(60);
+      await trigger.click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("heading")).toHaveCount(1);
+      const footer = dialog.getByRole("button", { name: /^Xem kết quả/ });
+      await expect(footer).toBeInViewport();
+      await dialog.locator(".drawer-content").evaluate((e) => {
+        e.scrollTop = e.scrollHeight;
+      });
+      await expect(footer).toBeInViewport();
+      await dialog.getByLabel("Loại sản phẩm").selectOption("BIKE");
+      await expect(
+        dialog.getByRole("radio", { name: "Mũ bảo hiểm" }),
+      ).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.goto("/products/veloaxis-r1?variant_id=r1-green-m");
+    await expect(
+      page.getByRole("heading", { name: "VeloAxis R1" }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
+
+test("invalid default-SKU link requires an explicit valid choice", async ({
+  page,
+}) => {
+  await page.goto("/products/binh-nuoc-flow?variant_id=unknown");
+  await expect(page.getByRole("alert")).toContainText("không hợp lệ");
+  const buy = page.getByRole("button", { name: "Mua ngay" });
+  await expect(buy).toBeDisabled();
+  await page.getByRole("button", { name: "Chọn phiên bản tiêu chuẩn" }).click();
+  await expect(buy).toBeEnabled();
+  await expect(page.getByRole("alert")).toHaveCount(0);
 });

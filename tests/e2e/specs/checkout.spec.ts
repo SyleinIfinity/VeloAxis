@@ -367,4 +367,5 @@ test("Buy Now through email verification reaches checkout with the same SKU and 
   const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
   await expect(summary).toContainText("SKU: r1-green-m");
   await expect(summary).toContainText("Số lượng: 2");
+  await expect(summary).toContainText("41.800.000");
 });

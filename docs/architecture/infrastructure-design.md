@@ -62,10 +62,11 @@ AI thử CPU inference: 2 vCPU, 6 GiB RAM, concurrency 1, min instances 0, max 1
 
 ### Service accounts dev đã tạo
 
-Project ID: `project-84b5210a-eac2-48b6-a76`. Trên Console, cả bốn tài khoản bên dưới đều có trạng thái **Enabled** và cột **Key ID** hiển thị **No keys**.
+Project ID: `project-84b5210a-eac2-48b6-a76`. Bốn tài khoản media, mail, checkout và webhook hiển thị **Enabled** và **No keys** tại lần kiểm tra trên Console. Tài khoản Cloud Build có khóa riêng cho [thử nghiệm local](../development/local-setup.md#tệp-xác-thực-local).
 
 | Email service account | Dùng cho | Role cần xác nhận hoặc cấp trên tài nguyên đích |
 |---|---|---|
+| `veloaxis-build-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | [Cloud Build cho Ollama](../../infrastructure/cloud-run/ai/README.md) | Ghi image vào Artifact Registry, triển khai Cloud Run, ghi log và sử dụng service account của dịch vụ đích |
 | `veloaxis-media-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Thao tác object ảnh | `roles/storage.objectUser` trên bucket ảnh shared dev |
 | `veloaxis-mail-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Send Mail Function | `roles/secretmanager.secretAccessor` trên secret token Mailtrap Sandbox |
 | `veloaxis-stripe-checkout-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Checkout Function | `roles/secretmanager.secretAccessor` trên secret Stripe Test API key |
