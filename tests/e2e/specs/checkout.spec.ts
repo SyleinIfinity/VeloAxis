@@ -16,7 +16,7 @@ test("verifying email offers a way back to checkout; unsafe targets are ignored"
 }) => {
   await page.goto("/login");
   await visit(page, "/login", { from: "https://evil.example/checkout" });
-  await page.getByRole("button", { name: "Facebook", exact: true }).click();
+  await page.getByRole("button", { name: "Tiếp tục với Facebook", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
   await visit(page, "/account", { from: "/checkout?variant_id=r1-green-m&quantity=2" });
   await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
@@ -173,7 +173,7 @@ test("finished order cannot be paid again and is hidden from other accounts", as
   const resultUrl = new URL(page.url()).pathname;
   await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await page.getByRole("button", { name: "Google", exact: true }).click();
+  await page.getByRole("button", { name: "Tiếp tục với Google", exact: true }).click();
   await visit(page, resultUrl);
   await expect(page.getByRole("heading", { name: "Không tìm thấy đơn" })).toBeVisible();
 });
@@ -283,4 +283,88 @@ test("detour through registration keeps the selection", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
   await signIn(page);
   await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
+});
+
+for (const [provider, account, email] of [
+  ["Google", "Mai Linh", "linh@example.com"],
+  ["Facebook", "Vũ Khôi", "khoi@example.com"],
+] as const) {
+  test(`registering with ${provider} from checkout leads back with the selection`, async ({ page }) => {
+    await page.goto(selection);
+    await page.getByRole("link", { name: "Đăng ký" }).click();
+    await page.getByRole("button", { name: `Đăng ký bằng ${provider}`, exact: true }).click();
+    await page.getByRole("button", { name: `${account} Chưa đăng ký` }).click();
+    await expect(page.getByText(`Đã tạo tài khoản mẫu bằng ${provider}.`)).toBeVisible();
+    if (provider === "Facebook") {
+      await expect(page.getByRole("link", { name: "Quay lại thanh toán" })).toHaveCount(0);
+      await page.getByLabel("Email", { exact: true }).fill(email);
+      await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+      await page.getByRole("button", { name: "Tạo mã xác minh mẫu" }).click();
+      await page.getByLabel("Mã xác minh", { exact: true }).fill("123456");
+      await page.getByRole("button", { name: "Xác minh email", exact: true }).click();
+    }
+    await page.getByRole("link", { name: "Quay lại thanh toán" }).click();
+    await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
+    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Đơn hàng của bạn" })).toContainText("41.800.000");
+  });
+}
+
+test("an existing social account found while registering still returns to checkout", async ({ page }) => {
+  await page.goto(selection);
+  await page.getByRole("link", { name: "Đăng ký" }).click();
+  await page.getByRole("button", { name: "Đăng ký bằng Google", exact: true }).click();
+  await page.getByRole("button", { name: "Lê Minh Đã có tài khoản" }).click();
+  await page.getByRole("link", { name: "Chuyển sang đăng nhập" }).click();
+  await expect(page.getByRole("heading", { name: "Đăng nhập" })).toBeVisible();
+  await page.getByRole("button", { name: "Tiếp tục với Google", exact: true }).click();
+  // Sau khi đăng ký thêm tài khoản, Google có thể hiện danh sách chọn.
+  await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
+});
+
+test("social accounts do not see each other's orders", async ({ page }) => {
+  await placeOrder(page);
+  await page.getByRole("button", { name: "Thành công", exact: true }).click();
+  const paid = new URL(page.url()).pathname;
+  await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
+  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.getByRole("link", { name: "Đăng ký" }).click();
+  await page.getByRole("button", { name: "Đăng ký bằng Google", exact: true }).click();
+  await page.getByRole("button", { name: "Mai Linh Chưa đăng ký" }).click();
+  await expect(page.getByText("Đã tạo tài khoản mẫu bằng Google.")).toBeVisible();
+  await visit(page, paid);
+  await expect(page.getByRole("heading", { name: "Không tìm thấy đơn" })).toBeVisible();
+});
+
+test("return-to-checkout button does not touch the profile card", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(selection);
+  await page.getByRole("link", { name: "Đăng ký" }).click();
+  await page.getByRole("button", { name: "Đăng ký bằng Google", exact: true }).click();
+  await page.getByRole("button", { name: "Mai Linh Chưa đăng ký" }).click();
+  const button = await page.getByRole("link", { name: "Quay lại thanh toán" }).boundingBox();
+  const card = await page.locator(".profile-card").boundingBox();
+  expect(card!.y - (button!.y + button!.height)).toBeGreaterThanOrEqual(12);
+});
+
+test("Buy Now through email verification reaches checkout with the same SKU and quantity", async ({ page }) => {
+  await page.goto("/products/veloaxis-r1");
+  await page.getByRole("button", { name: "Xanh", exact: true }).click();
+  await page.getByRole("button", { name: "M", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Số lượng", exact: true }).fill("2");
+  await page.getByRole("button", { name: "Mua ngay" }).click();
+  await page.getByRole("button", { name: "Tiếp tục với Facebook", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Cần xác minh email" })).toBeVisible();
+  await page.getByRole("link", { name: "Xác minh email" }).click();
+  await expect(page.getByRole("heading", { name: "Tài khoản", exact: true })).toBeVisible();
+  await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await page.getByRole("button", { name: "Tạo mã xác minh mẫu" }).click();
+  await page.getByLabel("Mã xác minh", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "Xác minh email", exact: true }).click();
+  await page.getByRole("link", { name: "Quay lại thanh toán" }).click();
+  await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
+  const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
+  await expect(summary).toContainText("SKU: r1-green-m");
+  await expect(summary).toContainText("Số lượng: 2");
 });

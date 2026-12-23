@@ -1,6 +1,14 @@
 import { FormEvent, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
+import { isLocalAccount } from "../features/auth/LocalAccount";
 import { isLocalCatalog } from "../features/catalog/api/repository";
+
+const shopLinks = [
+  { id: "home", label: "Trang chủ", to: "/" },
+  { id: "BIKE", label: "Xe đạp", to: "/products?kind=BIKE" },
+  { id: "ACCESSORY", label: "Phụ kiện", to: "/products?kind=ACCESSORY" },
+  { id: "sale", label: "Khuyến mãi", to: "/products?sale_only=true" },
+];
 
 export function StorefrontLayout() {
   const location = useLocation();
@@ -13,18 +21,38 @@ export function StorefrontLayout() {
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const q = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-    navigate(`/products?${new URLSearchParams(q ? { q } : {})}`);
+    navigate({
+      pathname: "/products",
+      search: q ? new URLSearchParams({ q }).toString() : "",
+    });
   }
   const params = new URLSearchParams(location.search);
+  const isCatalog = location.pathname === "/products";
+  const from = location.state?.from;
+  const catalogParams = isCatalog
+    ? params
+    : location.pathname.startsWith("/products/") &&
+        typeof from === "string" &&
+        from.startsWith("/products?")
+      ? new URLSearchParams(from.slice("/products?".length))
+      : undefined;
+  const activeShopLink =
+    location.pathname === "/"
+      ? "home"
+      : catalogParams?.get("sale_only") === "true"
+        ? "sale"
+        : catalogParams?.get("kind");
+  const onAccount = ["/account", "/login", "/register"].includes(
+    location.pathname,
+  );
+
   return (
     <>
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
-      {isLocalCatalog && (
-        <div className="demo-strip">
-          Bản xem trước · Dữ liệu mẫu local · Chưa kết nối mua hàng
-        </div>
+      {(isLocalCatalog || isLocalAccount) && (
+        <div className="demo-strip">Bản xem trước dùng dữ liệu mẫu</div>
       )}
       <header className="site-header">
         <div className="header-inner">
@@ -32,55 +60,47 @@ export function StorefrontLayout() {
             VELOAXIS<span>/</span>
           </Link>
           <nav aria-label="Điều hướng chính">
-            <Link
-              to="/"
-              aria-current={location.pathname === "/" ? "page" : undefined}
-            >
-              Trang chủ
-            </Link>
-            <Link
-              to="/products?kind=BIKE"
-              aria-current={
-                location.pathname === "/products" &&
-                params.get("kind") === "BIKE"
-                  ? "page"
-                  : undefined
-              }
-            >
-              Xe đạp
-            </Link>
-            <Link
-              to="/products?kind=ACCESSORY"
-              aria-current={
-                params.get("kind") === "ACCESSORY" ? "page" : undefined
-              }
-            >
-              Phụ kiện
-            </Link>
-            <Link
-              to="/products?sale_only=true"
-              aria-current={
-                params.get("sale_only") === "true" ? "page" : undefined
-              }
-            >
-              Khuyến mãi
-            </Link>
+            {shopLinks.map(({ id, label, to }) => (
+              <Link
+                key={id}
+                to={to}
+                aria-current={
+                  id === activeShopLink
+                    ? isCatalog || id === "home"
+                      ? "page"
+                      : "location"
+                    : undefined
+                }
+              >
+                {label}
+              </Link>
+            ))}
           </nav>
           <form className="header-search" role="search" onSubmit={search}>
             <input
               key={params.get("q") ?? ""}
               name="q"
+              type="search"
               aria-label="Tìm kiếm sản phẩm"
-              placeholder="Tìm chiếc xe của bạn…"
+              placeholder="Tìm kiếm"
               defaultValue={params.get("q") ?? ""}
             />
-            <button aria-label="Tìm kiếm">⌕</button>
+            <button type="submit" aria-label="Tìm kiếm">
+              <span className="search-icon" aria-hidden="true" />
+            </button>
           </form>
           <Link
             className="header-account"
             to="/account"
-            aria-current={location.pathname === "/account" ? "page" : undefined}
+            aria-current={
+              onAccount
+                ? location.pathname === "/account"
+                  ? "page"
+                  : "location"
+                : undefined
+            }
           >
+            <span className="account-icon" aria-hidden="true" />
             Tài khoản
           </Link>
         </div>
@@ -91,17 +111,24 @@ export function StorefrontLayout() {
       <footer className="site-footer">
         <div className="container footer-inner">
           <div>
-            <Link className="wordmark" to="/products">
+            <Link className="wordmark" to="/" aria-label="VeloAxis — Trang chủ">
               VELOAXIS<span>/</span>
             </Link>
-            <p>Xe đạp & phụ kiện cho hành trình của bạn.</p>
           </div>
-          <nav aria-label="Điều hướng chân trang">
-            <Link to="/products?kind=BIKE">Xe đạp</Link>
-            <Link to="/products?kind=ACCESSORY">Phụ kiện</Link>
-            <Link to="/products?sale_only=true">Khuyến mãi</Link>
+          <nav aria-labelledby="footer-shop">
+            <h2 id="footer-shop">Mua sắm</h2>
+            {shopLinks
+              .filter((item) => item.id !== "home")
+              .map(({ id, to, label }) => (
+                <Link key={id} to={to}>
+                  {label}
+                </Link>
+              ))}
           </nav>
-          <small>VELOAXIS · Băng Đảng Hai Bánh</small>
+          <nav aria-labelledby="footer-account">
+            <h2 id="footer-account">Tài khoản</h2>
+            <Link to="/account">Thông tin cá nhân</Link>
+          </nav>
         </div>
       </footer>
     </>

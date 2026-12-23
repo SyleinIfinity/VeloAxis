@@ -1,13 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { catalogRepository } from "../../features/catalog/api/repository";
-import { money, type Product } from "../../features/catalog/model/catalog";
+import {
+  money,
+  type Product,
+  type Variant,
+} from "../../features/catalog/model/catalog";
 import { ProductImage, StockBadge } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading, NotFound } from "../../shared/ui/States";
 
 export function ProductDetailPage() {
   const { slug = "" } = useParams();
+  const [params] = useSearchParams();
   const result = useQuery({
     queryKey: ["product", slug],
     queryFn: ({ signal }) => catalogRepository.detail(slug, signal),
@@ -27,9 +38,28 @@ export function ProductDetailPage() {
       />
     );
   if (!result.data) return <NotFound />;
-  return <ProductDetail key={slug} product={result.data} />;
+  const product = result.data;
+  const requestedVariant = product.variants.find(
+    (variant) => variant.id === params.get("variant_id"),
+  );
+  const initialVariant =
+    requestedVariant ??
+    (product.variants.length === 1 ? product.variants[0] : undefined);
+  return (
+    <ProductDetail
+      key={`${slug}:${initialVariant?.id ?? ""}`}
+      product={product}
+      initialVariant={initialVariant}
+    />
+  );
 }
-function ProductDetail({ product }: { product: Product }) {
+function ProductDetail({
+  product,
+  initialVariant,
+}: {
+  product: Product;
+  initialVariant?: Variant;
+}) {
   const location = useLocation();
   const navigate = useNavigate();
   const from =
@@ -37,12 +67,8 @@ function ProductDetail({ product }: { product: Product }) {
     location.state.from.startsWith("/products?")
       ? location.state.from
       : "/products";
-  const [color, setColor] = useState(
-    product.variants.length === 1 ? product.variants[0].color : "",
-  );
-  const [size, setSize] = useState(
-    product.variants.length === 1 ? product.variants[0].size : "",
-  );
+  const [color, setColor] = useState(initialVariant?.color ?? "");
+  const [size, setSize] = useState(initialVariant?.size ?? "");
   const [quantity, setQuantity] = useState("1");
   const [galleryImage, setGalleryImage] = useState<string>();
   const colors = [...new Set(product.variants.map((v) => v.color))].filter(
@@ -51,9 +77,10 @@ function ProductDetail({ product }: { product: Product }) {
   const sizes = [...new Set(product.variants.map((v) => v.size))].filter(
     Boolean,
   );
-  const selected = product.variants.find(
-    (v) => v.color === color && v.size === size,
-  );
+  const selected =
+    initialVariant?.color === color && initialVariant.size === size
+      ? initialVariant
+      : product.variants.find((v) => v.color === color && v.size === size);
   const quantityValid =
     /^\d+$/.test(quantity) &&
     Number.isSafeInteger(Number(quantity)) &&
@@ -244,9 +271,6 @@ function ProductDetail({ product }: { product: Product }) {
           >
             Mua ngay <span aria-hidden="true">↗</span>
           </button>
-          <p className="local-note">
-            Bản mẫu local · Chưa giữ hàng hoặc thu tiền thật.
-          </p>
         </section>
       </div>
       <section className="spec-section">

@@ -2,8 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link } from "react-router";
 import { getHomeCollections } from "../../features/catalog/api/repository";
+import { lowestPricedVariant } from "../../features/catalog/model/catalog";
 import { ProductCard, ProductImage } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
+
+const categoryPhotos: Record<string, string> = {
+  road: "/storefront/categories/road.jpg",
+  mtb: "/storefront/categories/mtb.jpg",
+  city: "/storefront/categories/city.jpg",
+  helmet: "/storefront/categories/helmet.jpg",
+  gear: "/storefront/categories/gear.jpg",
+};
 
 export function HomePage() {
   const collections = useQuery({
@@ -49,7 +58,10 @@ export function HomePage() {
                     className="home-category"
                     to={`/products?${new URLSearchParams({ kind: category.kind, category_id: category.id })}`}
                   >
-                    <ProductImage src={category.image} alt="" />
+                    <ProductImage
+                      src={categoryPhotos[category.id] ?? category.image}
+                      alt=""
+                    />
                     <span>
                       {category.kind === "BIKE"
                         ? `Xe đạp ${category.name.toLocaleLowerCase("vi-VN")}`
@@ -70,11 +82,12 @@ export function HomePage() {
                 Xem tất cả <span aria-hidden="true">→</span>
               </Link>
             </div>
-            <div className="product-grid">
+            <div className="product-grid home-product-grid">
               {collections.data.onSale.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
+                  variantId={lowestPricedVariant(product.variants)?.id}
                   from="/products?sale_only=true"
                 />
               ))}
