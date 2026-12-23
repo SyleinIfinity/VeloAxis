@@ -21,6 +21,8 @@ Cloud SQL dev, bucket GCS dev và bốn [service account dev](../architecture/in
 
 Trên VM chạy API công khai (`https://veloaxis-api.liems.io.vn`), dùng [deploy/](../../deploy/README.md) để đồng bộ systemd, Nginx, Certbot và phát hành riêng backend. Cấu hình này chỉ proxy `/api/v1/`. Quy trình nhiều dịch vụ bên dưới áp dụng cho kiến trúc chung.
 
+Backend chỉ gửi CORS allow-origin cho hai frontend: `https://veloaxis-web-375864115023.asia-southeast1.run.app` và `https://veloaxis.liems.io.vn` (origin không gồm dấu `/` cuối). CORS giới hạn trình duyệt, không thay thế xác thực API.
+
 1. Build/test commit được duyệt; backup DB nếu có migration.
 2. Đưa release vào /opt/veloaxis/api/releases/<commit-sha>/; cài dependency từ lockfile.
 3. Nạp cấu hình server ngoài repo, xác nhận APP_ENV và DB đích.
