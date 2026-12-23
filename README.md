@@ -22,6 +22,7 @@ Monorepo theo kiến trúc Modular Monolith + Serverless. Các thư mục chính
 |---|---|
 | `backend/` | API và nghiệp vụ |
 | `frontend/` | React cho Customer và Admin |
+| `secret/` | [Tệp xác thực local](docs/development/local-setup.md#tệp-xác-thực-local) trên máy được cấp quyền, Git bỏ qua thư mục này |
 | `functions/` | Stripe Checkout/Webhook và Mailtrap |
 | `contracts/` | OpenAPI, commands và events |
 | `infrastructure/` | IaC, systemd, Nginx, Cloud Run, PostgreSQL |

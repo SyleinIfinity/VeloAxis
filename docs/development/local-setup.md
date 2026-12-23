@@ -31,7 +31,7 @@ Không reset, truncate hoặc seed phá hủy dữ liệu shared dev/demo. Test 
 | PUBLIC_WEB_URL, API_PREFIX=/api/v1, SESSION_SECRET | Backend |
 | GCS_BUCKET | Tên thuần của [bucket ảnh shared dev](../architecture/infrastructure-design.md#bucket-ảnh-shared-dev), không có tiền tố `gs://` |
 | GCS_SIGNER_SERVICE_ACCOUNT | Email service account ký URL, thiết lập khi tích hợp signed GET |
-| GOOGLE_CLIENT_ID/SECRET, FACEBOOK_APP_ID/SECRET | Backend; chỉ khi thử OAuth |
+| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET | Cấu hình OAuth phía backend khi tích hợp |
 | CHECKOUT_FUNCTION_URL, MAIL_FUNCTION_URL, AI_SERVICE_URL | Backend/worker; service call có identity |
 | INTEGRATION_MODE (mock/cloud) | Backend/test adapter |
 | STRIPE_SECRET_KEY | Checkout Function |
@@ -40,6 +40,19 @@ Không reset, truncate hoặc seed phá hủy dữ liệu shared dev/demo. Test 
 | VITE_API_BASE_URL=/api/v1 | Frontend; không secret |
 
 Bootstrap thống nhất tên biến trong mỗi .env.example; không lưu giá trị thật. Bảo vệ .env, token, DB credentials, TLS cert/private key; cấp quyền từng thành viên. ADC/impersonation được cấp IAM đúng bucket; không trao file key service account qua nhóm chat.
+
+### Tệp xác thực local
+
+Thư mục `secret/` nằm ở gốc monorepo, cùng cấp với `backend/` và `frontend/`. Git bỏ qua thư mục này. Thành viên chạy giao diện với dữ liệu mẫu hoặc chạy test không cần các tệp dưới đây.
+
+| Đường dẫn từ gốc repo | Mục đích |
+|---|---|
+| `secret/google-oauth.json` | OAuth Client loại Web của Google, dành cho [đăng ký và đăng nhập](../architecture/integration-design.md#1-auth-googlefacebook). |
+| `secret/veloaxis-build-dev.json` | Khóa service account hiện dùng cho thử nghiệm Ollama trong lab. [Cấu hình Cloud Run](../../infrastructure/cloud-run/ai/README.md) mô tả danh tính khi triển khai. |
+
+Trên Linux, đặt quyền `700` cho thư mục và `600` cho tệp. Giữ `.env` riêng từng ứng dụng. Không đưa JSON vào `frontend/public/`, biến `VITE_*`, image, CI hoặc PR. Có thể kiểm tra bằng `git check-ignore -v secret/*.json` mà không mở tệp.
+
+Backend chính chưa tự đọc hai tệp này. Việc lưu JSON chưa kích hoạt đăng nhập Google hoặc kết nối Ollama. Dùng danh tính riêng cho GCS và các dịch vụ khác theo quyền được cấp.
 
 ## 4. Kết nối PostgreSQL dev
 
