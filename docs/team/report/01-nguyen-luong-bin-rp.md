@@ -21,12 +21,12 @@ Từ gốc repo, chạy `npm --prefix frontend ci` nếu chưa cài gói, rồi 
 ## Kiểm tra
 
 - `npm --prefix frontend run lint` và `npm --prefix frontend run build` (gồm TypeScript) đạt. Bản production mặc định yêu cầu đăng nhập khi mở đơn, không nạp đơn mẫu và không mở thanh toán mô phỏng.
-- Playwright local đạt **80/80** trên Edge Chromium tại `7ba689a` với ba ảnh PNG lấy từ nhánh catalog tại `31490a5`. Đây là kết quả trước khi đồng bộ `dev` mới. Đã thử 7 trạng thái đơn, phân trang, tải lỗi và thử lại, thời hạn, tiếp tục thanh toán, hủy lặp, hủy chờ đối soát và truy cập sai tài khoản.
+- Sau khi gộp `dev` tại `353b518` vào nhánh sửa (commit `9ead00b`), Playwright local đạt **93/93** trên Edge Chromium, gồm 17 ca trong `account-orders.spec.ts`. Đã thử 7 trạng thái đơn, phân trang, tải lỗi và thử lại, thời hạn, tiếp tục thanh toán, hủy lặp, hủy chờ đối soát và truy cập sai tài khoản.
 - Năm ca mới kiểm tra ảnh tải thật ở danh sách và chi tiết của 10 đơn, tab có đường dẫn cũ, chọn từng sản phẩm ở hai trang và thay đổi giá/tồn. Khi giá R1 tăng và SKU hết hàng, trang sản phẩm hiển thị giá mới và khóa Mua ngay. Chi tiết đơn vẫn giữ giá đã đặt. Đã chụp danh sách, chi tiết và hộp chọn sản phẩm ở 390 và 1440 px.
 - Chạy lại bằng `npm --prefix tests/e2e ci` và `npm --prefix tests/e2e test -- --config playwright.catalog.config.ts --workers=3` khi cổng 5173 trống. Dùng Chromium của Playwright hoặc đặt `E2E_CHROMIUM_EXECUTABLE` trỏ tới trình duyệt Chromium có sẵn. Kiểm tra bố cục 320, 390, 768 và 1440 px. Ảnh desktop/mobile để ngoài repo cho PR.
 
 ## Phối hợp tiếp
 
-- Dũng và Dương giữ chung menu, đường dẫn quay lại sau đăng nhập, kho đơn và luồng thanh toán. Khi review cần tính đến nhánh checkout làm nền.
+- Dùng chung menu và đường dẫn quay lại sau đăng nhập với Dũng, kho đơn và luồng thanh toán với Dương. Khi cập nhật catalog, giữ liên kết `variant_id` và kiểm tra ảnh của đơn cũ.
 - Khi có [API đơn hàng](../../architecture/api-design.md#4-checkoutorderpayment), thay nguồn local bằng client sinh từ OpenAPI, nối phân trang server và thống nhất cách trả trạng thái yêu cầu hủy HTTP 202 khi đọc lại đơn. `cancel_pending` chỉ là cờ của bản mẫu.
 - Phạm vi kiểm tra là UI local cho FR-O02/O04, FR-P01/P03 và các tình huống AT-12/16/23/27. Chưa kiểm chứng phiên, phân quyền Backend, Stripe, đối soát và giải phóng tồn thực tế.
