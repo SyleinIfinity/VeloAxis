@@ -4,13 +4,27 @@ import {
   isLocalAccount,
   previewCredentials,
   useLocalAccount,
+  type SocialProvider,
 } from "../../features/auth/LocalAccount";
+import { PasswordField } from "../../features/auth/PasswordField";
+import {
+  SocialAccountPicker,
+  SocialActions,
+} from "../../features/auth/SocialActions";
 import { FormField } from "../../shared/ui/FormField";
 
 export function LoginPage() {
-  const { profile, startPreview } = useLocalAccount();
+  const {
+    profile,
+    startPasswordPreview,
+    getSocialIdentities,
+    signInWithSocial,
+  } = useLocalAccount();
   const [error, setError] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
+  const [provider, setProvider] = useState<SocialProvider>();
+  const socialAccounts = provider
+    ? getSocialIdentities(provider).filter((identity) => identity.registered)
+    : [];
 
   useEffect(() => {
     document.title = "Đăng nhập | VeloAxis";
@@ -29,7 +43,16 @@ export function LoginPage() {
       setError("Tên đăng nhập hoặc mật khẩu không đúng.");
       return;
     }
-    startPreview("password");
+    startPasswordPreview();
+  }
+
+  function chooseSocialAccount(nextProvider: SocialProvider) {
+    const identities = getSocialIdentities(nextProvider).filter(
+      (identity) => identity.registered,
+    );
+    if (identities.length === 1)
+      signInWithSocial(nextProvider, identities[0].id);
+    else setProvider(nextProvider);
   }
 
   if (profile) return <Navigate to="/account" replace />;
@@ -40,8 +63,7 @@ export function LoginPage() {
       <p className="auth-note">
         {isLocalAccount ? (
           <>
-            Bản xem trước. Dùng tài khoản mẫu{" "}
-            <strong>{previewCredentials.username}</strong> /{" "}
+            Tài khoản mẫu <strong>{previewCredentials.username}</strong> /{" "}
             <strong>{previewCredentials.password}</strong>
           </>
         ) : (
@@ -61,23 +83,12 @@ export function LoginPage() {
           required
           disabled={!isLocalAccount}
         />
-        <FormField
+        <PasswordField
           label="Mật khẩu"
           name="password"
-          type={showPassword ? "text" : "password"}
           autoComplete="current-password"
           required
           disabled={!isLocalAccount}
-          action={
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setShowPassword(!showPassword)}
-              disabled={!isLocalAccount}
-            >
-              {showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-            </button>
-          }
         />
         {error && (
           <p className="form-alert" role="alert">
@@ -89,20 +100,18 @@ export function LoginPage() {
         </button>
       </form>
 
-      <p className="auth-divider">Hoặc tiếp tục với</p>
-      <div className="social-actions" aria-label="Đăng nhập qua mạng xã hội">
-        {(["Google", "Facebook"] as const).map((provider) => (
-          <button
-            key={provider}
-            type="button"
-            className="button subtle"
-            onClick={() => startPreview(provider)}
-            disabled={!isLocalAccount}
-          >
-            {provider}
-          </button>
-        ))}
-      </div>
+      <SocialActions
+        action="Tiếp tục với"
+        onChoose={chooseSocialAccount}
+        disabled={!isLocalAccount}
+      />
+      {provider && (
+        <SocialAccountPicker
+          provider={provider}
+          identities={socialAccounts}
+          onSelect={(id) => signInWithSocial(provider, id)}
+        />
+      )}
       {isLocalAccount && (
         <p className="auth-switch">
           Chưa có tài khoản? <Link to="/register">Đăng ký</Link>
