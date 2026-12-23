@@ -1,4 +1,5 @@
 import {
+  canResumePayment,
   OrderError,
   type CartLine,
   type Order,
@@ -48,7 +49,7 @@ function find(db: Db, ownerId: string, orderId: string) {
   if (
     order.status === "PENDING_PAYMENT" &&
     (order.payment_status === "PENDING" || order.payment_status === "FAILED") &&
-    Date.parse(order.payment_deadline) < Date.now()
+    Date.parse(order.payment_deadline) <= Date.now()
   ) {
     order.status = order.payment_status = "EXPIRED";
     order.checkout_eligible = order.cancel_eligible = false;
@@ -102,6 +103,7 @@ async function buildQuote(items: CartLine[]): Promise<Quote> {
 export function createLocalOrderRepository(
   owner: Owner,
   scenario = "",
+  withSamples = false,
 ): OrderRepository {
   return {
     async quote(items) {
@@ -153,18 +155,45 @@ export function createLocalOrderRepository(
       return publicOrder(order);
     },
     async getOrder(id) {
+      if (withSamples && id.startsWith("sample-")) await seedSampleOrders(owner.id);
       return publicOrder(find(load(), owner.id, id));
     },
     async listOrders() {
+      if (withSamples) await seedSampleOrders(owner.id);
       const db = load();
       return db.orders
         .filter((o) => o.owner_id === owner.id)
+        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
         .map((o) => publicOrder(find(db, owner.id, o.id)));
+    },
+    async cancel(orderId) {
+      const db = load();
+      const order = find(db, owner.id, orderId);
+      if (
+        order.status !== "PENDING_PAYMENT" ||
+        !order.cancel_eligible ||
+        order.payment_status === "SUCCEEDED" ||
+        order.cancel_pending
+      )
+        throw new OrderError("NOT_ELIGIBLE");
+
+      order.checkout_eligible = order.cancel_eligible = false;
+      if (order.payment_status === "PENDING" || order.payment_status === "FAILED") {
+        // Mô phỏng đã đóng phiên an toàn. Giữ kết quả của lần thu thất bại.
+        if (order.payment_status === "PENDING") order.payment_status = "CANCELLED";
+        order.status = "CANCELLED";
+        order.history.push({ status: "CANCELLED", at: new Date().toISOString() });
+      } else {
+        order.cancel_pending = true;
+        order.payment_status = "REVIEW_REQUIRED";
+      }
+      save(db);
+      return publicOrder(order);
     },
     async startCheckout(orderId) {
       const db = load();
       const order = find(db, owner.id, orderId);
-      if (order.status !== "PENDING_PAYMENT" || !order.checkout_eligible)
+      if (!canResumePayment(order))
         throw new OrderError("NOT_ELIGIBLE");
       if (
         scenario === "redirect_error" &&
@@ -189,10 +218,25 @@ export function createLocalOrderRepository(
 export async function seedSampleOrders(ownerId: string) {
   const { sampleOrders } = await import("../fixtures/orders");
   const db = load();
-  for (const sample of sampleOrders)
-    if (!db.orders.some((o) => o.id === sample.id && o.owner_id === ownerId))
-      db.orders.push({ ...structuredClone(sample), owner_id: ownerId });
-  save(db);
+  let changed = false;
+  for (const sample of sampleOrders) {
+    const stored = db.orders.find((o) => o.id === sample.id && o.owner_id === ownerId);
+    if (!stored) {
+      db.orders.push({ ...sample, owner_id: ownerId });
+      changed = true;
+      continue;
+    }
+    // Tab đã nạp mẫu trước khi catalog bỏ SVG vẫn giữ nguyên đơn và lịch sử.
+    for (const line of stored.items) {
+      if (!line.image?.endsWith(".svg")) continue;
+      const source = sample.items.find((item) => item.variant_id === line.variant_id);
+      if (source) {
+        line.image = source.image;
+        changed = true;
+      }
+    }
+  }
+  if (changed) save(db);
 }
 
 export type Outcome =
@@ -210,7 +254,7 @@ export function simulatePayment(
 ) {
   const db = load();
   const order = find(db, ownerId, orderId);
-  if (order.status !== "PENDING_PAYMENT") return;
+  if (order.status !== "PENDING_PAYMENT" || order.cancel_pending) return;
   const at = new Date().toISOString();
   const result = {
     success: ["SUCCEEDED", "CONFIRMED", false],
@@ -225,7 +269,7 @@ export function simulatePayment(
   order.payment_status = payment;
   order.status = status;
   order.checkout_eligible = eligible;
-  order.cancel_eligible = status === "PENDING_PAYMENT";
+  order.cancel_eligible = eligible || payment === "PROCESSING";
   if (outcome === "success") order.paid_at = at;
   save(db);
 }

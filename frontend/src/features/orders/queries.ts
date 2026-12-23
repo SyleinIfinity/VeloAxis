@@ -1,0 +1,53 @@
+import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
+import type { NavigateFunction } from "react-router";
+import { getOrderRepository, type Owner } from "./api/repository";
+import { OrderError, type Order } from "./model";
+
+export const listKey = (owner: Owner) => ["orders", "list", owner.id] as const;
+export const detailKey = (owner: Owner, id: string) =>
+  ["orders", "detail", owner.id, id] as const;
+
+// Tới hạn chỉ đọc lại đơn. Kết quả hết hạn hoặc đối soát do nguồn dữ liệu quyết định.
+function useDeadlineRefresh(orders: Order[], refetch: () => Promise<unknown>) {
+  const deadline = Math.min(
+    ...orders
+      .filter((order) => order.status === "PENDING_PAYMENT" && order.checkout_eligible)
+      .map((order) => Date.parse(order.payment_deadline))
+      .filter((time) => time > Date.now()),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return;
+    const timer = window.setTimeout(() => void refetch(), deadline - Date.now());
+    return () => window.clearTimeout(timer);
+  }, [deadline, refetch]);
+}
+
+export function useOrders(owner: Owner) {
+  const query = useQuery({
+    queryKey: listKey(owner),
+    queryFn: () => getOrderRepository(owner).listOrders(),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  useDeadlineRefresh(query.data ?? [], query.refetch);
+  return query;
+}
+
+export function useOrder(owner: Owner, id: string) {
+  const query = useQuery({
+    queryKey: detailKey(owner, id),
+    queryFn: () => getOrderRepository(owner).getOrder(id),
+    staleTime: 0,
+    gcTime: 0,
+  });
+  useDeadlineRefresh(query.data ? [query.data] : [], query.refetch);
+  return query;
+}
+
+export async function resumePayment(owner: Owner, id: string, navigate: NavigateFunction) {
+  const session = await getOrderRepository(owner).startCheckout(id);
+  if (!session.checkout_url) throw new OrderError("REDIRECT_FAILED");
+  if (session.checkout_url.startsWith("/")) navigate(session.checkout_url);
+  else window.location.assign(session.checkout_url);
+}

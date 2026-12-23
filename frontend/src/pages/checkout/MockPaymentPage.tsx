@@ -5,6 +5,7 @@ import { money } from "../../features/catalog/model/catalog";
 import "../../features/checkout/checkout.css";
 import { simulatePayment, type Outcome } from "../../features/orders/api/localRepository";
 import { getOrderRepository } from "../../features/orders/api/repository";
+import { canResumePayment } from "../../features/orders/model";
 import { Loading } from "../../shared/ui/States";
 
 const outcomes: [Outcome, string][] = [
@@ -39,7 +40,7 @@ export function MockPaymentPage() {
         <Loading />
       </div>
     );
-  if (order.isError || order.data.status !== "PENDING_PAYMENT" || !order.data.checkout_eligible)
+  if (order.isError || !canResumePayment(order.data))
     return <Navigate to={result} replace />;
 
   function finish(outcome?: Outcome) {

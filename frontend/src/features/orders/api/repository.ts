@@ -23,6 +23,7 @@ export interface OrderRepository {
   getOrder: (id: string) => Promise<Order>;
   listOrders: () => Promise<Order[]>;
   startCheckout: (orderId: string) => Promise<CheckoutSession>;
+  cancel: (orderId: string) => Promise<Order>;
 }
 
 export const isLocalOrders = isLocalAccount && isLocalCatalog;
@@ -32,5 +33,5 @@ export function getOrderRepository(
   scenario?: string,
 ): OrderRepository {
   if (!isLocalOrders) throw new Error("Đơn hàng chưa được kết nối API.");
-  return createLocalOrderRepository(owner, scenario);
+  return createLocalOrderRepository(owner, scenario, owner.id === "local-password");
 }

@@ -60,6 +60,31 @@ test("same key returns the same order, other payload conflicts, owners are isola
   });
 });
 
+test("cancellation enforces ownership and eligibility even outside the UI", async ({ page }) => {
+  const result = await run<unknown[]>(
+    page,
+    `const repo = mod.createLocalOrderRepository(owner);
+     const other = mod.createLocalOrderRepository({ id: "google-minh", email: owner.email });
+     const order = await repo.createOrder(input, "cancel");
+     const foreign = await other.cancel(order.id).catch((e) => e.code);
+     const foreignPay = await other.startCheckout(order.id).catch((e) => e.code);
+     const cancelled = await repo.cancel(order.id);
+     const duplicate = await repo.cancel(order.id).catch((e) => e.code);
+     const retry = await repo.startCheckout(order.id).catch((e) => e.code);
+     const processing = await repo.createOrder(input, "processing");
+     mod.simulatePayment(owner.id, processing.id, "processing");
+     const request = await repo.cancel(processing.id);
+     const retryPending = await repo.startCheckout(processing.id).catch((e) => e.code);
+     const duplicatePending = await repo.cancel(processing.id).catch((e) => e.code);
+     return [foreign, foreignPay, cancelled.status, duplicate, retry, request.status,
+       request.cancel_pending, request.history.length, retryPending, duplicatePending];`,
+  );
+  expect(result).toEqual([
+    "NOT_FOUND", "NOT_FOUND", "CANCELLED", "NOT_ELIGIBLE", "NOT_ELIGIBLE",
+    "PENDING_PAYMENT", true, 1, "NOT_ELIGIBLE", "NOT_ELIGIBLE",
+  ]);
+});
+
 test("rejects sold-out, unknown and changed-price lines", async ({ page }) => {
   const result = await run<unknown[]>(
     page,
