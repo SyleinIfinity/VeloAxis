@@ -541,6 +541,44 @@
   object-fit: contain;
 }
 
+.social-account-picker {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+.social-account-picker h2 {
+  font-size: 16px;
+  letter-spacing: 0;
+}
+
+.social-account-option {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-height: 44px;
+  text-align: start;
+}
+
+.social-account-option small {
+  font-size: 13px;
+  color: var(--color-muted);
+  font-weight: 400;
+}
+
+.social-account-picker .form-alert a {
+  display: inline-block;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.account-registration-notice {
+  margin-bottom: 16px;
+}
+
 .auth-switch {
   margin-top: 16px;
 }

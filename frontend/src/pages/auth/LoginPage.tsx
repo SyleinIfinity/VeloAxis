@@ -4,13 +4,27 @@ import {
   isLocalAccount,
   previewCredentials,
   useLocalAccount,
+  type SocialProvider,
 } from "../../features/auth/LocalAccount";
 import { PasswordField } from "../../features/auth/PasswordField";
+import {
+  SocialAccountPicker,
+  SocialActions,
+} from "../../features/auth/SocialActions";
 import { FormField } from "../../shared/ui/FormField";
 
 export function LoginPage() {
-  const { profile, startPreview } = useLocalAccount();
+  const {
+    profile,
+    startPasswordPreview,
+    getSocialIdentities,
+    signInWithSocial,
+  } = useLocalAccount();
   const [error, setError] = useState("");
+  const [provider, setProvider] = useState<SocialProvider>();
+  const socialAccounts = provider
+    ? getSocialIdentities(provider).filter((identity) => identity.registered)
+    : [];
 
   useEffect(() => {
     document.title = "Đăng nhập | VeloAxis";
@@ -29,7 +43,16 @@ export function LoginPage() {
       setError("Tên đăng nhập hoặc mật khẩu không đúng.");
       return;
     }
-    startPreview("password");
+    startPasswordPreview();
+  }
+
+  function chooseSocialAccount(nextProvider: SocialProvider) {
+    const identities = getSocialIdentities(nextProvider).filter(
+      (identity) => identity.registered,
+    );
+    if (identities.length === 1)
+      signInWithSocial(nextProvider, identities[0].id);
+    else setProvider(nextProvider);
   }
 
   if (profile) return <Navigate to="/account" replace />;
@@ -77,26 +100,18 @@ export function LoginPage() {
         </button>
       </form>
 
-      <p className="auth-divider">Hoặc</p>
-      <div className="social-actions" aria-label="Đăng nhập qua mạng xã hội">
-        {(["Google", "Facebook"] as const).map((provider) => (
-          <button
-            key={provider}
-            type="button"
-            className="button provider-button"
-            onClick={() => startPreview(provider)}
-            disabled={!isLocalAccount}
-          >
-            <img
-              src={`/storefront/sign-in/${provider.toLowerCase()}.png`}
-              alt=""
-              width={18}
-              height={18}
-            />
-            Tiếp tục với {provider}
-          </button>
-        ))}
-      </div>
+      <SocialActions
+        action="Tiếp tục với"
+        onChoose={chooseSocialAccount}
+        disabled={!isLocalAccount}
+      />
+      {provider && (
+        <SocialAccountPicker
+          provider={provider}
+          identities={socialAccounts}
+          onSelect={(id) => signInWithSocial(provider, id)}
+        />
+      )}
       {isLocalAccount && (
         <p className="auth-switch">
           Chưa có tài khoản? <Link to="/register">Đăng ký</Link>

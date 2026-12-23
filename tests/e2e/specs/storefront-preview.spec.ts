@@ -1,6 +1,97 @@
 import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 
+for (const [width, height] of [
+  [390, 844],
+  [1440, 980],
+]) {
+  for (const [provider, existingName, newName] of [
+    ["Google", "Lê Minh", "Mai Linh"],
+    ["Facebook", "Trần Mai", "Vũ Khôi"],
+  ]) {
+    test(`${provider} registration and duplicate handling at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/register");
+
+      for (const label of ["Google", "Facebook"]) {
+        const button = page.getByRole("button", {
+          name: `Đăng ký bằng ${label}`,
+          exact: true,
+        });
+        await expect(button).toBeVisible();
+        await expect(button.locator("img")).toHaveAttribute(
+          "src",
+          `/storefront/sign-in/${label.toLowerCase()}.png`,
+        );
+      }
+
+      const register = page.getByRole("button", {
+        name: `Đăng ký bằng ${provider}`,
+      });
+      const signIn = page.getByRole("button", {
+        name: `Tiếp tục với ${provider}`,
+      });
+      const picker = page.getByRole("region", {
+        name: `Chọn tài khoản ${provider} mẫu`,
+      });
+      const duplicateLink = page.getByRole("link", {
+        name: "Chuyển sang đăng nhập",
+      });
+      const signOut = page.getByRole("button", {
+        name: "Đăng xuất",
+        exact: true,
+      });
+
+      await register.click();
+      await picker
+        .getByRole("button", { name: `${existingName} Đã có tài khoản` })
+        .click();
+      await expect(picker.getByRole("alert")).toContainText(
+        `Tài khoản ${provider} này đã tồn tại.`,
+      );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await duplicateLink.click();
+      await expect(page).toHaveURL(/\/login$/);
+      await signIn.click();
+      await expect(page.getByLabel("Họ và tên")).toHaveValue(existingName);
+      await signOut.click();
+
+      await page.getByRole("link", { name: "Đăng ký", exact: true }).click();
+      await register.click();
+      await picker
+        .getByRole("button", { name: `${newName} Chưa đăng ký` })
+        .click();
+      await expect(page).toHaveURL(/\/account$/);
+      await expect(
+        page.getByText(`Đã tạo tài khoản mẫu bằng ${provider}.`),
+      ).toBeVisible();
+      await expect(page.getByLabel("Họ và tên")).toHaveValue(newName);
+      await signOut.click();
+
+      // The tab keeps demo identity registrations, while a reload clears the profile.
+      await page.goto("/register");
+      await register.click();
+      await picker
+        .getByRole("button", { name: `${newName} Đã có tài khoản` })
+        .click();
+      await expect(picker.getByRole("alert")).toContainText("đã tồn tại");
+      await duplicateLink.click();
+      await signIn.click();
+      await picker
+        .getByRole("button", { name: `${newName} Đã có tài khoản` })
+        .click();
+      await expect(page.getByLabel("Họ và tên")).toHaveValue(newName);
+      await expect(
+        page.getByText(`Đã tạo tài khoản mẫu bằng ${provider}.`),
+      ).toHaveCount(0);
+    });
+  }
+}
+
 test("home routes to the shared catalog, categories and product detail on mobile", async ({
   page,
 }) => {
@@ -50,11 +141,9 @@ test("all R1 sale card links open the matching SKU and survive reload", async ({
   ]) {
     await page.goto("/");
     const sale = page.getByRole("region", { name: "Sản phẩm đang giảm giá" });
-    const card = sale
-      .getByRole("article")
-      .filter({
-        has: page.getByRole("heading", { name: "VeloAxis R1", exact: true }),
-      });
+    const card = sale.getByRole("article").filter({
+      has: page.getByRole("heading", { name: "VeloAxis R1", exact: true }),
+    });
     await expect(card).toContainText("20.900.000");
     await card.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(
@@ -219,7 +308,11 @@ test("register preview presents field errors and returns to login", async ({
   await page.goto("/login");
   await page.getByRole("link", { name: "Đăng ký" }).click();
   await expect(page).toHaveURL(/\/register$/);
-  await page.getByRole("button", { name: "Đăng ký" }).click();
+  const submitRegistration = page.getByRole("button", {
+    name: "Đăng ký",
+    exact: true,
+  });
+  await submitRegistration.click();
   await expect(page.getByLabel("Tên đăng nhập")).toBeFocused();
   await expect(page.getByRole("alert")).toHaveCount(4);
   await page.getByLabel("Tên đăng nhập").fill("velotest");
@@ -241,11 +334,11 @@ test("register preview presents field errors and returns to login", async ({
     "text",
   );
   await page.getByLabel("Nhập lại mật khẩu").fill("Mismatch1234!");
-  await page.getByRole("button", { name: "Đăng ký" }).click();
+  await submitRegistration.click();
   await expect(page.getByRole("alert")).toContainText("Nhập lại cùng mật khẩu");
   await page.getByLabel("Nhập lại mật khẩu").fill("Test1234!");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await page.getByRole("button", { name: "Đăng ký" }).click();
+  await submitRegistration.click();
   await expect(page.getByRole("status")).toContainText("Biểu mẫu hợp lệ");
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),

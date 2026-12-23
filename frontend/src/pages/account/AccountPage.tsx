@@ -5,7 +5,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Navigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 import {
   useLocalAccount,
   type LocalProfile,
@@ -279,6 +279,7 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
 
 export function AccountPage() {
   const { profile, signOut } = useLocalAccount();
+  const registeredProvider: unknown = useLocation().state?.registeredProvider;
 
   useEffect(() => {
     document.title = "Tài khoản | VeloAxis";
@@ -290,6 +291,12 @@ export function AccountPage() {
     <div className="account-page">
       <div className="container account-content">
         <h1>Tài khoản</h1>
+        {(registeredProvider === "Google" ||
+          registeredProvider === "Facebook") && (
+          <p className="form-success account-registration-notice" role="status">
+            Đã tạo tài khoản mẫu bằng {registeredProvider}.
+          </p>
+        )}
         <ProfileForm profile={profile} />
         <div className="account-signout">
           <button type="button" className="button subtle" onClick={signOut}>

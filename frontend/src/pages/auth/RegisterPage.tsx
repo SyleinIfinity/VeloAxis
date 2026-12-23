@@ -1,7 +1,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router";
-import { useLocalAccount } from "../../features/auth/LocalAccount";
+import {
+  useLocalAccount,
+  type SocialProvider,
+} from "../../features/auth/LocalAccount";
 import { PasswordField } from "../../features/auth/PasswordField";
+import {
+  SocialAccountPicker,
+  SocialActions,
+} from "../../features/auth/SocialActions";
 import { FormField } from "../../shared/ui/FormField";
 
 const registerFields = [
@@ -33,10 +40,15 @@ function validateRegistration(form: HTMLFormElement): RegisterErrors {
 }
 
 export function RegisterPage() {
-  const { profile } = useLocalAccount();
+  const { profile, getSocialIdentities, registerWithSocial } =
+    useLocalAccount();
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const [validated, setValidated] = useState(false);
+  const [provider, setProvider] = useState<SocialProvider>();
+  const [registeredProvider, setRegisteredProvider] =
+    useState<SocialProvider>();
+  const [socialError, setSocialError] = useState<"exists" | "unavailable">();
 
   useEffect(() => {
     document.title = "Đăng ký | VeloAxis";
@@ -71,7 +83,14 @@ export function RegisterPage() {
     }));
   }
 
-  if (profile) return <Navigate to="/account" replace />;
+  function registerSocial(provider: SocialProvider, id: string) {
+    const result = registerWithSocial(provider, id);
+    if (result === "created") setRegisteredProvider(provider);
+    else setSocialError(result);
+  }
+
+  if (profile)
+    return <Navigate to="/account" replace state={{ registeredProvider }} />;
 
   return (
     <section className="auth-card" aria-labelledby="register-title">
@@ -121,9 +140,37 @@ export function RegisterPage() {
         )}
         <button className="button primary">Đăng ký</button>
       </form>
-      <p className="auth-switch">
-        Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
-      </p>
+      <SocialActions
+        action="Đăng ký bằng"
+        onChoose={(nextProvider) => {
+          setProvider(nextProvider);
+          setSocialError(undefined);
+        }}
+      />
+      {provider && (
+        <SocialAccountPicker
+          provider={provider}
+          identities={getSocialIdentities(provider)}
+          onSelect={(id) => registerSocial(provider, id)}
+        >
+          {socialError === "exists" && (
+            <div className="form-alert" role="alert">
+              Tài khoản {provider} này đã tồn tại.{" "}
+              <Link to="/login">Chuyển sang đăng nhập</Link>
+            </div>
+          )}
+          {socialError === "unavailable" && (
+            <p className="form-alert" role="alert">
+              Không thể đăng ký tài khoản mẫu này.
+            </p>
+          )}
+        </SocialAccountPicker>
+      )}
+      {socialError !== "exists" && (
+        <p className="auth-switch">
+          Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
+        </p>
+      )}
     </section>
   );
 }
