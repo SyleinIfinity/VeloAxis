@@ -6,9 +6,10 @@
 
 Server-side opaque session, lưu hash token, cookie HttpOnly/Secure. OAuth authorization code qua Backend; state một lần ràng buộc browser/provider/expiry/return_to allowlist; PKCE khi provider hỗ trợ, nonce nếu dùng OIDC. Xác minh token/danh tính theo provider, không tin email khai báo từ frontend. Không giữ provider token dài hạn khi chỉ dùng login.
 
-- Social cặp provider + subject nhận diện user; chưa tồn tại tạo CUSTOMER nếu đủ điều kiện. Email trùng tài khoản khác: không tự gộp; báo dùng phương thức cũ, liên kết đầy đủ P1.
+- Lưu mục đích `login` hoặc `register` cùng `state` khi bắt đầu OAuth. Callback dùng mục đích đã lưu và nhận diện tài khoản theo cặp provider + subject.
+- Đăng nhập chỉ nhận danh tính đã đăng ký và tài khoản đang hoạt động. Đăng ký chỉ tạo `CUSTOMER` cho danh tính mới. Nếu danh tính đã có, hướng dẫn đăng nhập. Không tự liên kết tài khoản trùng email.
 - Email thiếu/chưa đáng tin: cho nhập email, gửi challenge một lần bằng Mail Function; hash token, expiry, giới hạn thử/lượt gửi; chỉ gắn email sau xác minh và kiểm tra unique. Sandbox test bằng inbox ảo; Live cần domain.
-- Callback cùng origin frontend proxy; cookie/CSRF và return URL nhất quán local/dev/demo. Admin seed riêng; không cấp quyền từ claims hoặc role browser.
+- Callback cùng origin frontend proxy; cookie/CSRF và return URL nhất quán local/dev/demo. Origin frontend hiện tại: `https://veloaxis.liems.io.vn/` và `https://veloaxis-web-375864115023.asia-southeast1.run.app/` (xem [URL dịch vụ đã triển khai](infrastructure-design.md#url-dịch-vụ-đã-triển-khai)). Admin seed riêng; không cấp quyền từ claims hoặc role browser.
 
 ## 2. GCS
 

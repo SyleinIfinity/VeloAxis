@@ -28,7 +28,7 @@ Không reset, truncate hoặc seed phá hủy dữ liệu shared dev/demo. Test 
 | Biến/nhóm cấu hình đề xuất | Nơi dùng |
 |---|---|
 | APP_ENV (dev/test/demo), DATABASE_URL | Backend/worker |
-| PUBLIC_WEB_URL, API_PREFIX=/api/v1, SESSION_SECRET | Backend |
+| PUBLIC_API_URL, PUBLIC_WEB_URL, PUBLIC_WEB_ORIGINS, API_PREFIX=/api/v1, SESSION_SECRET | Backend; xem [URL dịch vụ đã triển khai](../architecture/infrastructure-design.md#url-dịch-vụ-đã-triển-khai) |
 | GCS_BUCKET | Tên thuần của [bucket ảnh shared dev](../architecture/infrastructure-design.md#bucket-ảnh-shared-dev), không có tiền tố `gs://` |
 | GCS_SIGNER_SERVICE_ACCOUNT | Email service account ký URL, thiết lập khi tích hợp signed GET |
 | GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET | Cấu hình OAuth phía backend khi tích hợp |
@@ -37,7 +37,7 @@ Không reset, truncate hoặc seed phá hủy dữ liệu shared dev/demo. Test 
 | STRIPE_SECRET_KEY | Checkout Function |
 | STRIPE_WEBHOOK_SECRET | Webhook Function |
 | MAILTRAP_API_TOKEN, MAILTRAP_INBOX_ID | Mail Function |
-| VITE_API_BASE_URL=/api/v1 | Frontend; không secret |
+| VITE_API_BASE_URL=/api/v1, API_UPSTREAM | Frontend; không secret (`API_UPSTREAM=https://veloaxis-api.liems.io.vn` cho Nginx Cloud Run) |
 
 Bootstrap thống nhất tên biến trong mỗi .env.example; không lưu giá trị thật. Bảo vệ .env, token, DB credentials, TLS cert/private key; cấp quyền từng thành viên. ADC/impersonation được cấp IAM đúng bucket; không trao file key service account qua nhóm chat.
 
@@ -48,7 +48,8 @@ Thư mục `secret/` nằm ở gốc monorepo, cùng cấp với `backend/` và 
 | Đường dẫn từ gốc repo | Mục đích |
 |---|---|
 | `secret/google-oauth.json` | OAuth Client loại Web của Google, dành cho [đăng ký và đăng nhập](../architecture/integration-design.md#1-auth-googlefacebook). |
-| `secret/veloaxis-build-dev.json` | Khóa service account hiện dùng cho thử nghiệm Ollama trong lab. [Cấu hình Cloud Run](../../infrastructure/cloud-run/ai/README.md) mô tả danh tính khi triển khai. |
+| `secret/veloaxis-build-dev.json` | Khóa service account dùng cho Cloud Build / gọi thử Ollama trên Cloud Run. [Cấu hình Cloud Run](../../infrastructure/cloud-run/ai/README.md). |
+| `secret/veloaxis-media-dev.json` | Khóa service account dùng cho thao tác object GCS và ký V4 Signed GET URL trên bucket shared dev. |
 
 Trên Linux, đặt quyền `700` cho thư mục và `600` cho tệp. Giữ `.env` riêng từng ứng dụng. Không đưa JSON vào `frontend/public/`, biến `VITE_*`, image, CI hoặc PR. Có thể kiểm tra bằng `git check-ignore -v secret/*.json` mà không mở tệp.
 

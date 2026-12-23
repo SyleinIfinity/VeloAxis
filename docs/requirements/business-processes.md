@@ -1,6 +1,6 @@
 # Business Processes — v0.2
 
-Các luồng tuân thủ [Business Rules](business-rules.md), mức ưu tiên theo [Project Scope](project-scope.md). Giỏ, đăng ký/reset, hoàn tiền và chức năng AI nâng cao chỉ áp dụng nếu P1 được duyệt.
+Các luồng tuân thủ [Business Rules](business-rules.md), mức ưu tiên theo [Project Scope](project-scope.md). Phần đăng ký thường đã được giao trong [FR-A05](functional-requirements.md#1-tài-khoản-và-phân-quyền). Giỏ, reset mật khẩu, hoàn tiền và chức năng AI nâng cao chỉ áp dụng nếu P1 được duyệt.
 
 ## 1. Danh sách quy trình
 
@@ -33,8 +33,9 @@ flowchart TD
     F --> G[Kiểm tra quyền]
 ```
 
-- Login thường hoặc Google/Facebook. Social lần đầu tạo tài khoản nếu đủ điều kiện; email trùng không tự gộp. Thiếu email xác minh thì bổ sung trước Checkout (BP-12).
-- Xem/cập nhật hồ sơ theo quyền; thay avatar qua BP-04. Logout chấm dứt phiên. Đăng ký/reset/link đầy đủ thuộc P1.
+- Đăng ký thường tạo Customer mới bằng username, email và mật khẩu. Đăng ký Google/Facebook tạo Customer cùng danh tính social mới. Từ chối đăng ký trùng và không tự gộp theo email.
+- Đăng nhập chỉ xác thực tài khoản đã tồn tại và đang hoạt động. Nếu danh tính social chưa đăng ký, hướng dẫn người dùng sang luồng đăng ký. Đăng xuất chấm dứt phiên hiện tại.
+- Xem và cập nhật hồ sơ theo quyền, thay avatar qua BP-04. Bổ sung email đã xác minh trước checkout khi cần (BP-12). Đổi/reset mật khẩu và liên kết tài khoản thuộc P1.
 
 ## 3. Catalog, media, giá, tồn — BP-03–BP-06
 

@@ -17,9 +17,10 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 | Method + path (prefix /api/v1) | Quyền | Input → Output |
 |---|---|---|
 | GET /auth/csrf | Public | → csrf_token (ràng buộc phiên/browser) |
+| POST /auth/register | Public | username, email, password → 201 UserMe (CUSTOMER). Dữ liệu không hợp lệ trả 422, username/email trùng trả 409. |
 | POST /auth/login | Public | username,password → UserMe + session |
-| GET /auth/{provider} | Public | provider GOOGLE/FACEBOOK, return_to allowlist → redirect |
-| GET /auth/{provider}/callback | Public | provider callback → session/redirect |
+| GET /auth/{provider} | Public | Google/Facebook, `intent=login` hoặc `intent=register`, return_to trong danh sách cho phép → redirect |
+| GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký hoặc đăng nhập](integration-design.md#1-auth-googlefacebook) và chuyển hướng |
 | POST /auth/logout | Session | revoke → 204 |
 | GET /me | Session | → UserMe |
 | PATCH /me | Session | full_name,phone → UserMe |
@@ -29,7 +30,7 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 | PATCH /me/avatar | Session | asset_id hoặc null → UserMe |
 | GET /media/{id}/url | Public hoặc session | → URL, expiry nếu được phép |
 
-UserMe: id, username?, full_name,email?, email_verified,phone?,role,status,avatar?. MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client. P1 /auth/register, password/reset, link provider.
+UserMe: id, username?, full_name,email?, email_verified,phone?,role,status,avatar?. MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client. Đổi/reset mật khẩu và liên kết tài khoản để sau.
 
 ## 3. Catalog
 

@@ -19,7 +19,7 @@ Cloud SQL dev, bucket GCS dev và bốn [service account dev](../architecture/in
 
 ## 2. Release Backend (VPS)
 
-Trên VM chạy API công khai, dùng [deploy/](../../deploy/README.md) để đồng bộ systemd, Nginx, Certbot và phát hành riêng backend. Cấu hình này chỉ proxy `/api/v1/`. Quy trình nhiều dịch vụ bên dưới áp dụng cho kiến trúc chung.
+Trên VM chạy API công khai (`https://veloaxis-api.liems.io.vn`), dùng [deploy/](../../deploy/README.md) để đồng bộ systemd, Nginx, Certbot và phát hành riêng backend. Cấu hình này chỉ proxy `/api/v1/`. Quy trình nhiều dịch vụ bên dưới áp dụng cho kiến trúc chung.
 
 1. Build/test commit được duyệt; backup DB nếu có migration.
 2. Đưa release vào /opt/veloaxis/api/releases/<commit-sha>/; cài dependency từ lockfile.
@@ -53,7 +53,7 @@ Thành viên phát triển và kiểm thử function local, sau đó bàn giao q
 
 [Deploy Cloud Run functions](https://docs.cloud.google.com/run/docs/deploy-functions) · [Gắn secrets vào Cloud Run](https://docs.cloud.google.com/run/docs/configuring/services/secrets)
 
-Ollama dev đã triển khai trên Cloud Run. Xem [thông tin kết nối, trigger và smoke test](../../infrastructure/cloud-run/ai/README.md). Cấu hình tài nguyên của revision thử nghiệm có thể khác cấu hình Cloud Build.
+Ollama dev đã triển khai trên Cloud Run. Xem [thông tin kết nối, trigger và smoke test](../../infrastructure/cloud-run/ai/README.md). Cấu hình tài nguyên của revision thử nghiệm có thể khác cấu hình Cloud Build. Danh sách [URL dịch vụ đã triển khai](../architecture/infrastructure-design.md#url-dịch-vụ-đã-triển-khai) gồm Backend API (`https://veloaxis-api.liems.io.vn`) và Frontend Web (`https://veloaxis.liems.io.vn/`, `https://veloaxis-web-375864115023.asia-southeast1.run.app/`).
 
 ## 4. CI/CD và IaC
 
