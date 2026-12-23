@@ -69,3 +69,6 @@ Thumbs.db
 
 # Cloud Build source staging
 .cloud-source/
+
+# Deployment artifacts
+/deploy/
