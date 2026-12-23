@@ -26,6 +26,7 @@ Monorepo theo kiến trúc Modular Monolith + Serverless. Các thư mục chính
 | `functions/` | Stripe Checkout/Webhook và Mailtrap |
 | `contracts/` | OpenAPI, commands và events |
 | `infrastructure/` | IaC, systemd, Nginx, Cloud Run, PostgreSQL |
+| [`deploy/`](deploy/README.md) | Cấu hình và phát hành riêng backend HTTPS trên VM hiện tại |
 | `scripts/` | Tự động hóa phát triển và triển khai |
 | `tests/e2e/` | Kiểm thử xuyên hệ thống |
 | `.github/` | Workflow CI/CD và mẫu issue |

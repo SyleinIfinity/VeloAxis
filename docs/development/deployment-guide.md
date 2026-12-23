@@ -19,6 +19,8 @@ Cloud SQL dev, bucket GCS dev và bốn [service account dev](../architecture/in
 
 ## 2. Release Backend (VPS)
 
+Trên VM chạy API công khai, dùng [deploy/](../../deploy/README.md) để đồng bộ systemd, Nginx, Certbot và phát hành riêng backend. Cấu hình này chỉ proxy `/api/v1/`. Quy trình nhiều dịch vụ bên dưới áp dụng cho kiến trúc chung.
+
 1. Build/test commit được duyệt; backup DB nếu có migration.
 2. Đưa release vào /opt/veloaxis/api/releases/<commit-sha>/; cài dependency từ lockfile.
 3. Nạp cấu hình server ngoài repo, xác nhận APP_ENV và DB đích.
