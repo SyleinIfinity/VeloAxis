@@ -219,11 +219,12 @@ export function OrderDetailPage() {
   const order = orders.find((item) => item.id === id);
   const [cancelOpen, setCancelOpen] = useState(false); const [reason, setReason] = useState(""); const [error, setError] = useState("");
   if (!order) return <div className="admin-empty"><h2>Không tìm thấy đơn hàng</h2><p>Đơn hàng không tồn tại trong dữ liệu mẫu.</p><Link to="/admin/orders" className="admin-button primary">Quay lại đơn hàng</Link></div>;
+  const orderId = order.id;
   const next = nextOrderStatus(order.status);
   const canCancel = order.status === "PENDING_PAYMENT" && order.cancel_eligible && order.payment_status !== "SUCCEEDED" && order.payment_status !== "CANCELLED" && order.payment_status !== "EXPIRED" && !order.cancel_pending;
   const canReconcile = order.payment_status === "REVIEW_REQUIRED" || order.payment_status === "PROCESSING" || order.reconciliationRequested;
   const canAdvance = Boolean(next) && order.payment_status === "SUCCEEDED" && !order.cancel_pending;
-  function submitCancel(event: FormEvent) { event.preventDefault(); if (!reason.trim()) { setError("Vui lòng nhập lý do yêu cầu hủy."); return; } cancelOrder(order.id, reason.trim()); setCancelOpen(false); }
+  function submitCancel(event: FormEvent) { event.preventDefault(); if (!reason.trim()) { setError("Vui lòng nhập lý do yêu cầu hủy."); return; } cancelOrder(orderId, reason.trim()); setCancelOpen(false); }
   return <>
     <PageHeader eyebrow="ĐƠN HÀNG / CHI TIẾT" title={order.number} description={`Đặt lúc ${formatDate(order.created_at)} · ${order.recipient.full_name}`} action={<Link className="admin-button" to="/admin/orders"><AdminIcon name="back" size={16} /> Danh sách đơn</Link>} />
     <div className="admin-order-summary"><div><span>Trạng thái đơn</span><StatusBadge value={order.status} /></div><div><span>Thanh toán</span><StatusBadge value={order.payment_status} /></div><div><span>Tổng tiền tại thời điểm đặt</span><strong className="admin-order-total">{formatVnd(order.total)}</strong></div><div className="admin-order-actions">{canAdvance && next && <button className="admin-button primary" onClick={() => { if (window.confirm(`Chuyển đơn sang trạng thái “${orderStatusLabels[next]}”?`)) advanceOrder(order.id, next); }}>{next === "PREPARING" ? "Bắt đầu chuẩn bị" : next === "SHIPPING" ? "Bắt đầu giao hàng" : "Xác nhận hoàn thành"}</button>}{canCancel && <button className="admin-button danger-outline" onClick={() => { setCancelOpen(true); setReason(""); }}>Yêu cầu hủy đơn</button>}{canReconcile && !order.reconciliationRequested && <button className="admin-button" onClick={() => requestReconciliation(order.id)}>Gửi yêu cầu đối soát</button>}</div></div>
