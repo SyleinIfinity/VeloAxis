@@ -91,14 +91,18 @@ export function ProductCard({
             {product.name}
           </Link>
         </h3>
-        <p className="card-description">{product.description}</p>
-        <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
-          {multiplePrices && <small>Từ </small>}
-          {money(lowest.price)}
+        <p className="card-description">
+          {product.highlight ?? product.description}
+        </p>
+        <div className="card-pricing">
+          <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
+            {multiplePrices && <small>Từ </small>}
+            {money(lowest.price)}
+          </div>
+          {!multiplePrices && lowestOnSale && (
+            <del className="original-price">{money(lowest.listPrice)}</del>
+          )}
         </div>
-        {!multiplePrices && lowestOnSale && (
-          <del className="original-price">{money(lowest.listPrice)}</del>
-        )}
         <Link className="card-link" to={target} state={navigationState}>
           Xem chi tiết <span aria-hidden="true">↗</span>
         </Link>

@@ -8,17 +8,14 @@ import {
   useSearchParams,
 } from "react-router";
 import { catalogRepository } from "../../features/catalog/api/repository";
-import {
-  money,
-  type Product,
-  type Variant,
-} from "../../features/catalog/model/catalog";
+import { money, type Product } from "../../features/catalog/model/catalog";
 import { ProductImage, StockBadge } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading, NotFound } from "../../shared/ui/States";
 
 export function ProductDetailPage() {
   const { slug = "" } = useParams();
   const [params] = useSearchParams();
+  const variantId = params.get("variant_id");
   const result = useQuery({
     queryKey: ["product", slug],
     queryFn: ({ signal }) => catalogRepository.detail(slug, signal),
@@ -38,28 +35,27 @@ export function ProductDetailPage() {
       />
     );
   if (!result.data) return <NotFound />;
-  const product = result.data;
-  const requestedVariant = product.variants.find(
-    (variant) => variant.id === params.get("variant_id"),
-  );
-  const initialVariant =
-    requestedVariant ??
-    (product.variants.length === 1 ? product.variants[0] : undefined);
   return (
     <ProductDetail
-      key={`${slug}:${initialVariant?.id ?? ""}`}
-      product={product}
-      initialVariant={initialVariant}
+      key={`${slug}:${variantId}`}
+      product={result.data}
+      variantId={variantId}
     />
   );
 }
 function ProductDetail({
   product,
-  initialVariant,
+  variantId,
 }: {
   product: Product;
-  initialVariant?: Variant;
+  variantId: string | null;
 }) {
+  const requested = product.variants.find((v) => v.id === variantId);
+  const initial =
+    requested ??
+    (variantId === null && product.variants.length === 1
+      ? product.variants[0]
+      : undefined);
   const location = useLocation();
   const navigate = useNavigate();
   const from =
@@ -67,8 +63,8 @@ function ProductDetail({
     location.state.from.startsWith("/products?")
       ? location.state.from
       : "/products";
-  const [color, setColor] = useState(initialVariant?.color ?? "");
-  const [size, setSize] = useState(initialVariant?.size ?? "");
+  const [color, setColor] = useState(initial?.color ?? "");
+  const [size, setSize] = useState(initial?.size ?? "");
   const [quantity, setQuantity] = useState("1");
   const [galleryImage, setGalleryImage] = useState<string>();
   const colors = [...new Set(product.variants.map((v) => v.color))].filter(
@@ -77,10 +73,13 @@ function ProductDetail({
   const sizes = [...new Set(product.variants.map((v) => v.size))].filter(
     Boolean,
   );
-  const selected =
-    initialVariant?.color === color && initialVariant.size === size
-      ? initialVariant
-      : product.variants.find((v) => v.color === color && v.size === size);
+  const [defaultConfirmed, setDefaultConfirmed] = useState(Boolean(initial));
+  const selected = product.variants.find(
+    (v) =>
+      v.color === color &&
+      v.size === size &&
+      (Boolean(color || size) || defaultConfirmed),
+  );
   const quantityValid =
     /^\d+$/.test(quantity) &&
     Number.isSafeInteger(Number(quantity)) &&
@@ -88,6 +87,7 @@ function ProductDetail({
   const buyable = Boolean(selected?.inStock && quantityValid);
   const prices = product.variants.map((v) => v.price);
   const image = galleryImage ?? selected?.image ?? product.images[0];
+  const gallery = selected?.images ?? product.images;
   useEffect(() => {
     document.title = `${product.name} | VeloAxis`;
   }, [product.name]);
@@ -121,7 +121,7 @@ function ProductDetail({
             />
           </div>
           <div className="thumbnails">
-            {product.images.map((src, i) => (
+            {gallery.map((src, i) => (
               <button
                 key={src}
                 aria-label={`Xem ảnh ${i + 1}`}
@@ -160,6 +160,12 @@ function ProductDetail({
             />
           </div>
           <p className="description">{product.description}</p>
+          {variantId !== null && !requested && !selected && (
+            <p role="alert" className="field-error">
+              Phiên bản trong liên kết không hợp lệ. Vui lòng chọn lại màu và
+              kích cỡ.
+            </p>
+          )}
           {colors.length > 0 && (
             <fieldset className="variant-group">
               <legend>Màu sắc {color && <span> / {color}</span>}</legend>
@@ -167,6 +173,7 @@ function ProductDetail({
                 {colors.map((c) => (
                   <button
                     key={c}
+                    aria-label={c}
                     aria-pressed={color === c}
                     disabled={
                       !product.variants.some((v) => v.color === c && v.inStock)
@@ -181,7 +188,15 @@ function ProductDetail({
                             ? "#20272c"
                             : c === "Xanh"
                               ? "#66765b"
-                              : "#ef6a20",
+                              : ((
+                                  {
+                                    Đỏ: "#862b40",
+                                    Trắng: "#eee",
+                                    Kem: "#d5c4a1",
+                                    Bạc: "#9ca3af",
+                                    "Xanh dương": "#315d83",
+                                  } as Record<string, string>
+                                )[c] ?? "#ef6a20"),
                       }}
                     />
                     {c}
@@ -199,6 +214,7 @@ function ProductDetail({
                 {sizes.map((s) => (
                   <button
                     key={s}
+                    aria-label={s}
                     aria-pressed={size === s}
                     disabled={
                       !product.variants.some(
@@ -214,10 +230,32 @@ function ProductDetail({
                     }}
                   >
                     {s}
+                    {!product.variants.some(
+                      (v) =>
+                        (!color || v.color === color) &&
+                        v.size === s &&
+                        v.inStock,
+                    ) && (
+                      <small>
+                        {product.variants.some(
+                          (v) => (!color || v.color === color) && v.size === s,
+                        )
+                          ? "Hết hàng"
+                          : "Không bán"}
+                      </small>
+                    )}
                   </button>
                 ))}
               </div>
             </fieldset>
+          )}
+          {colors.length === 0 && sizes.length === 0 && !selected && (
+            <button
+              className="button subtle"
+              onClick={() => setDefaultConfirmed(true)}
+            >
+              Chọn phiên bản tiêu chuẩn
+            </button>
           )}
           <div className="quantity-row">
             <label htmlFor="quantity">Số lượng</label>
@@ -275,9 +313,7 @@ function ProductDetail({
       </div>
       <section className="spec-section">
         <div>
-          <p className="eyebrow">CHI TIẾT TẠO KHÁC BIỆT</p>
           <h2>Thông số kỹ thuật</h2>
-          <p>Thông tin của {product.name}.</p>
         </div>
         <dl>
           {Object.entries(product.specs).map(([label, value]) => (

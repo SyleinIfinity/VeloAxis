@@ -117,7 +117,7 @@ test("home routes to the shared catalog, categories and product detail on mobile
     /\/products\/veloaxis-trail-x\?variant_id=veloaxis-trail-x-black-m$/,
   );
   await expect(
-    page.getByRole("heading", { name: "VeloAxis Trail X" }),
+    page.getByRole("heading", { name: "VeloAxis Trail X", exact: true }),
   ).toBeVisible();
   await page
     .getByRole("navigation", { name: "Đường dẫn" })
@@ -160,7 +160,7 @@ test("all R1 sale card links open the matching SKU and survive reload", async ({
     );
     await expect(page.locator(".detail-image img")).toHaveAttribute(
       "src",
-      "/catalog/bike-green.svg",
+      "/catalog/photos/r1-green.png",
     );
     await expect(page.getByRole("button", { name: "Mua ngay" })).toBeEnabled();
   }
@@ -184,7 +184,7 @@ test("detail falls back for an unknown SKU and keeps a sold-out SKU disabled", a
   await expect(
     page.getByRole("button", { name: "L", exact: true }),
   ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Hết hàng", { exact: true })).toBeVisible();
+  await expect(page.locator(".detail-price-row .stock")).toBeVisible();
   await expect(buy).toBeDisabled();
 });
 

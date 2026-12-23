@@ -7,6 +7,7 @@ export interface Variant {
   listPrice: number;
   inStock: boolean;
   image: string;
+  images?: string[];
 }
 export interface Product {
   id: string;
@@ -16,6 +17,7 @@ export interface Product {
   category: string;
   brand: string;
   description: string;
+  highlight?: string;
   specs: Record<string, string>;
   variants: Variant[];
   images: string[];
