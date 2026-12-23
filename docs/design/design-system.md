@@ -24,7 +24,14 @@ Thương hiệu xe đạp hiện đại, thể thao, cao cấp. Storefront ưu t
 - Font: Barlow Condensed cho tiêu đề thương hiệu nếu hỗ trợ tiếng Việt; Be Vietnam Pro cho nội dung và fallback tiêu đề.
 - Cỡ chữ: 14–16px nội dung, 20–24px tiêu đề khối, 28–36px tiêu đề trang, 48–64px hero desktop.
 - Spacing: 4, 8, 12, 16, 24, 32, 48, 64px. Radius: 4px control, 8px card.
-- Logo chữ VELOAXIS; chưa chốt logo vector. Dùng ảnh xe nhất quán góc chụp, ảnh sản phẩm tỷ lệ 4:3; không nhúng chữ/giá vào ảnh.
+- Dùng ảnh xe nhất quán góc chụp, ảnh sản phẩm tỷ lệ 4:3. Không nhúng chữ hoặc giá vào ảnh.
+
+### Logo VeloAxis
+
+<img src="../../frontend/public/media/brand/veloaxis.svg" width="112" height="112" alt="Logo VeloAxis với xe đạp và chữ đen trong vòng cam" />
+
+- Header và footer dùng chung [logo SVG](../../frontend/public/media/brand/veloaxis.svg) liên kết về trang chủ. Giữ tỷ lệ 1:1 và nền tròn trắng trên bề mặt tối. Logo đã có tên thương hiệu, bỏ dòng chữ rời trong các mockup cũ.
+- Tab trình duyệt dùng [favicon PNG 64 × 64](../../frontend/public/media/brand/veloaxis-64.png).
 
 ## 3. Layout
 

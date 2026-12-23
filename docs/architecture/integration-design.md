@@ -2,6 +2,8 @@
 
 ## 1. Auth (Google/Facebook)
 
+Đã chuẩn bị [tệp OAuth Client Web của Google cho local](../development/local-setup.md#tệp-xác-thực-local). Backend chính chưa tích hợp callback thật. Khóa service account dùng cho xác thực giữa các dịch vụ, tách biệt với đăng nhập của khách hàng.
+
 Server-side opaque session, lưu hash token, cookie HttpOnly/Secure. OAuth authorization code qua Backend; state một lần ràng buộc browser/provider/expiry/return_to allowlist; PKCE khi provider hỗ trợ, nonce nếu dùng OIDC. Xác minh token/danh tính theo provider, không tin email khai báo từ frontend. Không giữ provider token dài hạn khi chỉ dùng login.
 
 - Social cặp provider + subject nhận diện user; chưa tồn tại tạo CUSTOMER nếu đủ điều kiện. Email trùng tài khoản khác: không tự gộp; báo dùng phương thức cũ, liên kết đầy đủ P1.

@@ -28,7 +28,7 @@ frontend/
 │   │   └── chatbot/{shared,user,admin}/
 │   ├── shared/      # api/generated, UI, hooks, utilities
 │   └── main.tsx
-├── public/
+├── public/          # media/brand, fonts, storefront, catalog
 ├── tests/
 ├── package.json
 ├── package-lock.json
@@ -38,6 +38,8 @@ frontend/
 ```
 
 Cart feature P1, dùng Checkout hiện có. React Router, TanStack Query, React Hook Form/Zod, Tailwind CSS. Tham chiếu [Design System đề xuất](../design/design-system.md) cho cả hai layout.
+
+`StorefrontLayout` dùng chung `StoreLogo` cho đầu và cuối trang. [Logo VeloAxis](../design/design-system.md#logo-veloaxis) và favicon là tài nguyên tĩnh của frontend, tách khỏi ảnh sản phẩm và logo hãng do Admin quản lý trên GCS.
 
 ## 2. Route map
 

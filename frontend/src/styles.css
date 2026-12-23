@@ -153,18 +153,6 @@ fieldset:after {
   font-size: 13px;
   padding: 6px 16px;
 }
-.wordmark {
-  font-size: 27px;
-  font-weight: 900;
-  font-style: italic;
-  letter-spacing: -1.5px;
-  line-height: 1;
-}
-.wordmark span {
-  color: #f97316;
-  font-style: normal;
-  margin-left: 2px;
-}
 .catalog-hero {
   background: #182624;
   color: #fff;
@@ -793,9 +781,6 @@ dialog::backdrop {
   .container {
     padding-left: 20px;
     padding-right: 20px;
-  }
-  .wordmark {
-    font-size: 24px;
   }
   .hero-inner {
     height: 280px;

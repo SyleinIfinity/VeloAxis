@@ -14,6 +14,12 @@ credentials.json
 service-account*.json
 application_default_credentials.json
 gha-creds-*.json
+google-oauth.json
+google_auth.json
+client_secret_*.json
+veloaxis-build-dev.json
+project-*-????????????.json
+secret/
 secrets/
 
 # Python

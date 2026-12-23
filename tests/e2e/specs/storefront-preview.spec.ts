@@ -92,6 +92,19 @@ for (const [width, height] of [
   }
 }
 
+test("storefront logos load and link back home", async ({ page }) => {
+  for (const area of ["banner", "contentinfo"] as const) {
+    await page.goto("/products");
+    const logo = page.getByRole(area).getByRole("link", {
+      name: "VeloAxis — Trang chủ",
+    });
+    await expect(logo).toBeVisible();
+    await logo.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+    await logo.click();
+    await expect(page).toHaveURL("/");
+  }
+});
+
 test("home routes to the shared catalog, categories and product detail on mobile", async ({
   page,
 }) => {
