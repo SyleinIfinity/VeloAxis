@@ -1,13 +1,13 @@
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { useLocalAccount, type LocalProfile } from "../../features/auth/LocalAccount";
 import { money } from "../../features/catalog/model/catalog";
 import "../../features/checkout/checkout.css";
 import { forgetOrderKey } from "../../features/checkout/checkoutForm";
-import { getOrderRepository, isLocalOrders } from "../../features/orders/api/repository";
-import { OrderError, paymentView, type PaymentView } from "../../features/orders/model";
-import { Loading } from "../../shared/ui/States";
+import { isLocalOrders } from "../../features/orders/api/repository";
+import { canResumePayment, OrderError, paymentView, type PaymentView } from "../../features/orders/model";
+import { cancelPendingMessage, OrderLoading } from "../../features/orders/OrderInfo";
+import { resumePayment, useOrder } from "../../features/orders/queries";
 
 const maxChecks = 5;
 const copy: Record<PaymentView, [string, string]> = {
@@ -42,12 +42,7 @@ export function CheckoutResultPage() {
 
 function Result({ id, profile }: { id: string; profile: LocalProfile }) {
   const navigate = useNavigate();
-  const repository = getOrderRepository({ id: profile.id, email: profile.email });
-  const query = useQuery({
-    queryKey: ["orders", "detail", profile.id, id],
-    queryFn: () => repository.getOrder(id),
-    staleTime: 0,
-  });
+  const query = useOrder(profile, id);
   const [checks, setChecks] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -71,7 +66,7 @@ function Result({ id, profile }: { id: string; profile: LocalProfile }) {
   if (query.isPending)
     return (
       <div className="container">
-        <Loading />
+        <OrderLoading />
       </div>
     );
   if (query.isError)
@@ -88,17 +83,13 @@ function Result({ id, profile }: { id: string; profile: LocalProfile }) {
 
   const order = query.data;
   const [heading, message] = copy[view!];
-  const canPay =
-    order.checkout_eligible && (view === "failed" || view === "confirming");
+  const canPay = canResumePayment(order);
 
   async function payAgain() {
     setBusy(true);
     setFailure("");
     try {
-      const session = await repository.startCheckout(id);
-      if (!session.checkout_url) throw new OrderError("REDIRECT_FAILED");
-      if (session.checkout_url.startsWith("/")) navigate(session.checkout_url);
-      else window.location.assign(session.checkout_url);
+      await resumePayment(profile, id, navigate);
     } catch {
       setFailure("Chưa mở được trang thanh toán.");
       void refetch();
@@ -110,7 +101,7 @@ function Result({ id, profile }: { id: string; profile: LocalProfile }) {
     <div className="container checkout-page">
       <section className="profile-card" aria-live="polite">
         <h1>{heading}</h1>
-        <p>{message}</p>
+        <p>{order.cancel_pending ? cancelPendingMessage : message}</p>
         <dl className="order-totals">
           <div>
             <dt>Mã đơn</dt>

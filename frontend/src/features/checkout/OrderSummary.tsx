@@ -5,9 +5,11 @@ import type { Quote } from "../orders/model";
 export function OrderSummary({
   quote,
   previous,
+  showLineTotals = false,
 }: {
   quote: Quote;
   previous?: Quote;
+  showLineTotals?: boolean;
 }) {
   return (
     <section className="profile-card order-summary" aria-labelledby="summary-title">
@@ -27,6 +29,7 @@ export function OrderSummary({
               )}{" "}
               {money(line.unit_price)}
             </p>
+            {showLineTotals && <strong>Thành tiền: {money(line.line_total)}</strong>}
           </div>
         </div>
       ))}

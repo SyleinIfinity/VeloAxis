@@ -5,9 +5,12 @@ import {
   LocalAccountProvider,
 } from "../features/auth/LocalAccount";
 import { isLocalOrders } from "../features/orders/api/repository";
+import { AccountLayout } from "../layouts/AccountLayout";
 import { AuthLayout } from "../layouts/AuthLayout";
 import { StorefrontLayout } from "../layouts/StorefrontLayout";
 import { AccountPage } from "../pages/account/AccountPage";
+import { OrderDetailPage } from "../pages/account/OrderDetailPage";
+import { OrdersPage } from "../pages/account/OrdersPage";
 import { CheckoutPage } from "../pages/checkout/CheckoutPage";
 import { CheckoutResultPage } from "../pages/checkout/CheckoutResultPage";
 import { MockPaymentPage } from "../pages/checkout/MockPaymentPage";
@@ -38,7 +41,11 @@ export function App() {
                   <Route path="register" element={<RegisterPage />} />
                 )}
               </Route>
-              <Route path="account" element={<AccountPage />} />
+              <Route path="account" element={<AccountLayout />}>
+                <Route index element={<AccountPage />} />
+                <Route path="orders" element={<OrdersPage />} />
+                <Route path="orders/:id" element={<OrderDetailPage />} />
+              </Route>
               <Route path="checkout" element={<CheckoutPage />} />
               <Route
                 path="checkout/result/:id"

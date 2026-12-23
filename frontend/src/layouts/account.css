@@ -1,0 +1,91 @@
+.container.account-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: 32px;
+  max-width: 1180px;
+  padding-block: clamp(28px, 4vw, 48px) 64px;
+}
+
+.account-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.account-layout .account-content h1 {
+  font-size: clamp(28px, 3.6vw, 36px);
+}
+
+.account-menu {
+  display: grid;
+  padding: 8px;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+
+.account-menu a,
+.account-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 5px;
+  padding: 14px;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.account-menu button {
+  color: var(--color-muted);
+}
+
+.account-menu svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.account-menu [aria-current],
+.account-menu button:hover,
+.account-menu a:hover {
+  background: #fff3e9;
+  color: #9a3412;
+}
+
+@media (max-width: 1023px) {
+  .container.account-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 880px;
+    gap: 24px;
+    padding-top: 20px;
+  }
+  .account-menu {
+    grid-template-columns: 1fr 1fr auto;
+    padding: 4px;
+  }
+  .account-menu a,
+  .account-menu button {
+    justify-content: center;
+    padding: 10px;
+    gap: 8px;
+  }
+}
+
+@media (max-width: 639px) {
+  .account-menu a,
+  .account-menu button {
+    flex-direction: column;
+    gap: 4px;
+    justify-content: start;
+    text-align: center;
+    font-size: 13px;
+    padding: 8px 4px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+}

@@ -356,7 +356,7 @@ test("Buy Now through email verification reaches checkout with the same SKU and 
   await page.getByRole("button", { name: "Tiếp tục với Facebook", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cần xác minh email" })).toBeVisible();
   await page.getByRole("link", { name: "Xác minh email" }).click();
-  await expect(page.getByRole("heading", { name: "Tài khoản", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Tài khoản", exact: true })).toBeVisible();
   await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
   await page.getByRole("button", { name: "Tạo mã xác minh mẫu" }).click();

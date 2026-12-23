@@ -42,9 +42,8 @@ export function StorefrontLayout() {
       : catalogParams?.get("sale_only") === "true"
         ? "sale"
         : catalogParams?.get("kind");
-  const onAccount = ["/account", "/login", "/register"].includes(
-    location.pathname,
-  );
+  const onAccount = location.pathname.startsWith("/account/") ||
+    ["/account", "/login", "/register"].includes(location.pathname);
 
   return (
     <>
@@ -128,6 +127,7 @@ export function StorefrontLayout() {
           <nav aria-labelledby="footer-account">
             <h2 id="footer-account">Tài khoản</h2>
             <Link to="/account">Thông tin cá nhân</Link>
+            <Link to="/account/orders">Đơn hàng của tôi</Link>
           </nav>
         </div>
       </footer>

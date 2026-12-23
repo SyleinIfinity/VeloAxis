@@ -5,7 +5,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, useLocation, useOutletContext } from "react-router";
 import {
   useLocalAccount,
   type LocalProfile,
@@ -279,7 +279,7 @@ function ProfileForm({ profile }: { profile: LocalProfile }) {
 }
 
 export function AccountPage() {
-  const { profile, signOut } = useLocalAccount();
+  const profile = useOutletContext<LocalProfile>();
   const { state } = useLocation();
   const registeredProvider: unknown = state?.registeredProvider;
   const from = returnPath(state);
@@ -288,32 +288,23 @@ export function AccountPage() {
     document.title = "Tài khoản | VeloAxis";
   }, []);
 
-  if (!profile) return <Navigate to="/login" replace />;
-
   return (
-    <div className="account-page">
-      <div className="container account-content">
-        <h1>Tài khoản</h1>
-        {(registeredProvider === "Google" ||
-          registeredProvider === "Facebook") && (
-          <p className="form-success account-registration-notice" role="status">
-            Đã tạo tài khoản mẫu bằng {registeredProvider}.
-          </p>
-        )}
-        {from && profile.emailVerified && (
-          <p className="checkout-return">
-            <Link className="button primary" to={from}>
-              Quay lại thanh toán
-            </Link>
-          </p>
-        )}
-        <ProfileForm profile={profile} />
-        <div className="account-signout">
-          <button type="button" className="button subtle" onClick={signOut}>
-            Đăng xuất
-          </button>
-        </div>
-      </div>
-    </div>
+    <>
+      <h1>Tài khoản</h1>
+      {(registeredProvider === "Google" ||
+        registeredProvider === "Facebook") && (
+        <p className="form-success account-registration-notice" role="status">
+          Đã tạo tài khoản mẫu bằng {registeredProvider}.
+        </p>
+      )}
+      {from?.startsWith("/checkout") && profile.emailVerified && (
+        <p className="checkout-return">
+          <Link className="button primary" to={from}>
+            Quay lại thanh toán
+          </Link>
+        </p>
+      )}
+      <ProfileForm profile={profile} />
+    </>
   );
 }

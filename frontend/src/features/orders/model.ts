@@ -62,6 +62,18 @@ export interface Order extends Quote {
   history: { status: OrderStatus; at: string }[];
   checkout_eligible: boolean;
   cancel_eligible: boolean;
+  // Bản local ghi lại yêu cầu hủy đang đối soát (HTTP 202 khi tích hợp).
+  cancel_pending?: boolean;
+}
+
+export function canResumePayment(order: Order) {
+  return (
+    order.status === "PENDING_PAYMENT" &&
+    order.checkout_eligible &&
+    !order.cancel_pending &&
+    (order.payment_status === "PENDING" || order.payment_status === "FAILED") &&
+    Date.parse(order.payment_deadline) > Date.now()
+  );
 }
 export interface CreateOrderInput {
   items: (CartLine & { expected_unit_price: number })[];
@@ -105,12 +117,14 @@ export type PaymentView =
 export function paymentView({
   status,
   payment_status,
-}: Pick<Order, "status" | "payment_status">): PaymentView {
+  cancel_pending,
+}: Pick<Order, "status" | "payment_status" | "cancel_pending">): PaymentView {
   const unallocated =
     status === "PENDING_PAYMENT" ||
     status === "CANCELLED" ||
     status === "EXPIRED";
   if (
+    cancel_pending ||
     payment_status === "REVIEW_REQUIRED" ||
     (payment_status === "SUCCEEDED" && unallocated)
   )
