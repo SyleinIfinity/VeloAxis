@@ -44,8 +44,7 @@ test("SKU selection updates price/image and gates checkout", async ({
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
   const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
-  await expect(summary).toContainText("SKU: r1-green-m");
-  await expect(summary).toContainText("Số lượng: 2");
+  await expect(summary).toContainText("Xanh · M × 2");
   await expect(summary).toContainText("41.800.000");
 });
 test("single SKU accessory, sold out, 404 and gallery", async ({ page }) => {
@@ -54,7 +53,7 @@ test("single SKU accessory, sold out, 404 and gallery", async ({ page }) => {
   await expect(page.getByText("Kích thước khung")).toHaveCount(0);
   await page.goto("/products/veloaxis-summit");
   await expect(page.getByRole("button", { name: "Mua ngay" })).toBeDisabled();
-  await expect(page.locator(".detail-price-row .stock")).toBeVisible();
+  await expect(page.locator(".quantity-row .stock")).toBeVisible();
   await page.goto("/products/veloaxis-r1?variant_id=r1-black-m");
   await page.getByRole("button", { name: "Xem ảnh 2" }).click();
   await expect(page.locator(".detail-image img")).toHaveAttribute(
@@ -82,7 +81,8 @@ test("detail preserves catalog filters and mobile layout", async ({ page }) => {
   ).toBe(true);
   await page
     .getByRole("navigation", { name: "Đường dẫn" })
-    .getByRole("link", { name: "Sản phẩm" })
+    .getByRole("link")
+    .nth(1)
     .click();
   await expect(page).toHaveURL(/kind=ACCESSORY/);
 });

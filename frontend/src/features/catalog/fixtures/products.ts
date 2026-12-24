@@ -1,13 +1,8 @@
+import { categories } from "./categories";
 import type { Product, Variant } from "../model/catalog";
 
 // Entire catalog is illustrative local data, including the product specifications.
-export const categories = [
-  { id: "road", name: "Đường trường", kind: "BIKE" },
-  { id: "mtb", name: "Địa hình", kind: "BIKE" },
-  { id: "city", name: "Thành phố", kind: "BIKE" },
-  { id: "helmet", name: "Mũ bảo hiểm", kind: "ACCESSORY" },
-  { id: "gear", name: "Trang bị", kind: "ACCESSORY" },
-];
+export { categories };
 const photo = (name: string) => `/catalog/photos/${name}.png`;
 const variant = (
   id: string,

@@ -5,6 +5,8 @@ import {
   money,
   type Product,
 } from "../../features/catalog/model/catalog";
+import { addToCart, setCartOpen } from "../../features/cart/cart";
+import { BagIcon } from "./icons";
 
 export function ProductImage({
   src,
@@ -44,7 +46,9 @@ export function ProductCard({
   product,
   from,
   variantId,
+  categoryName,
 }: {
+  categoryName?: string;
   product: Product;
   from?: string;
   variantId?: string;
@@ -56,8 +60,6 @@ export function ProductCard({
   const lowest = lowestPricedVariant(offers);
   if (!lowest) return null;
 
-  const multiplePrices = offers.some((item) => item.price !== lowest.price);
-  const sale = offers.some((item) => item.price < item.listPrice);
   const lowestOnSale = lowest.price < lowest.listPrice;
   const target = {
     pathname: `/products/${product.slug}`,
@@ -75,38 +77,44 @@ export function ProductCard({
         aria-label={`Xem ảnh và chi tiết ${product.name}`}
       >
         <ProductImage src={(variant ?? offers[0]).image} alt="" />
-        {sale && (
+        {lowestOnSale && (
           <span className="sale-tag">
-            {lowestOnSale ? "Đang giảm giá" : "Có phiên bản giảm giá"}
+            −{Math.round((1 - lowest.price / lowest.listPrice) * 100)}%
           </span>
         )}
       </Link>
       <div className="card-body">
         <div className="card-meta">
-          <span>{product.brand}</span>
-          <StockBadge inStock={offers.some((v) => v.inStock)} />
+          <span>{categoryName ?? product.brand}</span>
+          {!offers.some((v) => v.inStock) && <StockBadge inStock={false} />}
         </div>
         <h3>
           <Link to={target} state={navigationState}>
             {product.name}
           </Link>
         </h3>
-        <p className="card-description">
-          {product.highlight ?? product.description}
-        </p>
         <div className="card-pricing">
           <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
-            {multiplePrices && <small>Từ </small>}
             {money(lowest.price)}
           </div>
-          {!multiplePrices && lowestOnSale && (
+          {lowestOnSale && (
             <del className="original-price">{money(lowest.listPrice)}</del>
           )}
         </div>
-        <Link className="card-link" to={target} state={navigationState}>
-          Xem chi tiết <span aria-hidden="true">↗</span>
-        </Link>
       </div>
+      {product.kind === "ACCESSORY" && variant?.inStock && (
+        <button
+          type="button"
+          className="quick-add"
+          aria-label={`Thêm ${product.name} vào giỏ`}
+          onClick={() => {
+            addToCart(variant.id, 1);
+            setCartOpen(true);
+          }}
+        >
+          <BagIcon />
+        </button>
+      )}
     </article>
   );
 }

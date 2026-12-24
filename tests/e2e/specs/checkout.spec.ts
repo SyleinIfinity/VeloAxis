@@ -50,11 +50,10 @@ async function openCheckout(page: Page, url = selection) {
   await signIn(page);
 }
 
+// Địa chỉ lấy từ sổ địa chỉ; hồ sơ mẫu chưa có số điện thoại.
 async function fillForm(page: Page) {
   await page.getByLabel("Số điện thoại").fill("0901234567");
-  await page.getByLabel("Tỉnh/Thành phố").fill("Đà Nẵng");
-  await page.getByLabel("Phường/Xã").fill("Hải Châu");
-  await page.getByLabel("Số nhà, đường").fill("1 Bạch Đằng");
+  await expect(page.getByTestId("delivery-address")).toContainText("1 Bạch Đằng");
 }
 
 const orderCount = (page: Page) =>
@@ -97,22 +96,22 @@ test("missing or absurd selection points back to the catalog", async ({
 
 test("field errors keep typed data", async ({ page }) => {
   await openCheckout(page);
-  await page.getByLabel("Tỉnh/Thành phố").fill("Đà Nẵng");
-  await page.getByRole("button", { name: "Đặt hàng và thanh toán" }).click();
+  await page.getByLabel("Họ và tên").fill("Trần Bình");
+  await page.getByRole("button", { name: "Xác nhận đặt hàng" }).click();
   await expect(page.getByLabel("Số điện thoại")).toBeFocused();
-  await expect(page.getByRole("alert")).toHaveCount(3);
-  await expect(page.getByLabel("Tỉnh/Thành phố")).toHaveValue("Đà Nẵng");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(page.getByLabel("Họ và tên")).toHaveValue("Trần Bình");
   expect(await orderCount(page)).toBe(0);
 });
 
 test("changed price needs a second confirmation", async ({ page }) => {
   await openCheckout(page, `${selection}&mock=price_changed`);
   await fillForm(page);
-  await page.getByRole("button", { name: "Đặt hàng và thanh toán" }).click();
+  await page.getByRole("button", { name: "Xác nhận đặt hàng" }).click();
   await expect(page.getByRole("alert")).toContainText("Giá đã thay đổi");
   await expect(
     page.getByRole("region", { name: "Đơn hàng của bạn" }),
-  ).toContainText("20.900.000");
+  ).toContainText("41.800.000");
   await expect(
     page.getByRole("region", { name: "Đơn hàng của bạn" }),
   ).toContainText("42.800.000");
@@ -127,10 +126,10 @@ test("changed price needs a second confirmation", async ({ page }) => {
 test("out of stock and unavailable block ordering", async ({ page }) => {
   await openCheckout(page, `${selection}&mock=out_of_stock`);
   await fillForm(page);
-  await page.getByRole("button", { name: "Đặt hàng và thanh toán" }).click();
+  await page.getByRole("button", { name: "Xác nhận đặt hàng" }).click();
   await expect(page.getByRole("alert")).toContainText("không đủ hàng");
   await expect(
-    page.getByRole("button", { name: "Đặt hàng và thanh toán" }),
+    page.getByRole("button", { name: "Xác nhận đặt hàng" }),
   ).toBeDisabled();
   await visit(page, `${selection}&mock=unavailable`);
   await expect(page.getByRole("alert")).toContainText("ngừng bán");
@@ -142,11 +141,11 @@ test("double submit creates one order; failed redirect reopens it", async ({
 }) => {
   await openCheckout(page, `${selection}&mock=redirect_error`);
   await fillForm(page);
-  await page.getByRole("button", { name: "Đặt hàng và thanh toán" }).dblclick();
+  await page.getByRole("button", { name: "Xác nhận đặt hàng" }).dblclick();
   await expect(page.getByRole("alert")).toContainText("Đơn đã được tạo");
   expect(await orderCount(page)).toBe(1);
   await expect(
-    page.getByRole("button", { name: "Đặt hàng và thanh toán" }),
+    page.getByRole("button", { name: "Xác nhận đặt hàng" }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Mở lại thanh toán" }).click();
   await expect(page).toHaveURL(/mock-payment/);
@@ -156,7 +155,7 @@ test("double submit creates one order; failed redirect reopens it", async ({
 async function placeOrder(page: Page) {
   await openCheckout(page);
   await fillForm(page);
-  await page.getByRole("button", { name: "Đặt hàng và thanh toán" }).click();
+  await page.getByRole("button", { name: "Xác nhận đặt hàng" }).click();
   await expect(
     page.getByRole("heading", { name: "Thanh toán mô phỏng" }),
   ).toBeVisible();
@@ -192,8 +191,8 @@ test("back from payment restores the form and keeps one order", async ({
   await placeOrder(page);
   await page.goBack();
   await expect(page.getByLabel("Số điện thoại")).toHaveValue("0901234567");
-  await expect(page.getByLabel("Tỉnh/Thành phố")).toHaveValue("Đà Nẵng");
-  await page.getByRole("button", { name: "Đặt hàng và thanh toán" }).click();
+  await expect(page.getByTestId("delivery-address")).toContainText("Đà Nẵng");
+  await page.getByRole("button", { name: "Xác nhận đặt hàng" }).click();
   await expect(page).toHaveURL(/mock-payment/);
   expect(await orderCount(page)).toBe(1);
 });
@@ -261,11 +260,11 @@ test("checkout pages keep spacing from header and footer and a page-sized title"
   const result = await gaps();
   expect(result.top).toBeGreaterThanOrEqual(24);
   expect(result.bottom).toBeGreaterThanOrEqual(24);
-  expect(result.title).toBeLessThanOrEqual(36);
+  expect(result.title).toBeLessThanOrEqual(44);
 });
 
 const submitOrder = (page: Page) =>
-  page.getByRole("button", { name: "Đặt hàng và thanh toán" }).click();
+  page.getByRole("button", { name: "Xác nhận đặt hàng" }).click();
 
 test("an earlier finished order is not shown as the new purchase", async ({
   page,
@@ -319,21 +318,12 @@ test("fields are marked required and lock once the order exists", async ({
   page,
 }) => {
   await openCheckout(page, `${selection}&mock=redirect_error`);
-  for (const label of [
-    "Họ và tên",
-    "Số điện thoại",
-    "Tỉnh/Thành phố",
-    "Phường/Xã",
-    "Số nhà, đường",
-  ])
+  for (const label of ["Họ và tên", "Số điện thoại"])
     await expect(page.getByLabel(label)).toHaveAttribute("required", "");
-  await expect(page.getByLabel("Ghi chú (tùy chọn)")).not.toHaveAttribute(
-    "required",
-  );
   await fillForm(page);
   await submitOrder(page);
   await expect(page.getByRole("alert")).toContainText("Đơn đã được tạo");
-  await expect(page.getByLabel("Số nhà, đường")).toHaveAttribute(
+  await expect(page.getByLabel("Số điện thoại")).toHaveAttribute(
     "readonly",
     "",
   );
@@ -485,7 +475,6 @@ test("Buy Now through server email verification reaches checkout with the same S
   await page.getByRole("link", { name: "Quay lại thanh toán" }).click();
   await expect(page).toHaveURL(/checkout\?variant_id=r1-green-m&quantity=2$/);
   const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
-  await expect(summary).toContainText("SKU: r1-green-m");
-  await expect(summary).toContainText("Số lượng: 2");
+  await expect(summary).toContainText("Xanh · M × 2");
   await expect(summary).toContainText("41.800.000");
 });

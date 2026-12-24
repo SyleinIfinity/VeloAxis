@@ -577,12 +577,6 @@ fieldset:after {
   box-shadow: 0 0 0 1px #c2410c;
   background: #fff7ed;
 }
-.color-dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  display: inline-block;
-}
 .quantity-row {
   margin: 15px 0;
 }

@@ -14,6 +14,7 @@ import { Reorder } from "../../features/orders/Reorder";
 const maxChecks = 5;
 const copy: Record<PaymentView, [string, string]> = {
   success: ["Thanh toán thành công", "Đơn hàng đã được xác nhận."],
+  placed: ["Đặt hàng thành công", "Trả tiền mặt cho người giao hàng khi nhận hàng."],
   failed: ["Thanh toán thất bại", "Đơn chưa được thanh toán."],
   cancelled: ["Đơn đã hủy", "Đơn này không còn thanh toán được."],
   expired: ["Đơn đã hết hạn", "Hãy đặt lại theo giá và tồn kho hiện tại."],
@@ -68,7 +69,7 @@ function Result({ id, profile }: { id: string; profile: UserMe }) {
   }, [view, checks, refetch]);
 
   useEffect(() => {
-    if (view === "success" || view === "cancelled" || view === "expired")
+    if (view === "success" || view === "placed" || view === "cancelled" || view === "expired")
       forgetOrderKey(id);
   }, [view, id]);
 

@@ -81,7 +81,9 @@ export interface CreateOrderInput {
   items: (CartLine & { expected_unit_price: number })[];
   recipient: Recipient;
   shipping_address: ShippingAddress;
+  payment_method?: PaymentMethod;
 }
+export type PaymentMethod = "stripe" | "cod";
 export interface CheckoutSession {
   payment_id: string;
   status: PaymentStatus;
@@ -109,6 +111,7 @@ export class OrderError extends Error {
 
 export type PaymentView =
   | "review"
+  | "placed"
   | "cancelled"
   | "expired"
   | "success"
@@ -120,7 +123,11 @@ export function paymentView({
   status,
   payment_status,
   cancel_pending,
-}: Pick<Order, "status" | "payment_status" | "cancel_pending">): PaymentView {
+  payment_method,
+}: Pick<
+  Order,
+  "status" | "payment_status" | "cancel_pending" | "payment_method"
+>): PaymentView {
   const unallocated =
     status === "PENDING_PAYMENT" ||
     status === "CANCELLED" ||
@@ -133,6 +140,8 @@ export function paymentView({
     return "review";
   if (status === "CANCELLED") return "cancelled";
   if (status === "EXPIRED") return "expired";
+  // COD: đơn đã nhận, tiền thu khi giao.
+  if (payment_method === "cod" && status !== "PENDING_PAYMENT") return "placed";
   if (payment_status === "SUCCEEDED") return "success";
   if (payment_status === "FAILED") return "failed";
   return "confirming";

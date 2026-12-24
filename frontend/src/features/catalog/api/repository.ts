@@ -10,6 +10,10 @@ export interface CatalogRepository {
     signal: AbortSignal,
   ) => Promise<ReturnType<typeof queryProducts>>;
   detail: (slug: string, signal: AbortSignal) => Promise<Product | null>;
+  variants: (
+    ids: string[],
+    signal: AbortSignal,
+  ) => Promise<{ product: Product; variant: Product["variants"][number] }[]>;
   facets: (signal: AbortSignal) => Promise<{
     categories: { id: string; name: string; kind: string }[];
     brands: string[];
@@ -30,6 +34,12 @@ export const catalogRepository: CatalogRepository = {
     queryProducts((await localData(signal)).products, filter),
   detail: async (slug, signal) =>
     (await localData(signal)).products.find((p) => p.slug === slug) ?? null,
+  variants: async (ids, signal) =>
+    (await localData(signal)).products.flatMap((product) =>
+      product.variants
+        .filter((variant) => ids.includes(variant.id))
+        .map((variant) => ({ product, variant })),
+    ),
   facets: async (signal) => {
     const data = await localData(signal);
     return {

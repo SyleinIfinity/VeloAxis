@@ -216,9 +216,6 @@
   font-size: 15px;
   position: relative;
 }
-.detail-page .option-list button:has(.color-dot) {
-  flex-direction: row;
-}
 .detail-page .option-list button[aria-pressed="true"]::after {
   content: "✓";
   position: absolute;
@@ -369,3 +366,4 @@
     gap: 16px;
   }
 }
+

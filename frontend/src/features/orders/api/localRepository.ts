@@ -1,3 +1,4 @@
+import { MAX_PER_SKU } from "../../cart/cart";
 import {
   canResumePayment,
   OrderError,
@@ -74,6 +75,7 @@ async function buildQuote(items: CartLine[]): Promise<Quote> {
       !variant.inStock ||
       !Number.isSafeInteger(quantity) ||
       quantity < 1 ||
+      quantity > MAX_PER_SKU ||
       !Number.isSafeInteger(line_total)
     )
       throw new OrderError("OUT_OF_STOCK");
@@ -132,21 +134,24 @@ export function createLocalOrderRepository(
       )
         throw new OrderError("PRICE_CHANGED", quote);
       const now = new Date();
+      const method = input.payment_method ?? "stripe";
+      const status = method === "cod" ? "CONFIRMED" : "PENDING_PAYMENT";
       const id = crypto.randomUUID();
       const order: StoredOrder = {
         ...quote,
         id,
         owner_id: owner.id,
         number: `VA-${id.slice(0, 8).toUpperCase()}`,
-        status: "PENDING_PAYMENT",
+        status,
+        payment_method: method,
         recipient: input.recipient,
         shipping_address: input.shipping_address,
         email: owner.email,
         created_at: now.toISOString(),
         payment_deadline: new Date(now.getTime() + 35 * 60_000).toISOString(),
         payment_status: "PENDING",
-        history: [{ status: "PENDING_PAYMENT", at: now.toISOString() }],
-        checkout_eligible: true,
+        history: [{ status, at: now.toISOString() }],
+        checkout_eligible: method === "stripe",
         cancel_eligible: true,
       };
       db.orders.push(order);
@@ -170,7 +175,8 @@ export function createLocalOrderRepository(
       const db = load();
       const order = find(db, owner.id, orderId);
       if (
-        order.status !== "PENDING_PAYMENT" ||
+        (order.status !== "PENDING_PAYMENT" &&
+          !(order.payment_method === "cod" && order.status === "CONFIRMED")) ||
         !order.cancel_eligible ||
         order.payment_status === "SUCCEEDED" ||
         order.cancel_pending
