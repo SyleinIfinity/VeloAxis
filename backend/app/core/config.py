@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     provinces_timeout_seconds: float = 6
     provinces_cache_ttl_seconds: int = 86400
 
+    mail_function_url: str = ""
     public_api_url: str = ""
     public_web_url: str = ""
     public_web_origins: str = ""

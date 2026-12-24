@@ -21,7 +21,7 @@ export default defineConfig({
         "uv run --locked python -m scripts.prepare_account_e2e && uv run --locked uvicorn scripts.serve_account_e2e:app --host 127.0.0.1 --port 8011",
       cwd: fileURLToPath(new URL("../../backend", import.meta.url)),
       url: "http://127.0.0.1:8011/api/v1/health/live",
-      env: { APP_ENV: "test" },
+      env: { APP_ENV: "test", MAIL_FUNCTION_URL: "http://127.0.0.1:18082" },
     },
     {
       command: "npm --prefix frontend run dev -- --port 5174",

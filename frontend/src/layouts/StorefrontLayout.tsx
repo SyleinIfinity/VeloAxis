@@ -56,8 +56,9 @@ export function StorefrontLayout() {
       : catalogParams?.get("sale_only") === "true"
         ? "sale"
         : catalogParams?.get("kind");
+  const displayName = user && (user.full_name || user.username);
   const onAccount = location.pathname.startsWith("/account/") ||
-    ["/account", "/login", "/register"].includes(location.pathname);
+    ["/account", "/login", "/register", "/forgot-password", "/reset-password"].includes(location.pathname);
 
   return (
     <>
@@ -117,7 +118,7 @@ export function StorefrontLayout() {
             <Link
               className="header-icon header-account"
               to="/account"
-              aria-label={user ? user.full_name : "Tài khoản"}
+              aria-label={displayName || "Tài khoản"}
               aria-current={
                 onAccount
                   ? location.pathname === "/account"
@@ -128,7 +129,7 @@ export function StorefrontLayout() {
             >
               {user ? (
                 <span className="avatar-initial" aria-hidden="true">
-                  {user.full_name.trim().split(/\s+/).at(-1)?.[0]?.toUpperCase()}
+                  {displayName?.trim().split(/\s+/).at(-1)?.[0]?.toUpperCase()}
                 </span>
               ) : (
                 <UserIcon />

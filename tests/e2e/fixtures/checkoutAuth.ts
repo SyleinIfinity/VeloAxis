@@ -24,7 +24,6 @@ function address(id: string, line: string, ward: string, isDefault: boolean): Ad
     ward_name: provinces[0].wards.find((w) => w.code === ward)!.name,
     is_default: isDefault,
     created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z",
   };
 }
 
@@ -48,6 +47,8 @@ async function mockCheckoutAuth(page: Page): Promise<CheckoutAuth> {
     full_name: "Nguyễn An",
     email: "an@example.com",
     email_verified: true,
+    has_password: true,
+    linked_providers: [],
     phone: "",
     role: "CUSTOMER",
     status: "ACTIVE",
@@ -85,9 +86,9 @@ async function mockCheckoutAuth(page: Page): Promise<CheckoutAuth> {
       current = {
         ...customer,
         username: body.username,
-        full_name: body.full_name,
+        full_name: null,
         email: body.email,
-        email_verified: false,
+        email_verified: true,
       };
       return route.fulfill({ status: 201, json: current });
     }
@@ -141,6 +142,8 @@ async function mockCheckoutAuth(page: Page): Promise<CheckoutAuth> {
         full_name: provider === "google" ? "Mai Linh" : "Vũ Khôi",
         email: provider === "google" ? "linh@example.com" : null,
         email_verified: provider === "google",
+        has_password: false,
+        linked_providers: [provider],
       };
       if (intent === "register") {
         params.set("registered_provider", provider);

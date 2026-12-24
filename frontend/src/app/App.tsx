@@ -13,6 +13,8 @@ import { OrderDetailPage } from "../pages/account/OrderDetailPage";
 import { OrdersPage } from "../pages/account/OrdersPage";
 import { OrderTrackingPage } from "../pages/account/OrderTrackingPage";
 import "../features/account/account-modules.css";
+import { ForgotPasswordPage, ResetPasswordPage } from "../pages/auth/RecoveryPages";
+import "../features/auth/security.css";
 import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
 import { CheckoutPage } from "../pages/checkout/CheckoutPage";
@@ -40,6 +42,8 @@ export function App() {
               <Route path="products" element={<CatalogPage />} />
               <Route path="products/:slug" element={<ProductDetailPage />} />
               <Route element={<AuthLayout />}>
+                <Route path="forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="reset-password" element={<ResetPasswordPage />} />
                 <Route path="login" element={<LoginPage />} />
                 <Route path="register" element={<RegisterPage />} />
               </Route>

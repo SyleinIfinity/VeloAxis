@@ -5,6 +5,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.auth import repository as auth_repo
 from app.modules.users import repository as user_repo
 from app.modules.users.account_service import get_default_address
 from app.modules.users.models import User
@@ -18,7 +19,7 @@ def normalize_username(value: str) -> str:
     cleaned = value.strip().lower()
     if len(cleaned) < 3 or len(cleaned) > 50 or not _USERNAME_RE.match(cleaned):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Tên đăng nhập phải từ 3–50 ký tự (chữ thường, số, ., _, -).",
         )
     return cleaned
@@ -28,7 +29,7 @@ def normalize_full_name(value: str) -> str:
     cleaned = " ".join(value.strip().split())
     if len(cleaned) < 2 or len(cleaned) > 120:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Họ và tên phải có ít nhất 2 ký tự.",
         )
     return cleaned
@@ -38,7 +39,7 @@ def normalize_email(value: str) -> str:
     cleaned = value.strip().lower()
     if len(cleaned) > 255 or not _EMAIL_RE.match(cleaned):
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Địa chỉ email không hợp lệ.",
         )
     return cleaned
@@ -48,7 +49,7 @@ def normalize_phone(value: str) -> str:
     cleaned = value.strip()
     if len(cleaned) > 30:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Số điện thoại không hợp lệ.",
         )
     return cleaned
@@ -59,6 +60,7 @@ def resolve_user_status(db: Session, user: User) -> Literal["ACTIVE", "SUSPENDED
 
 
 def build_user_me(
+    db: Session,
     user: User,
     *,
     account_status: Literal["ACTIVE", "SUSPENDED"] = "ACTIVE",
@@ -69,6 +71,8 @@ def build_user_me(
         id=user.id,
         username=user.username,
         full_name=user.name,
+        has_password=user.password is not None,
+        linked_providers=auth_repo.providers_for(db, user.id),
         email=user.email,
         email_verified=bool(user.verified and user.email),
         phone=user.phone or "",
@@ -82,6 +86,7 @@ def build_user_me(
 def get_me(db: Session, user: User) -> UserMe:
     account_status = resolve_user_status(db, user)
     return build_user_me(
+        db,
         user,
         account_status=account_status,
         avatar_url=None,
@@ -91,11 +96,12 @@ def get_me(db: Session, user: User) -> UserMe:
 
 def update_me(db: Session, user: User, payload: UpdateMeRequest) -> UserMe:
     fields = payload.model_fields_set
+    original_email = user.email
 
     if "full_name" in fields:
         if payload.full_name is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail="Họ và tên phải có ít nhất 2 ký tự.",
             )
         user.name = normalize_full_name(payload.full_name)
@@ -122,6 +128,9 @@ def update_me(db: Session, user: User, payload: UpdateMeRequest) -> UserMe:
                 user.verified = False
 
     try:
+        if user.email != original_email:
+            db.flush()
+            auth_repo.cancel_password_challenges(db, user.id)
         db.commit()
     except IntegrityError:
         db.rollback()

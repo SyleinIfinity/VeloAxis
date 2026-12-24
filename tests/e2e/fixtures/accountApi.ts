@@ -10,6 +10,8 @@ export const user: components["schemas"]["UserMe"] = {
   full_name: "Khách Kiểm Thử",
   email: "account03@example.test",
   email_verified: false,
+  has_password: true,
+  linked_providers: [],
   phone: "0901234567",
   role: "CUSTOMER",
   status: "ACTIVE",
