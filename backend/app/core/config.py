@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     gcs_credentials_path: str = ""
     ollama_url: str = ""
     ollama_model: str = "veloaxis-ai:latest"
+    provinces_api_url: str = "https://provinces.open-api.vn/api/v2/?depth=2"
+    provinces_timeout_seconds: float = 6
+    provinces_cache_ttl_seconds: int = 86400
 
     public_api_url: str = ""
     public_web_url: str = ""

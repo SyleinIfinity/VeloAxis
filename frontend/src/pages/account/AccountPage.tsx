@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   Link,
   useLocation,
@@ -7,10 +8,11 @@ import {
 } from "react-router";
 import {
   updateMeAccount,
+  fetchMe,
   type DefaultAddress,
   type UserMe,
 } from "../../features/auth/api";
-import { useAuth } from "../../features/auth/AuthContext";
+import { AUTH_ME_QUERY_KEY, useAuth } from "../../features/auth/AuthContext";
 import { returnPath } from "../../features/auth/returnPath";
 import { ApiError } from "../../shared/api/client";
 import { FormField } from "../../shared/ui/FormField";
@@ -254,6 +256,13 @@ function ProfileForm({ user }: { user: UserMe }) {
 
 export function AccountPage() {
   const user = useOutletContext<UserMe>();
+  // Login's initial UserMe does not hydrate addresses; refresh the shared /me cache.
+  useQuery({
+    queryKey: AUTH_ME_QUERY_KEY,
+    queryFn: fetchMe,
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const from = returnPath(state, searchParams);

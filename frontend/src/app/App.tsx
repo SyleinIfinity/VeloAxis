@@ -8,6 +8,10 @@ import { StorefrontLayout } from "../layouts/StorefrontLayout";
 import { AccountPage } from "../pages/account/AccountPage";
 import { OrderDetailPage } from "../pages/account/OrderDetailPage";
 import { OrdersPage } from "../pages/account/OrdersPage";
+import { AddressesPage } from "../pages/account/AddressesPage";
+import { FavoritesPage } from "../pages/account/FavoritesPage";
+import { OrderTrackingPage } from "../pages/account/OrderTrackingPage";
+import "../features/account/account-modules.css";
 import { LoginPage } from "../pages/auth/LoginPage";
 import { RegisterPage } from "../pages/auth/RegisterPage";
 import { CheckoutPage } from "../pages/checkout/CheckoutPage";
@@ -21,23 +25,6 @@ import { NotFound } from "../shared/ui/States";
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
 });
-
-function AccountSectionPlaceholder({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <>
-      <h1 className="account-heading">{title}</h1>
-      <section className="profile-card">
-        <p>{description}</p>
-      </section>
-    </>
-  );
-}
 
 export function App() {
   return (
@@ -55,26 +42,14 @@ export function App() {
               </Route>
               <Route path="account" element={<AccountLayout />}>
                 <Route index element={<AccountPage />} />
-                <Route
-                  path="address"
-                  element={
-                    <AccountSectionPlaceholder
-                      title="Sổ địa chỉ"
-                      description="Quản lý địa chỉ giao hàng đang được kết nối."
-                    />
-                  }
-                />
+                <Route path="address" element={<AddressesPage />} />
                 <Route path="orders" element={<OrdersPage />} />
                 <Route path="orders/:id" element={<OrderDetailPage />} />
                 <Route
-                  path="favorites"
-                  element={
-                    <AccountSectionPlaceholder
-                      title="Sản phẩm yêu thích"
-                      description="Danh sách sản phẩm yêu thích đang được kết nối."
-                    />
-                  }
+                  path="orders/:id/tracking"
+                  element={<OrderTrackingPage />}
                 />
+                <Route path="favorites" element={<FavoritesPage />} />
               </Route>
               <Route path="checkout" element={<CheckoutPage />} />
               <Route

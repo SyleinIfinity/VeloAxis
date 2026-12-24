@@ -135,13 +135,24 @@
   color: var(--color-muted);
 }
 
-.order-badges :is([data-status="PENDING_PAYMENT"], [data-status="PENDING"], [data-status="REVIEW_REQUIRED"]),
+.order-badges
+  :is(
+    [data-status="PENDING_PAYMENT"],
+    [data-status="PENDING"],
+    [data-status="REVIEW_REQUIRED"]
+  ),
 .order-note {
   background: #fff7ed;
   color: #9a3412;
 }
 
-.order-badges :is([data-status="PROCESSING"], [data-status="CONFIRMED"], [data-status="PREPARING"], [data-status="SHIPPING"]) {
+.order-badges
+  :is(
+    [data-status="PROCESSING"],
+    [data-status="CONFIRMED"],
+    [data-status="PREPARING"],
+    [data-status="SHIPPING"]
+  ) {
   background: #eff6ff;
   color: #1e40af;
 }
@@ -229,7 +240,7 @@
   padding-bottom: 0;
 }
 
-.order-timeline li:last-child::after {
+.order-timeline li:first-child::after {
   background: var(--color-brand);
   box-shadow: 0 0 0 4px #ffedd5;
 }
@@ -284,6 +295,68 @@
 
 .reorder-dialog .button {
   width: 100%;
+}
+
+.order-tabs {
+  display: flex;
+  overflow-x: auto;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  background: white;
+  margin-bottom: 12px;
+}
+.order-tabs button {
+  flex: 1;
+  white-space: nowrap;
+  padding: 16px 12px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 14px;
+}
+.order-tabs [aria-pressed="true"] {
+  color: #c34204;
+  font-weight: 700;
+  border-bottom-color: var(--color-brand);
+}
+.order-search {
+  display: flex;
+  border: 1px solid var(--color-line);
+  border-radius: 9px;
+  padding: 8px;
+  margin-bottom: 20px;
+  background: white;
+  min-width: 0;
+}
+.order-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+}
+.order-search button {
+  border: 0;
+  border-left: 1px solid var(--color-line);
+  padding: 8px 12px;
+  background: transparent;
+  color: #bb3b00;
+  font-weight: 600;
+}
+.order-card-actions {
+  justify-content: flex-end;
+  margin-block: 12px;
+}
+.order-card-actions .button {
+  padding: 10px 14px;
+  font-size: 13px;
+}
+.tracking-package .order-product img {
+  width: 80px;
 }
 
 @media (min-width: 768px) {

@@ -40,3 +40,36 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm test
+  account-task03:
+    runs-on: ubuntu-latest
+    env:
+      ACCOUNT_E2E_DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25434/veloaxis_account03_e2e_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: veloaxis_account03_e2e_test
+          POSTGRES_USER: veloaxis_test
+          POSTGRES_PASSWORD: veloaxis_local_only
+        ports:
+          - 25434:5432
+        options: >-
+          --health-cmd "pg_isready -U veloaxis_test -d veloaxis_account03_e2e_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: astral-sh/setup-uv@v7
+      - run: npm --prefix frontend ci
+      - working-directory: backend
+        run: uv sync --locked
+      - working-directory: tests/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm test -- --config=playwright.account.config.ts
+          npm test -- --config=playwright.account-live.config.ts

@@ -7,7 +7,11 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 export default defineConfig({
   testDir: "./specs",
-  testIgnore: externalBaseUrl ? "**/storefront-preview.spec.ts" : undefined,
+  // Live account tests have their own isolated database/server configuration.
+  testIgnore: [
+    "**/account-live.spec.ts",
+    ...(externalBaseUrl ? ["**/storefront-preview.spec.ts"] : []),
+  ],
   use: {
     baseURL,
     launchOptions: { executablePath: process.env.E2E_CHROMIUM_EXECUTABLE },

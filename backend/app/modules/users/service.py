@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.modules.users import repository as user_repo
+from app.modules.users.account_service import get_default_address
 from app.modules.users.models import User
 from app.modules.users.schemas import DefaultAddress, UpdateMeRequest, UserMe
 
@@ -84,7 +85,7 @@ def get_me(db: Session, user: User) -> UserMe:
         user,
         account_status=account_status,
         avatar_url=None,
-        default_address=None,
+        default_address=get_default_address(db, user.id),
     )
 
 

@@ -18,10 +18,13 @@ function ProductLink({
   return (
     <Link
       className={className}
-      to={`/products/${line.product_slug}?${search}`}
+      to={`/products/${encodeURIComponent(line.product_slug)}?${search}`}
       onClick={() => {
         // Trang sản phẩm phải tải lại giá và tồn, kể cả khi vừa xem SKU này.
-        client.removeQueries({ queryKey: ["product", line.product_slug], exact: true });
+        client.removeQueries({
+          queryKey: ["product", line.product_slug],
+          exact: true,
+        });
       }}
     >
       {children}
@@ -35,14 +38,18 @@ export function Reorder({ items }: Pick<Order, "items">) {
   if (items.length === 1)
     return (
       <ProductLink line={items[0]} className="button primary">
-        Đặt lại
+        Mua lại
       </ProductLink>
     );
 
   return (
     <>
-      <button type="button" className="button primary" onClick={() => dialog.current?.showModal()}>
-        Đặt lại
+      <button
+        type="button"
+        className="button primary"
+        onClick={() => dialog.current?.showModal()}
+      >
+        Mua lại
       </button>
       <dialog
         className="order-dialog reorder-dialog"
@@ -52,7 +59,8 @@ export function Reorder({ items }: Pick<Order, "items">) {
       >
         <h2 id="reorder-title">Chọn sản phẩm đặt lại</h2>
         <p id="reorder-description">
-          Chọn từng sản phẩm để xem giá và tình trạng hàng hiện tại trước khi mua.
+          Chọn từng sản phẩm để xem giá và tình trạng hàng hiện tại trước khi
+          mua.
         </p>
         <ul>
           {items.map((line) => (
@@ -61,14 +69,22 @@ export function Reorder({ items }: Pick<Order, "items">) {
                 <ProductImage src={line.image} alt="" />
                 <span>
                   <strong>{line.product_name}</strong>
-                  <span>{[line.color, line.size, line.sku].filter(Boolean).join(" · ")}</span>
+                  <span>
+                    {[line.color, line.size, line.sku]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
                 </span>
                 <span aria-hidden="true">→</span>
               </ProductLink>
             </li>
           ))}
         </ul>
-        <button type="button" className="button subtle" onClick={() => dialog.current?.close()}>
+        <button
+          type="button"
+          className="button subtle"
+          onClick={() => dialog.current?.close()}
+        >
           Đóng
         </button>
       </dialog>
