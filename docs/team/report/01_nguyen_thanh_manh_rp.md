@@ -1,6 +1,6 @@
-# 02 · Nguyễn Thành Mạnh — Khởi tạo cơ sở dữ liệu CloudDB (PostgreSQL)
+# 01 · Nguyễn Thành Mạnh — Khởi tạo cơ sở dữ liệu CloudDB (PostgreSQL)
 
-[Nhiệm vụ 02](https://www.google.com/search?q=..%2Fmission%2F02-nguyen-thanh-manh.md) · Nhánh hoặc PR: `<điền nhánh/PR>`
+[Nhiệm vụ 01](https://www.google.com/search?q=..%2Fmission%2F02-nguyen-thanh-manh.md) · Nhánh hoặc PR: `feature/02-nguyen-thanh-manh-cloudDB`
 
 ## Đã làm
 
