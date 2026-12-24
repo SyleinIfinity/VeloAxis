@@ -1,4 +1,3 @@
-import { isLocalAccount } from "../../auth/LocalAccount";
 import { isLocalCatalog } from "../../catalog/api/repository";
 import type {
   CartLine,
@@ -26,12 +25,12 @@ export interface OrderRepository {
   cancel: (orderId: string) => Promise<Order>;
 }
 
-export const isLocalOrders = isLocalAccount && isLocalCatalog;
+export const isLocalOrders = isLocalCatalog;
 
 export function getOrderRepository(
   owner: Owner,
   scenario?: string,
 ): OrderRepository {
   if (!isLocalOrders) throw new Error("Đơn hàng chưa được kết nối API.");
-  return createLocalOrderRepository(owner, scenario, owner.id === "local-password");
+  return createLocalOrderRepository(owner, scenario, false);
 }

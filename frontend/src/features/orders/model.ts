@@ -58,6 +58,8 @@ export interface Order extends Quote {
   created_at: string;
   payment_deadline: string;
   payment_status: PaymentStatus;
+  payment_method?: "stripe" | "cod";
+  stripe_mode?: string | null;
   paid_at?: string;
   history: { status: OrderStatus; at: string }[];
   checkout_eligible: boolean;

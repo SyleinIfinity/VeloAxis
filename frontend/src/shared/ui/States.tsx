@@ -1,11 +1,17 @@
 import { Link } from "react-router";
-export function ErrorState({ retry }: { retry: () => void }) {
+export function ErrorState({
+  retry,
+  title = "Chưa tải được sản phẩm",
+}: {
+  retry: () => void;
+  title?: string;
+}) {
   return (
     <div className="state-panel" role="alert">
       <span className="state-symbol" aria-hidden="true">
         !
       </span>
-      <h2>Chưa tải được sản phẩm</h2>
+      <h2>{title}</h2>
       <p>Vui lòng thử lại sau ít phút.</p>
       <button className="button primary" onClick={retry}>
         Thử lại
@@ -25,9 +31,9 @@ export function NotFound() {
     </div>
   );
 }
-export function Loading() {
+export function Loading({ label = "Đang tải sản phẩm" }: { label?: string }) {
   return (
-    <div className="skeleton-grid" role="status" aria-label="Đang tải sản phẩm">
+    <div className="skeleton-grid" role="status" aria-label={label}>
       {[1, 2, 3].map((i) => (
         <div key={i} className="skeleton" />
       ))}
