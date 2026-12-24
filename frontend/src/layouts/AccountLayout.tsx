@@ -27,7 +27,13 @@ export function AccountLayout() {
   }
 
   if (!user) {
-    return <Navigate to="/login" state={{ from: pathname + search }} replace />;
+    return (
+      <Navigate
+        to="/login"
+        state={loggingOut ? undefined : { from: pathname + search }}
+        replace
+      />
+    );
   }
 
   async function handleLogout() {
