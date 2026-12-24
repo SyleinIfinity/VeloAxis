@@ -1,4 +1,5 @@
-﻿import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import {
   isLocalAccount,
@@ -20,11 +21,8 @@ import { CatalogPage } from "../pages/storefront/CatalogPage";
 import { HomePage } from "../pages/storefront/HomePage";
 import { ProductDetailPage } from "../pages/storefront/ProductDetailPage";
 import { NotFound } from "../shared/ui/States";
-import { AdminProvider } from "../features/admin/store/AdminStore";
-import { AdminLayout } from "../layouts/admin/AdminLayout";
-import { AssistantPage, BrandsPage, CategoriesPage, DashboardPage, OrderDetailPage as AdminOrderDetailPage, OrdersPage as AdminOrdersPage, ProductsPage } from "../pages/admin/AdminPages";
-import { ProductFormPage } from "../pages/admin/ProductFormPage";
-import { AdminNotFound } from "../pages/admin/AdminNotFound";
+
+const AdminRoutes = lazy(() => import("./AdminRoutes"));
 
 const client = new QueryClient({
   defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
@@ -64,18 +62,16 @@ export function App() {
               )}
               <Route path="*" element={<NotFound />} />
             </Route>
-            <Route path="admin" element={<AdminProvider><AdminLayout /></AdminProvider>}>
-              <Route index element={<DashboardPage />} />
-              <Route path="categories" element={<CategoriesPage />} />
-              <Route path="brands" element={<BrandsPage />} />
-              <Route path="products" element={<ProductsPage />} />
-              <Route path="products/new" element={<ProductFormPage />} />
-              <Route path="products/:id" element={<ProductFormPage />} />
-              <Route path="orders" element={<AdminOrdersPage />} />
-              <Route path="orders/:id" element={<AdminOrderDetailPage />} />
-              <Route path="assistant" element={<AssistantPage />} />
-              <Route path="*" element={<AdminNotFound />} />
-            </Route>
+            <Route
+              path="admin/*"
+              element={
+                <Suspense
+                  fallback={<div role="status">Đang tải khu vực quản trị...</div>}
+                >
+                  <AdminRoutes />
+                </Suspense>
+              }
+            />
           </Routes>
         </BrowserRouter>
       </LocalAccountProvider>

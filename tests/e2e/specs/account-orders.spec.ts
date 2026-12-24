@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 const list = "/account/orders";
 
 async function login(page: Page, path = list) {
-  await page.goto(path);
+  await page.goto(path, { waitUntil: "domcontentloaded" });
   await expect(page).toHaveURL(/\/login$/);
   await page.getByLabel("Tên đăng nhập").fill("demo");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("VeloAxis123!");

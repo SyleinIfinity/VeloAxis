@@ -264,7 +264,7 @@ for (const width of [320, 390, 768, 1440]) {
 test("home hides empty collections and shows a retry when the catalog fails", async ({
   page,
 }) => {
-  const fixtures = "**/features/catalog/fixtures/products.ts";
+  const fixtures = "**/features/catalog/fixtures/products.ts*";
   await page.route(fixtures, (route) =>
     route.fulfill({
       contentType: "application/javascript",
@@ -286,7 +286,7 @@ test("home hides empty collections and shows a retry when the catalog fails", as
   ).toBeVisible();
   await page.unroute(fixtures);
   await page.route(fixtures, (route) => route.abort());
-  await page.reload();
+  await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByRole("alert")).toContainText("Chưa tải được sản phẩm");
   await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
 });

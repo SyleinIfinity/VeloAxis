@@ -102,13 +102,13 @@ test("loading and data-source failure are distinct from empty stock", async ({
     release = resolve;
   });
   await page.route(
-    "**/features/catalog/fixtures/products.ts",
+    "**/features/catalog/fixtures/products.ts*",
     async (route) => {
       await blocked;
       await route.abort();
     },
   );
-  await page.goto("/products");
+  await page.goto("/products", { waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("status", { name: "Đang tải sản phẩm" }),
   ).toBeVisible();
