@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
-import { isLocalAccount } from "../features/auth/LocalAccount";
+import { useAuth } from "../features/auth/AuthContext";
 import { isLocalCatalog } from "../features/catalog/api/repository";
 
 const shopLinks = [
@@ -19,6 +19,7 @@ function StoreLogo() {
 }
 
 export function StorefrontLayout() {
+  const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
@@ -58,7 +59,7 @@ export function StorefrontLayout() {
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
-      {(isLocalCatalog || isLocalAccount) && (
+      {isLocalCatalog && (
         <div className="demo-strip">Bản xem trước dùng dữ liệu mẫu</div>
       )}
       <header className="site-header">
@@ -106,7 +107,7 @@ export function StorefrontLayout() {
             }
           >
             <span className="account-icon" aria-hidden="true" />
-            Tài khoản
+            {user ? user.full_name : "Tài khoản"}
           </Link>
         </div>
       </header>

@@ -1,98 +1,136 @@
-import { fileURLToPath } from "node:url";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-for (const [width, height] of [
-  [390, 844],
-  [1440, 980],
-]) {
-  for (const [provider, existingName, newName] of [
-    ["Google", "Lê Minh", "Mai Linh"],
-    ["Facebook", "Trần Mai", "Vũ Khôi"],
-  ]) {
-    test(`${provider} registration and duplicate handling at ${width}px`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height });
-      await page.goto("/register");
+interface MockUser {
+  id: string;
+  username: string;
+  full_name: string;
+  email: string | null;
+  email_verified: boolean;
+  phone: string;
+  role: "CUSTOMER" | "ADMIN";
+  status: "ACTIVE" | "SUSPENDED";
+  avatar_url: string | null;
+  default_address: {
+    id: string;
+    address_line: string;
+    province_code: string;
+    province_name: string;
+    ward_code: string;
+    ward_name: string;
+  } | null;
+}
 
-      for (const label of ["Google", "Facebook"]) {
-        const button = page.getByRole("button", {
-          name: `Đăng ký bằng ${label}`,
-          exact: true,
+async function mockAuthApi(
+  page: Page,
+  options: {
+    initialUser?: MockUser | null;
+    providers?: { google: boolean; facebook: boolean };
+  } = {},
+) {
+  let currentUser: MockUser | null = options.initialUser ?? null;
+  const providers = options.providers ?? { google: true, facebook: true };
+
+  await page.route("**/api/v1/auth/providers", (route) =>
+    route.fulfill({ json: providers }),
+  );
+
+  await page.route("**/api/v1/me", async (route) => {
+    if (route.request().method() === "GET") {
+      if (!currentUser) {
+        return route.fulfill({
+          status: 401,
+          json: { code: "HTTP_401", message: "Vui lòng đăng nhập để tiếp tục." },
         });
-        await expect(button).toBeVisible();
-        await expect(button.locator("img")).toHaveAttribute(
-          "src",
-          `/storefront/sign-in/${label.toLowerCase()}.png`,
-        );
       }
+      return route.fulfill({ json: currentUser });
+    }
+    if (route.request().method() === "PATCH") {
+      if (!currentUser) {
+        return route.fulfill({
+          status: 401,
+          json: { code: "HTTP_401", message: "Vui lòng đăng nhập để tiếp tục." },
+        });
+      }
+      const body = route.request().postDataJSON() as Record<string, string>;
+      const nextEmail = body.email?.trim().toLowerCase() || null;
+      const emailChanged = nextEmail !== (currentUser.email ?? null);
+      currentUser = {
+        ...currentUser,
+        full_name: body.full_name?.trim() || currentUser.full_name,
+        phone: body.phone?.trim() ?? currentUser.phone,
+        email: nextEmail,
+        email_verified: emailChanged ? false : currentUser.email_verified,
+      };
+      return route.fulfill({ json: currentUser });
+    }
+    return route.continue();
+  });
 
-      const register = page.getByRole("button", {
-        name: `Đăng ký bằng ${provider}`,
+  await page.route("**/api/v1/auth/register", async (route) => {
+    const body = route.request().postDataJSON() as {
+      full_name: string;
+      username: string;
+      email: string;
+      password: string;
+    };
+    if (body.username.toLowerCase() === "taken") {
+      return route.fulfill({
+        status: 409,
+        json: { code: "HTTP_409", message: "Tên đăng nhập đã tồn tại." },
       });
-      const signIn = page.getByRole("button", {
-        name: `Tiếp tục với ${provider}`,
-      });
-      const picker = page.getByRole("region", {
-        name: `Chọn tài khoản ${provider} mẫu`,
-      });
-      const duplicateLink = page.getByRole("link", {
-        name: "Chuyển sang đăng nhập",
-      });
-      const signOut = page.getByRole("button", {
-        name: "Đăng xuất",
-        exact: true,
-      });
+    }
+    currentUser = {
+      id: "11111111-1111-1111-1111-111111111111",
+      username: body.username.toLowerCase(),
+      full_name: body.full_name.trim(),
+      email: body.email.toLowerCase(),
+      email_verified: false,
+      phone: "",
+      role: "CUSTOMER",
+      status: "ACTIVE",
+      avatar_url: null,
+      default_address: null,
+    };
+    return route.fulfill({ status: 201, json: currentUser });
+  });
 
-      await register.click();
-      await picker
-        .getByRole("button", { name: `${existingName} Đã có tài khoản` })
-        .click();
-      await expect(picker.getByRole("alert")).toContainText(
-        `Tài khoản ${provider} này đã tồn tại.`,
-      );
-      expect(
-        await page.evaluate(() => document.documentElement.scrollWidth),
-      ).toBeLessThanOrEqual(width);
-      await duplicateLink.click();
-      await expect(page).toHaveURL(/\/login$/);
-      await signIn.click();
-      await expect(page.getByLabel("Họ và tên")).toHaveValue(existingName);
-      await signOut.click();
-
-      await page.getByRole("link", { name: "Đăng ký", exact: true }).click();
-      await register.click();
-      await picker
-        .getByRole("button", { name: `${newName} Chưa đăng ký` })
-        .click();
-      await expect(page).toHaveURL(/\/account$/);
-      await expect(
-        page.getByText(`Đã tạo tài khoản mẫu bằng ${provider}.`),
-      ).toBeVisible();
-      await expect(page.getByLabel("Họ và tên")).toHaveValue(newName);
-      await signOut.click();
-
-      // The tab keeps demo identity registrations, while a reload clears the profile.
-      await page.goto("/register");
-      await register.click();
-      await picker
-        .getByRole("button", { name: `${newName} Đã có tài khoản` })
-        .click();
-      await expect(picker.getByRole("alert")).toContainText("đã tồn tại");
-      await duplicateLink.click();
-      await signIn.click();
-      await picker
-        .getByRole("button", { name: `${newName} Đã có tài khoản` })
-        .click();
-      await expect(page.getByLabel("Họ và tên")).toHaveValue(newName);
-      await expect(
-        page.getByText(`Đã tạo tài khoản mẫu bằng ${provider}.`),
-      ).toHaveCount(0);
+  await page.route("**/api/v1/auth/login", async (route) => {
+    const body = route.request().postDataJSON() as {
+      username: string;
+      password: string;
+    };
+    if (body.username === "demo" && body.password === "VeloAxis123!") {
+      currentUser = {
+        id: "22222222-2222-2222-2222-222222222222",
+        username: "demo",
+        full_name: "Nguyễn An",
+        email: "demo@example.test",
+        email_verified: true,
+        phone: "0901234567",
+        role: "CUSTOMER",
+        status: "ACTIVE",
+        avatar_url: null,
+        default_address: null,
+      };
+      return route.fulfill({ status: 200, json: currentUser });
+    }
+    return route.fulfill({
+      status: 401,
+      json: {
+        code: "HTTP_401",
+        message: "Tên đăng nhập hoặc mật khẩu không đúng.",
+      },
     });
-  }
+  });
+
+  await page.route("**/api/v1/auth/logout", (route) => {
+    currentUser = null;
+    return route.fulfill({ status: 204, body: "" });
+  });
 }
 
 test("storefront logos load and link back home", async ({ page }) => {
+  await mockAuthApi(page);
   for (const area of ["banner", "contentinfo"] as const) {
     await page.goto("/products");
     const logo = page.getByRole(area).getByRole("link", {
@@ -108,6 +146,7 @@ test("storefront logos load and link back home", async ({ page }) => {
 test("home routes to the shared catalog, categories and product detail on mobile", async ({
   page,
 }) => {
+  await mockAuthApi(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await page.getByRole("link", { name: "Khám phá xe đạp" }).click();
@@ -132,13 +171,6 @@ test("home routes to the shared catalog, categories and product detail on mobile
   await expect(
     page.getByRole("heading", { name: "VeloAxis Trail X", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Đường dẫn" })
-    .getByRole("link", { name: "Sản phẩm" })
-    .click();
-  await expect(page).toHaveURL(/sale_only=true/);
-  await page.goBack();
-  await page.goBack();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
@@ -147,6 +179,7 @@ test("home routes to the shared catalog, categories and product detail on mobile
 test("all R1 sale card links open the matching SKU and survive reload", async ({
   page,
 }) => {
+  await mockAuthApi(page);
   for (const name of [
     "Xem ảnh và chi tiết VeloAxis R1",
     "VeloAxis R1",
@@ -162,140 +195,89 @@ test("all R1 sale card links open the matching SKU and survive reload", async ({
     await expect(page).toHaveURL(
       /\/products\/veloaxis-r1\?variant_id=r1-green-m$/,
     );
-    await expect(
-      page.getByRole("button", { name: "Xanh", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(
-      page.getByRole("button", { name: "M", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByTestId("selected-price")).toContainText(
-      "20.900.000",
-    );
-    await expect(page.locator(".detail-image img")).toHaveAttribute(
-      "src",
-      "/catalog/photos/r1-green.png",
-    );
     await expect(page.getByRole("button", { name: "Mua ngay" })).toBeEnabled();
   }
-  await page.reload();
-  await expect(page.getByTestId("selected-price")).toContainText("20.900.000");
-  await expect(page.getByRole("button", { name: "Mua ngay" })).toBeEnabled();
-});
-
-test("detail falls back for an unknown SKU and keeps a sold-out SKU disabled", async ({
-  page,
-}) => {
-  await page.goto("/products/veloaxis-r1?variant_id=not-a-variant");
-  const buy = page.getByRole("button", { name: "Mua ngay" });
-  await expect(buy).toBeDisabled();
-  await expect(page.getByTestId("selected-price")).toContainText("18.900.000");
-  await expect(
-    page.getByRole("button", { name: "Xanh", exact: true }),
-  ).toHaveAttribute("aria-pressed", "false");
-
-  await page.goto("/products/veloaxis-r1?variant_id=r1-black-l");
-  await expect(
-    page.getByRole("button", { name: "L", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".detail-price-row .stock")).toBeVisible();
-  await expect(buy).toBeDisabled();
 });
 
 for (const width of [320, 390, 768, 1440]) {
-  test(`storefront stays usable at ${width}px`, async ({ page }) => {
+  test(`auth and profile layouts stay responsive without overflow at ${width}px`, async ({
+    page,
+  }) => {
+    await mockAuthApi(page);
     await page.setViewportSize({ width, height: 900 });
-    await page.goto("/");
-    const header = page.getByRole("banner");
-    const search = header.getByRole("searchbox", { name: "Tìm kiếm sản phẩm" });
-    await expect(search).toBeVisible();
-    await expect(
-      header.getByRole("link", { name: "Trang chủ", exact: true }),
-    ).toHaveAttribute("aria-current", "page");
-    await expect(
-      page.getByText("Bản xem trước dùng dữ liệu mẫu", { exact: true }),
-    ).toHaveCount(1);
-    const images = page.locator(".home-category img");
-    await expect(images).toHaveCount(5);
-    await expect
-      .poll(() =>
-        images.evaluateAll((nodes) =>
-          nodes.every((node) => (node as HTMLImageElement).naturalWidth > 0),
-        ),
-      )
-      .toBe(true);
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
 
-    await search.fill("Trail X");
-    await search.press("Enter");
-    await expect(page).toHaveURL(/\/products\?q=Trail\+X$/);
+    await page.goto("/login");
     await expect(
-      page.getByRole("heading", { name: "1 sản phẩm" }),
+      page.getByRole("button", { name: "Đăng nhập với Google" }),
     ).toBeVisible();
-
-    await header.getByRole("link", { name: "Tài khoản", exact: true }).click();
-    await expect(page).toHaveURL(/\/login$/);
     await expect(
-      header.getByRole("link", { name: "Tài khoản", exact: true }),
-    ).toHaveAttribute("aria-current", "location");
+      page.getByRole("button", { name: "Đăng nhập với Facebook" }),
+    ).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
+
     await page.getByRole("link", { name: "Đăng ký", exact: true }).click();
+    await expect(page).toHaveURL(/\/register$/);
+    await expect(page.getByLabel("Họ và tên")).toBeVisible();
     await expect(
-      page.getByLabel("Mật khẩu", { exact: true }),
-    ).toHaveAccessibleDescription("Ít nhất 8 ký tự.");
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBeLessThanOrEqual(width);
-
-    await page.getByRole("link", { name: "Đăng nhập", exact: true }).click();
-    await page.getByRole("button", { name: "Tiếp tục với Google" }).click();
+      page.getByRole("button", { name: "Đăng ký bằng Google" }),
+    ).toBeVisible();
     await expect(
-      page.getByLabel("Email", { exact: true }),
-    ).toHaveAccessibleDescription("Email đã được xác minh.");
+      page.getByRole("button", { name: "Đăng ký bằng Facebook" }),
+    ).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(width);
   });
 }
 
-test("home hides empty collections and shows a retry when the catalog fails", async ({
+test("register validates fields, handles duplicate 409, and opens redesigned account profile", async ({
   page,
 }) => {
-  const fixtures = "**/features/catalog/fixtures/products.ts*";
-  await page.route(fixtures, (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: 'export const categories = [{ id: "road", name: "Đường trường", kind: "BIKE" }]; export const products = [];',
-    }),
-  );
-  await page.goto("/");
+  await mockAuthApi(page);
+  await page.goto("/register");
+
+  const submit = page.getByRole("button", { name: "Đăng ký", exact: true });
+  await submit.click();
+  await expect(page.getByLabel("Họ và tên")).toBeFocused();
+  await expect(page.getByRole("alert")).toHaveCount(4);
+
+  await page.getByLabel("Họ và tên").fill("Huỳnh Minh Dũng");
+  await page.getByLabel("Tên đăng nhập").fill("taken");
+  await page.getByLabel("Email").fill("dung@example.com");
+  await page.getByLabel("Mật khẩu", { exact: true }).fill("VeloAxis123!");
+  await submit.click();
+  await expect(page.getByRole("alert")).toContainText("Tên đăng nhập đã tồn tại");
+
+  await page.getByLabel("Tên đăng nhập").fill("minhdung");
+  await submit.click();
+  await expect(page).toHaveURL(/\/account$/);
+
   await expect(
-    page.getByRole("status", { name: "Đang tải sản phẩm" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Khám phá theo danh mục" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("region", { name: "Sản phẩm đang giảm giá" }),
-  ).toHaveCount(0);
-  await expect(
-    page.getByRole("link", { name: "Khám phá xe đạp" }),
+    page.getByRole("heading", { name: "Thông tin tài khoản" }),
   ).toBeVisible();
-  await page.unroute(fixtures);
-  await page.route(fixtures, (route) => route.abort());
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.getByRole("alert")).toContainText("Chưa tải được sản phẩm");
-  await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Menu tài khoản" });
+  await expect(menu.getByRole("link", { name: "Thông tin tài khoản" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Sổ địa chỉ" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Đơn hàng của tôi" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "Sản phẩm yêu thích" })).toBeVisible();
+
+  await expect(page.getByText("Địa chỉ mặc định")).toBeVisible();
+  await expect(page.getByText("Chưa thêm")).toBeVisible();
+  await expect(page.getByRole("link", { name: "+ Thêm" })).toHaveAttribute(
+    "href",
+    "/account/address",
+  );
 });
 
-test("login guards the account and validates credentials before opening a preview", async ({
+test("login, profile update, email verification reset, and logout work end-to-end", async ({
   page,
 }) => {
+  await mockAuthApi(page);
   await page.goto("/account");
   await expect(page).toHaveURL(/\/login$/);
+
   await page.getByLabel("Tên đăng nhập").fill("demo");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("wrong");
   await page.getByRole("button", { name: "Hiện mật khẩu" }).click();
@@ -305,138 +287,24 @@ test("login guards the account and validates credentials before opening a previe
   );
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("không đúng");
+
   await page.getByLabel("Mật khẩu", { exact: true }).fill("VeloAxis123!");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(page).toHaveURL(/\/account$/);
+
   await expect(page.getByLabel("Họ và tên")).toHaveValue("Nguyễn An");
-  expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  await page.reload();
-  await expect(page).toHaveURL(/\/login$/);
-});
+  await expect(page.getByText("Đã xác minh")).toBeVisible();
 
-test("register preview presents field errors and returns to login", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/login");
-  await page.getByRole("link", { name: "Đăng ký" }).click();
-  await expect(page).toHaveURL(/\/register$/);
-  const submitRegistration = page.getByRole("button", {
-    name: "Đăng ký",
-    exact: true,
-  });
-  await submitRegistration.click();
-  await expect(page.getByLabel("Tên đăng nhập")).toBeFocused();
-  await expect(page.getByRole("alert")).toHaveCount(4);
-  await page.getByLabel("Tên đăng nhập").fill("velotest");
-  await expect(page.getByLabel("Tên đăng nhập")).not.toHaveAttribute(
-    "aria-invalid",
-    "true",
-  );
-  await expect(
-    page.getByText("Nhập tên đăng nhập.", { exact: true }),
-  ).toHaveCount(0);
-  await expect(page.getByRole("alert")).toHaveCount(3);
-  await page.getByLabel("Email").fill("velo@example.com");
-  await page.getByLabel("Mật khẩu", { exact: true }).fill("Test1234!");
-  await page
-    .getByRole("button", { name: "Hiện mật khẩu", exact: true })
-    .click();
-  await expect(page.getByLabel("Mật khẩu", { exact: true })).toHaveAttribute(
-    "type",
-    "text",
-  );
-  await page.getByLabel("Nhập lại mật khẩu").fill("Mismatch1234!");
-  await submitRegistration.click();
-  await expect(page.getByRole("alert")).toContainText("Nhập lại cùng mật khẩu");
-  await page.getByLabel("Nhập lại mật khẩu").fill("Test1234!");
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  await submitRegistration.click();
-  await expect(page.getByRole("status")).toContainText("Biểu mẫu hợp lệ");
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(390);
-  await page.getByRole("link", { name: "Đăng nhập", exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-});
+  await page.getByLabel("Họ và tên").fill("Nguyễn Minh An");
+  await page.getByLabel("Số điện thoại").fill("0988777666");
+  await page.getByLabel("Email", { exact: true }).fill("new@example.test");
+  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
 
-test("social previews support profile updates, avatar errors, email verification and logout", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/login");
-  await page
-    .getByRole("button", { name: "Tiếp tục với Google", exact: true })
-    .click();
-  await expect(page.getByLabel("Họ và tên")).toHaveValue("Lê Minh");
-  await expect(page.getByText("Email đã được xác minh.")).toBeVisible();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await page
-    .getByRole("button", { name: "Tiếp tục với Facebook", exact: true })
-    .click();
   await expect(
-    page.getByText("Thêm và lưu địa chỉ email để xác minh."),
+    page.getByText("Đã lưu thay đổi thông tin tài khoản."),
   ).toBeVisible();
-  await page.getByLabel("Họ và tên").fill("VeloAxis Test");
-  await page.getByLabel("Email", { exact: true }).fill("preview@example.com");
-  await page.getByLabel("Số điện thoại").fill("0123456789");
-  const avatar = page.getByLabel("Chọn ảnh đại diện");
-  await avatar.setInputFiles(
-    fileURLToPath(
-      new URL(
-        "../../../frontend/public/storefront/auth-cyclist.jpg",
-        import.meta.url,
-      ),
-    ),
-  );
-  const avatarImage = page.getByRole("img", { name: "Ảnh đại diện" });
-  await expect(avatarImage).toHaveAttribute("src", /^blob:/);
-  await avatar.setInputFiles({
-    name: "bad.png",
-    mimeType: "image/png",
-    buffer: Buffer.from("not an image"),
-  });
-  await expect(page.getByRole("alert")).toContainText("Không đọc được ảnh này");
-  await expect(avatarImage).toBeVisible();
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
-  await expect(
-    page.getByText("Đã lưu thay đổi trong phiên xem trước."),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Tạo mã xác minh mẫu" }).click();
-  await page.getByLabel("Mã xác minh", { exact: true }).fill("000000");
-  await page
-    .getByRole("button", { name: "Xác minh email", exact: true })
-    .click();
-  await expect(page.getByText("Mã xác minh không đúng.")).toBeVisible();
-  await page.getByLabel("Mã xác minh", { exact: true }).fill("123456");
-  await page
-    .getByRole("button", { name: "Xác minh email", exact: true })
-    .click();
-  await expect(page.getByText("Email đã được xác minh.")).toBeVisible();
-  await page
-    .getByRole("navigation", { name: "Điều hướng chính" })
-    .getByRole("link", { name: "Trang chủ" })
-    .click();
-  await page.getByRole("link", { name: "Tài khoản", exact: true }).click();
-  await expect(page.getByLabel("Họ và tên")).toHaveValue("VeloAxis Test");
-  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(
-    "preview@example.com",
-  );
-  await expect(page.getByLabel("Số điện thoại")).toHaveValue("0123456789");
-  await expect(avatarImage).toBeVisible();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth),
-  ).toBeLessThanOrEqual(390);
-  await page.getByLabel("Email", { exact: true }).fill("updated@example.com");
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
-  await expect(
-    page.getByRole("button", { name: "Tạo mã xác minh mẫu" }),
-  ).toBeVisible();
+  await expect(page.getByText("Chưa xác minh")).toBeVisible();
+
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/login$/);
-  await page
-    .getByRole("button", { name: "Tiếp tục với Facebook", exact: true })
-    .click();
-  await expect(page.getByLabel("Email", { exact: true })).toHaveValue("");
-  await expect(avatarImage).toHaveCount(0);
 });

@@ -17,9 +17,10 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 | Method + path (prefix /api/v1) | Quyền | Input → Output |
 |---|---|---|
 | GET /auth/csrf | Public | → csrf_token (ràng buộc phiên/browser) |
+| POST /auth/register | Public | username, email, password → 201 UserMe (CUSTOMER). Dữ liệu không hợp lệ trả 422, username/email trùng trả 409. |
 | POST /auth/login | Public | username,password → UserMe + session |
-| GET /auth/{provider} | Public | provider GOOGLE/FACEBOOK, return_to allowlist → redirect |
-| GET /auth/{provider}/callback | Public | provider callback → session/redirect |
+| GET /auth/{provider} | Public | Google/Facebook, `intent=login` hoặc `intent=register`, return_to trong danh sách cho phép → redirect |
+| GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký hoặc đăng nhập](integration-design.md#1-auth-googlefacebook) và chuyển hướng |
 | POST /auth/logout | Session | revoke → 204 |
 | GET /me | Session | → UserMe |
 | PATCH /me | Session | full_name,phone → UserMe |
@@ -29,7 +30,27 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 | PATCH /me/avatar | Session | asset_id hoặc null → UserMe |
 | GET /media/{id}/url | Public hoặc session | → URL, expiry nếu được phép |
 
-UserMe: id, username?, full_name,email?, email_verified,phone?,role,status,avatar?. MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client. P1 /auth/register, password/reset, link provider.
+UserMe: id, username?, full_name,email?, email_verified,phone?,role,status,avatar?. MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client. Đổi/reset mật khẩu và liên kết tài khoản để sau.
+
+### Sổ địa chỉ và yêu thích — nhiệm vụ 03 Võ Hoàng Định
+
+Phạm vi được giao tại [Mission 03](../team/mission/03-vo-hoang-dinh.md). Các mutation mới dưới đây và `/orders/{id}/cancel` yêu cầu session cùng header `X-Requested-With: VeloAxis`; kiểm tra Origin khi có và dùng CORS allowlist. Tiếp tục dùng auth/profile của Dũng.
+
+| Method + path | Input → Output |
+|---|---|
+| GET /locations | Public → `Province[] {code,name,wards:[{code,name}]}`; mã tỉnh 2 chữ số, phường 5 chữ số dạng chuỗi. |
+| GET /me/addresses | Session → `AddressDTO[]`, mặc định trước, rồi mới nhất. |
+| POST /me/addresses | `address_line` (3–300), `province_code`, `ward_code` → 201 AddressDTO; địa chỉ đầu tự mặc định. |
+| PUT /me/addresses/{address_id} | Cùng payload thêm → AddressDTO, chỉ chủ sở hữu. |
+| DELETE /me/addresses/{address_id} | → 204; xóa mặc định chuyển sang địa chỉ mới nhất còn lại. |
+| PUT /me/addresses/{address_id}/default | → AddressDTO; khóa user và partial unique index chống nhiều mặc định. |
+| GET /me/favorites | Session → `FavoriteDTO[] {variant_id,product_slug,product_name,color,size,image,unit_price,list_price,in_stock}`. |
+| POST /me/favorites/{variant_id} | → 204, lưu idempotent theo owner/SKU, SKU không tồn tại trả 404. |
+| DELETE /me/favorites/{variant_id} | → 204, bỏ lưu idempotent. |
+
+AddressDTO gồm `id,address_line,province_code,province_name,ward_code,ward_name,is_default,created_at`; GET/PATCH `/me` trả `default_address` tương ứng hoặc null. Danh mục lấy từ `PROVINCES_API_URL` v2 hai cấp (không district), timeout `PROVINCES_TIMEOUT_SECONDS`, cache mỗi process `PROVINCES_CACHE_TTL_SECONDS`. Mã số upstream được pad về chuỗi giữ số 0 đầu; dữ liệu trống/sai cấu trúc/hết cache mà provider lỗi trả 503, không ghi địa chỉ khi không xác minh được. Không gọi provider trong transaction DB.
+
+Theo schema `Createdb.sql` hiện có, tên tỉnh/phường được giữ trong nhãn địa chỉ đầy đủ; favorites lấy giá hiện hành và chỉ công khai `in_stock` (stock trừ giữ hàng `held`), không trả tồn chính xác. Trường image dùng đường dẫn ảnh hiện có; GCS asset-only cần nối dịch vụ media đã xác thực khi tích hợp.
 
 ## 3. Catalog
 
@@ -72,6 +93,16 @@ ProductSummary: id,slug,name,kind,brand,primary_image, price_min/max của SKU k
 | POST /admin/payments/{id}/reconcile | Admin | Đối soát nguồn provider, không tự đặt SUCCEEDED |
 
 Quote không giữ tồn. Order create chốt snapshot server; key lặp cùng payload trả cùng đơn; cùng key khác payload 409. Giá đổi: PRICE_CHANGED + quote mới; tồn thiếu OUT_OF_STOCK; ẩn PRODUCT_UNAVAILABLE. OrderDTO gồm id,number,status,items snapshot, totals, currency, recipient/address, payment_deadline, payment_status, paid_at?, history,cancel/checkout eligibility. Không cho đổi giá/địa chỉ sau tạo. Payment DTO không trả secrets; UI poll GET order.
+
+Hiện thực đọc/hủy của Mission 03 dùng schema local `Createdb.sql`, không thêm migration:
+
+- `GET /orders`: `status`, `q` (mã hoặc tên sản phẩm, không phân biệt dấu/hoa thường), `page>=1`, `page_size=20` (1–100); trả `{items,page,page_size,total}` mới nhất trước. `CONFIRMED`/`PREPARING` lọc `paid,confirmed`; `CANCELLED` gồm `cancelled,expired` để dùng 6 tab UI. Tất cả truy vấn giới hạn owner theo session; chi tiết/hủy khác chủ trả 404.
+- State DB `pending,paid,confirmed,shipping,completed,cancelled,expired` ánh xạ `PENDING_PAYMENT,CONFIRMED,CONFIRMED,SHIPPING,COMPLETED,CANCELLED,EXPIRED`. History mới nhất trước. DTO bổ sung `payment_method` (`stripe|cod`), `stripe_mode` (`mock|test|null`), `paid_at` nullable; deadline COD là chuỗi rỗng.
+- Recipient/address, dòng hàng và giá lấy snapshot đơn. Schema hiện chưa có cột email snapshot; trả `email=""`, không thay bằng email hồ sơ hiện tại. Checkout cần thống nhất bổ sung snapshot qua migration được duyệt nếu yêu cầu email lịch sử.
+- Hủy khóa order → payment → reservations. Chỉ `pending` hoặc COD `confirmed`; đơn đã hủy trả lại trạng thái hiện tại, không thêm history/release lần hai. Chỉ release `held`, không cộng lại tồn on-hand. `sold` hoặc trạng thái giao/hoàn tất/đã thu bị chặn 409.
+- Có payment attempt chưa xác minh đóng (`creating,pending,processing,review_required`, phiên failed còn session hoặc đã có paid_at) → 409 và giữ đơn/giữ hàng. Chấp nhận không có attempt, attempt `cancelled/expired` đã ghi nhận đóng, hoặc `failed` không có session/paid_at. Luồng provider inspect/expire và 202 cần đối soát chờ module Checkout/Payment; không suy đã đóng từ thời gian hoặc redirect.
+- Eligibility phản ánh cả reservation `sold`, không chỉ state đơn/payment. Attempt `failed` còn session hoặc `pending` thiếu session được hiển thị `REVIEW_REQUIRED`, không mở thanh toán lại hoặc cho hủy trước khi đối soát. GET không khóa reservation; thao tác hủy kiểm tra lại dưới khóa.
+- `/orders/{id}/checkout` chưa hiện thực backend trong nhiệm vụ này; giao diện giữ nút thanh toán tiếp và báo chờ kết nối khi endpoint chưa có. Sau tích hợp cần thay adapter tạm bằng generated client của endpoint checkout. Trang tài khoản luôn đọc API; checkout mẫu cũ vẫn tách riêng.
 
 ## 5. Chatbot/report
 

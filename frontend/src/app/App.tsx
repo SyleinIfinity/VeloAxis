@@ -1,22 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
-import {
-  isLocalAccount,
-  LocalAccountProvider,
-} from "../features/auth/LocalAccount";
+import { AuthProvider } from "../features/auth/AuthContext";
 import { isLocalOrders } from "../features/orders/api/repository";
 import { AccountLayout } from "../layouts/AccountLayout";
 import { AuthLayout } from "../layouts/AuthLayout";
 import { StorefrontLayout } from "../layouts/StorefrontLayout";
 import { AccountPage } from "../pages/account/AccountPage";
-import { OrderDetailPage as AccountOrderDetailPage } from "../pages/account/OrderDetailPage";
-import { OrdersPage as AccountOrdersPage } from "../pages/account/OrdersPage";
+import { AddressesPage } from "../pages/account/AddressesPage";
+import { FavoritesPage } from "../pages/account/FavoritesPage";
+import { OrderDetailPage } from "../pages/account/OrderDetailPage";
+import { OrdersPage } from "../pages/account/OrdersPage";
+import { OrderTrackingPage } from "../pages/account/OrderTrackingPage";
+import "../features/account/account-modules.css";
+import { LoginPage } from "../pages/auth/LoginPage";
+import { RegisterPage } from "../pages/auth/RegisterPage";
 import { CheckoutPage } from "../pages/checkout/CheckoutPage";
 import { CheckoutResultPage } from "../pages/checkout/CheckoutResultPage";
 import { MockPaymentPage } from "../pages/checkout/MockPaymentPage";
-import { LoginPage } from "../pages/auth/LoginPage";
-import { RegisterPage } from "../pages/auth/RegisterPage";
 import { CatalogPage } from "../pages/storefront/CatalogPage";
 import { HomePage } from "../pages/storefront/HomePage";
 import { ProductDetailPage } from "../pages/storefront/ProductDetailPage";
@@ -31,7 +32,7 @@ const client = new QueryClient({
 export function App() {
   return (
     <QueryClientProvider client={client}>
-      <LocalAccountProvider>
+      <AuthProvider>
         <BrowserRouter>
           <Routes>
             <Route element={<StorefrontLayout />}>
@@ -40,14 +41,18 @@ export function App() {
               <Route path="products/:slug" element={<ProductDetailPage />} />
               <Route element={<AuthLayout />}>
                 <Route path="login" element={<LoginPage />} />
-                {isLocalAccount && (
-                  <Route path="register" element={<RegisterPage />} />
-                )}
+                <Route path="register" element={<RegisterPage />} />
               </Route>
               <Route path="account" element={<AccountLayout />}>
                 <Route index element={<AccountPage />} />
-                <Route path="orders" element={<AccountOrdersPage />} />
-                <Route path="orders/:id" element={<AccountOrderDetailPage />} />
+                <Route path="address" element={<AddressesPage />} />
+                <Route path="orders" element={<OrdersPage />} />
+                <Route path="orders/:id" element={<OrderDetailPage />} />
+                <Route
+                  path="orders/:id/tracking"
+                  element={<OrderTrackingPage />}
+                />
+                <Route path="favorites" element={<FavoritesPage />} />
               </Route>
               <Route path="checkout" element={<CheckoutPage />} />
               <Route
@@ -66,7 +71,9 @@ export function App() {
               path="admin/*"
               element={
                 <Suspense
-                  fallback={<div role="status">Đang tải khu vực quản trị...</div>}
+                  fallback={
+                    <div role="status">Đang tải khu vực quản trị...</div>
+                  }
                 >
                   <AdminRoutes />
                 </Suspense>
@@ -74,7 +81,7 @@ export function App() {
             />
           </Routes>
         </BrowserRouter>
-      </LocalAccountProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

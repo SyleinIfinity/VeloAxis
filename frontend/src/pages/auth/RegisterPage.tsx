@@ -1,104 +1,165 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import {
-  useLocalAccount,
-  type SocialProvider,
-} from "../../features/auth/LocalAccount";
+  buildOAuthUrl,
+  fetchAuthProviders,
+  registerAccount,
+  type OAuthProvider,
+} from "../../features/auth/api";
+import { useAuth } from "../../features/auth/AuthContext";
 import { PasswordField } from "../../features/auth/PasswordField";
 import { returnPath } from "../../features/auth/returnPath";
-import {
-  SocialAccountPicker,
-  SocialActions,
-} from "../../features/auth/SocialActions";
+import { SocialActions } from "../../features/auth/SocialActions";
+import { ApiError } from "../../shared/api/client";
 import { FormField } from "../../shared/ui/FormField";
 
-const registerFields = [
-  "username",
-  "email",
-  "password",
-  "confirmPassword",
-] as const;
-type RegisterErrors = Partial<Record<(typeof registerFields)[number], string>>;
+const registerFields = ["full_name", "username", "email", "password"] as const;
+type RegisterField = (typeof registerFields)[number];
+type RegisterErrors = Partial<Record<RegisterField, string>>;
+
+const usernamePattern = /^[a-z0-9._-]+$/;
 
 function validateRegistration(form: HTMLFormElement): RegisterErrors {
   const data = new FormData(form);
   const inputEmail = form.elements.namedItem("email") as HTMLInputElement;
-  const password = String(data.get("password"));
+  const fullName = String(data.get("full_name") ?? "").trim();
+  const username = String(data.get("username") ?? "").trim().toLowerCase();
+  const email = String(data.get("email") ?? "").trim();
+  const password = String(data.get("password") ?? "");
   const errors: RegisterErrors = {};
 
-  if (!String(data.get("username")).trim())
-    errors.username = "Nhập tên đăng nhập.";
-  if (!inputEmail.validity.valid) errors.email = "Nhập địa chỉ email hợp lệ.";
-  if (password.length < 8 || !password.trim())
-    errors.password = "Nhập mật khẩu có ít nhất 8 ký tự.";
+  if (fullName.length < 2) {
+    errors.full_name = "Họ và tên phải có ít nhất 2 ký tự.";
+  }
   if (
-    !data.get("confirmPassword") ||
-    data.get("confirmPassword") !== password
+    username.length < 3 ||
+    username.length > 50 ||
+    !usernamePattern.test(username)
   ) {
-    errors.confirmPassword = "Nhập lại cùng mật khẩu.";
+    errors.username =
+      "Tên đăng nhập từ 3–50 ký tự (chữ thường, số, dấu chấm, gạch dưới, gạch nối).";
+  }
+  if (!email || !inputEmail.validity.valid) {
+    errors.email = "Nhập địa chỉ email hợp lệ.";
+  }
+  if (password.length < 8 || !password.trim()) {
+    errors.password = "Mật khẩu phải có ít nhất 8 ký tự.";
   }
   return errors;
 }
 
+function oauthRegisterError(code: string | null, provider: string | null): string {
+  const label =
+    provider === "google"
+      ? "Google"
+      : provider === "facebook"
+        ? "Facebook"
+        : "mạng xã hội";
+  switch (code) {
+    case "identity_exists":
+      return `Tài khoản ${label} này đã được đăng ký.`;
+    case "email_exists":
+      return `Email từ ${label} đã được dùng cho tài khoản khác. Vui lòng đăng nhập bằng tài khoản hiện có.`;
+    case "cancelled":
+      return `Bạn đã hủy đăng ký bằng ${label}.`;
+    case "provider_error":
+    case "failed":
+      return `Không thể hoàn tất đăng ký bằng ${label}. Vui lòng thử lại.`;
+    default:
+      return "";
+  }
+}
+
 export function RegisterPage() {
-  const { profile, getSocialIdentities, registerWithSocial } =
-    useLocalAccount();
-  const [errors, setErrors] = useState<RegisterErrors>({});
+  const { user, setUser } = useAuth();
   const { state } = useLocation();
+  const [searchParams] = useSearchParams();
+  const from = returnPath(state, searchParams);
+  const [errors, setErrors] = useState<RegisterErrors>({});
   const [submitted, setSubmitted] = useState(false);
-  const [validated, setValidated] = useState(false);
-  const [provider, setProvider] = useState<SocialProvider>();
-  const [registeredProvider, setRegisteredProvider] =
-    useState<SocialProvider>();
-  const [socialError, setSocialError] = useState<"exists" | "unavailable">();
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState(() =>
+    oauthRegisterError(
+      searchParams.get("oauth_error"),
+      searchParams.get("provider"),
+    ),
+  );
+
+  const providersQuery = useQuery({
+    queryKey: ["auth", "providers"],
+    queryFn: fetchAuthProviders,
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     document.title = "Đăng ký | VeloAxis";
   }, []);
 
-  function register(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    const nextMessage = oauthRegisterError(
+      searchParams.get("oauth_error"),
+      searchParams.get("provider"),
+    );
+    if (nextMessage) setServerError(nextMessage);
+  }, [searchParams]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting) return;
+
     const form = event.currentTarget;
     const nextErrors = validateRegistration(form);
     const firstError = registerFields.find((field) => nextErrors[field]);
-    if (firstError)
-      (form.elements.namedItem(firstError) as HTMLInputElement).focus();
     setErrors(nextErrors);
     setSubmitted(true);
-    setValidated(!firstError);
+    setServerError("");
+
+    if (firstError) {
+      (form.elements.namedItem(firstError) as HTMLInputElement).focus();
+      return;
+    }
+
+    const data = new FormData(form);
+    setSubmitting(true);
+    try {
+      const created = await registerAccount({
+        full_name: String(data.get("full_name") ?? "").trim(),
+        username: String(data.get("username") ?? "").trim().toLowerCase(),
+        email: String(data.get("email") ?? "").trim().toLowerCase(),
+        password: String(data.get("password") ?? ""),
+      });
+      setUser(created);
+    } catch (err) {
+      setServerError(
+        err instanceof ApiError
+          ? err.message
+          : "Không thể tạo tài khoản. Vui lòng thử lại.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function recheckField(event: FormEvent<HTMLFormElement>) {
-    setValidated(false);
+    setServerError("");
     const input = event.target;
     if (!submitted || !(input instanceof HTMLInputElement)) return;
     const field = registerFields.find((name) => name === input.name);
     if (!field) return;
 
     const nextErrors = validateRegistration(event.currentTarget);
-    setErrors((current) => ({
-      ...current,
-      [field]: nextErrors[field],
-      ...(field === "password" && {
-        confirmPassword: nextErrors.confirmPassword,
-      }),
-    }));
+    setErrors((current) => ({ ...current, [field]: nextErrors[field] }));
   }
 
-  function registerSocial(provider: SocialProvider, id: string) {
-    const result = registerWithSocial(provider, id);
-    if (result === "created") setRegisteredProvider(provider);
-    else setSocialError(result);
+  function handleOAuth(provider: OAuthProvider) {
+    window.location.assign(buildOAuthUrl(provider, "register", from));
   }
 
-  if (profile)
-    return (
-      <Navigate
-        to="/account"
-        replace
-        state={{ registeredProvider, from: returnPath(state) }}
-      />
-    );
+  if (user) return <Navigate to={from ?? "/account"} replace />;
+
+  const providers = providersQuery.data ?? { google: false, facebook: false };
+  const oauthCode = searchParams.get("oauth_error");
 
   return (
     <section className="auth-card" aria-labelledby="register-title">
@@ -106,15 +167,24 @@ export function RegisterPage() {
       <form
         className="account-form"
         noValidate
-        onSubmit={register}
+        onSubmit={(event) => void handleSubmit(event)}
         onChange={recheckField}
       >
+        <FormField
+          label="Họ và tên"
+          name="full_name"
+          autoComplete="name"
+          error={errors.full_name}
+          required
+          disabled={submitting}
+        />
         <FormField
           label="Tên đăng nhập"
           name="username"
           autoComplete="username"
           error={errors.username}
           required
+          disabled={submitting}
         />
         <FormField
           label="Email"
@@ -123,62 +193,49 @@ export function RegisterPage() {
           autoComplete="email"
           error={errors.email}
           required
+          disabled={submitting}
         />
         <PasswordField
           label="Mật khẩu"
           name="password"
           autoComplete="new-password"
-          hint="Ít nhất 8 ký tự."
+          placeholder="Ít nhất 8 ký tự"
           error={errors.password}
           required
+          disabled={submitting}
         />
-        <PasswordField
-          label="Nhập lại mật khẩu"
-          name="confirmPassword"
-          toggleTarget="mật khẩu nhập lại"
-          autoComplete="new-password"
-          error={errors.confirmPassword}
-          required
-        />
-        {validated && (
-          <p className="form-success" role="status">
-            Biểu mẫu hợp lệ. Tạo tài khoản sẽ khả dụng khi kết nối dịch vụ đăng
-            ký.
-          </p>
+        {serverError && (
+          <div className="form-alert" role="alert">
+            {serverError}{" "}
+            {(oauthCode === "identity_exists" ||
+              oauthCode === "email_exists") && (
+              <Link to="/login" state={from ? { from } : state}>
+                Chuyển sang đăng nhập
+              </Link>
+            )}
+          </div>
         )}
-        <button className="button primary">Đăng ký</button>
+        <button className="button primary" disabled={submitting}>
+          {submitting ? "Đang tạo tài khoản..." : "Đăng ký"}
+        </button>
       </form>
+
       <SocialActions
         action="Đăng ký bằng"
-        onChoose={(nextProvider) => {
-          setProvider(nextProvider);
-          setSocialError(undefined);
-        }}
+        providers={providers}
+        onChoose={handleOAuth}
+        disabled={submitting}
       />
-      {provider && (
-        <SocialAccountPicker
-          provider={provider}
-          identities={getSocialIdentities(provider)}
-          onSelect={(id) => registerSocial(provider, id)}
-        >
-          {socialError === "exists" && (
-            <div className="form-alert" role="alert">
-              Tài khoản {provider} này đã tồn tại.{" "}
-              <Link to="/login" state={state}>Chuyển sang đăng nhập</Link>
-            </div>
-          )}
-          {socialError === "unavailable" && (
-            <p className="form-alert" role="alert">
-              Không thể đăng ký tài khoản mẫu này.
-            </p>
-          )}
-        </SocialAccountPicker>
-      )}
-      {socialError !== "exists" && (
-        <p className="auth-switch">
-          Đã có tài khoản? <Link to="/login" state={state}>Đăng nhập</Link>
-        </p>
-      )}
+
+      <p className="auth-switch">
+        Đã có tài khoản?{" "}
+        <Link to="/login" state={from ? { from } : state}>
+          Đăng nhập
+        </Link>
+      </p>
+      <Link className="auth-back" to="/">
+        ← Về trang chủ
+      </Link>
     </section>
   );
 }

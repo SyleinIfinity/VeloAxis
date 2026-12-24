@@ -11,6 +11,7 @@ import { catalogRepository } from "../../features/catalog/api/repository";
 import { money, type Product } from "../../features/catalog/model/catalog";
 import { ProductImage, StockBadge } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading, NotFound } from "../../shared/ui/States";
+import { FavoriteButton } from "../../features/account/FavoriteButton";
 
 export function ProductDetailPage() {
   const { slug = "" } = useParams();
@@ -309,6 +310,7 @@ function ProductDetail({
           >
             Mua ngay <span aria-hidden="true">↗</span>
           </button>
+          <FavoriteButton variantId={selected?.id} />
         </section>
       </div>
       <section className="spec-section">

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { isLocalAccount, useLocalAccount } from "../../features/auth/LocalAccount";
+import { useAuth } from "../../features/auth/AuthContext";
 import { useAdminStore } from "../../features/admin/store/AdminStore";
 import { AdminIcon } from "../../features/admin/components/AdminUI";
 
@@ -19,7 +19,7 @@ function AccessDenied() {
 }
 
 export function AdminLayout() {
-  const { profile, signOut } = useLocalAccount();
+  const { user, isLoading, logout } = useAuth();
   const { resetDemo, orders } = useAdminStore();
   const attentionCount = orders.filter((order) => order.status === "PENDING_PAYMENT" || order.payment_status === "REVIEW_REQUIRED").length;
   const location = useLocation();
@@ -30,20 +30,36 @@ export function AdminLayout() {
   const current = navItems.find((item) => item.end ? location.pathname === item.to : location.pathname.startsWith(item.to));
 
   useEffect(() => {
-    if (profile) sessionStorage.setItem(sessionKey, "active");
-  }, [profile]);
+    if (user) sessionStorage.setItem(sessionKey, "active");
+  }, [user]);
 
   useEffect(() => {
     setMobileOpen(false);
     setAccountOpen(false);
   }, [location.pathname]);
 
-  if (!isLocalAccount) return <div className="admin-access-state"><span className="admin-eyebrow">VELOAXIS ADMIN</span><h1>Chế độ quản trị local chưa được bật</h1><p>Admin bản dữ liệu mẫu chỉ khả dụng trong môi trường phát triển.</p><Link className="admin-button primary" to="/">Về cửa hàng</Link></div>;
-  if (!profile) {
+  if (isLoading) {
+    return (
+      <div className="admin-access-state" role="status">
+        <span className="admin-eyebrow">VELOAXIS ADMIN</span>
+        <p>Đang kiểm tra phiên đăng nhập...</p>
+      </div>
+    );
+  }
+  if (!user) {
     const expired = sessionStorage.getItem(sessionKey) === "active";
     return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}`, reason: expired ? "expired" : "required" }} />;
   }
+  if (user.role !== "ADMIN") {
+    return <div className="admin-denied-wrap"><AccessDenied /></div>;
+  }
   if (isDenied) return <div className="admin-denied-wrap"><AccessDenied /><button className="admin-button" onClick={() => navigate("/admin", { replace: true })}>Quay lại quản trị</button></div>;
+
+  async function handleLogout() {
+    sessionStorage.removeItem(sessionKey);
+    await logout();
+    navigate("/login", { replace: true, state: { from: "/admin" } });
+  }
 
   return (
     <div className="admin-shell">
@@ -59,7 +75,7 @@ export function AdminLayout() {
       <div className="admin-main-column">
         <header className="admin-topbar">
           <div className="admin-topbar-left"><button className="admin-icon-button admin-mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Mở menu"><AdminIcon name="menu" /></button><div className="admin-breadcrumb"><span>Quản trị</span><AdminIcon name="chevron" size={14} /><strong>{current?.label ?? (location.pathname.includes("/products/") ? "Chi tiết sản phẩm" : location.pathname.includes("/orders/") ? "Chi tiết đơn hàng" : "Chi tiết")}</strong></div></div>
-          <div className="admin-topbar-actions"><span className="admin-topbar-date">{new Intl.DateTimeFormat("vi-VN", { dateStyle: "full", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}</span><Link className="admin-icon-button admin-notification" to="/admin/orders" aria-label={`Xem đơn hàng cần xử lý: ${attentionCount}`} title="Đơn hàng cần xử lý"><AdminIcon name="bell" />{attentionCount > 0 && <i />}</Link><div className="admin-account-menu"><button className="admin-account-trigger" onClick={() => setAccountOpen((open) => !open)} aria-expanded={accountOpen}><span className="admin-avatar">{profile.fullName.slice(0, 1).toUpperCase()}</span><span className="admin-account-copy"><strong>{profile.fullName}</strong><small>Quản trị viên</small></span><AdminIcon name="down" size={14} /></button>{accountOpen && <div className="admin-account-dropdown"><div className="admin-account-detail"><strong>{profile.fullName}</strong><small>{profile.email}</small></div><button onClick={() => { setAccountOpen(false); navigate("/admin?access=denied"); }}>Xem trạng thái thiếu quyền</button><button onClick={() => { resetDemo(); setAccountOpen(false); }}>Đặt lại dữ liệu mẫu</button><button className="danger-text" onClick={() => { sessionStorage.removeItem(sessionKey); signOut(); navigate("/login", { replace: true, state: { from: "/admin" } }); }}><AdminIcon name="logout" size={15} /> Đăng xuất</button></div>}</div></div>
+          <div className="admin-topbar-actions"><span className="admin-topbar-date">{new Intl.DateTimeFormat("vi-VN", { dateStyle: "full", timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}</span><Link className="admin-icon-button admin-notification" to="/admin/orders" aria-label={`Xem đơn hàng cần xử lý: ${attentionCount}`} title="Đơn hàng cần xử lý"><AdminIcon name="bell" />{attentionCount > 0 && <i />}</Link><div className="admin-account-menu"><button className="admin-account-trigger" onClick={() => setAccountOpen((open) => !open)} aria-expanded={accountOpen}><span className="admin-avatar">{user.full_name.slice(0, 1).toUpperCase()}</span><span className="admin-account-copy"><strong>{user.full_name}</strong><small>Quản trị viên</small></span><AdminIcon name="down" size={14} /></button>{accountOpen && <div className="admin-account-dropdown"><div className="admin-account-detail"><strong>{user.full_name}</strong><small>{user.email ?? user.username}</small></div><button onClick={() => { setAccountOpen(false); navigate("/admin?access=denied"); }}>Xem trạng thái thiếu quyền</button><button onClick={() => { resetDemo(); setAccountOpen(false); }}>Đặt lại dữ liệu mẫu</button><button className="danger-text" onClick={() => void handleLogout()}><AdminIcon name="logout" size={15} /> Đăng xuất</button></div>}</div></div>
         </header>
         <main className="admin-content"><Outlet /></main>
         <footer className="admin-footer"><span>VeloAxis Admin</span><span>Bản xem trước · Dữ liệu được lưu trong phiên trình duyệt</span></footer>

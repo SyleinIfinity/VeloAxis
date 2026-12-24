@@ -56,6 +56,15 @@ flowchart TD
 
 Thêm suffix dev/demo. VPS đang có Minecraft, tách service user, thư mục, port và giới hạn CPU/RAM. Đo tải trước khi đặt API/worker chung VPS.
 
+### URL dịch vụ đã triển khai
+
+| Thành phần | URL hiện tại | Ghi chú |
+|---|---|---|
+| Backend API | `https://veloaxis-api.liems.io.vn` | API HTTPS trên VM (Nginx proxy `/api/v1/`) |
+| Frontend Web (tên miền chính) | `https://veloaxis.liems.io.vn/` | Cloud Run `veloaxis-web` gắn custom domain |
+| Frontend Web (Cloud Run) | `https://veloaxis-web-375864115023.asia-southeast1.run.app/` | URL mặc định của Cloud Run `veloaxis-web` |
+| Ollama AI (dev) | `https://veloaxis-ai-dev-375864115023.asia-southeast1.run.app` | Private IAM; xem [cấu hình AI](../../infrastructure/cloud-run/ai/README.md) |
+
 AI thử CPU inference: 2 vCPU, 6 GiB RAM, concurrency 1, min instances 0, max 1, timeout 180s; model bake vào image đã pin, kiểm tra cold start, RAM/latency. Nếu không đạt warm target, đánh giá 4 vCPU/8 GiB hoặc cấu hình khác sau benchmark; xác nhận vùng, quota, chi phí. Không đảm bảo free tier/credit đủ.
 
 ## 4. IAM và secrets

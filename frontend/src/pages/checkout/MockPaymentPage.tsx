@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { useLocalAccount } from "../../features/auth/LocalAccount";
+import { useAuth } from "../../features/auth/AuthContext";
 import { money } from "../../features/catalog/model/catalog";
 import "../../features/checkout/checkout.css";
 import { simulatePayment, type Outcome } from "../../features/orders/api/localRepository";
@@ -22,17 +22,23 @@ export function MockPaymentPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { profile } = useLocalAccount();
+  const { user, isLoading } = useAuth();
   const order = useQuery({
-    queryKey: ["orders", "mock", profile?.id, id],
+    queryKey: ["orders", "mock", user?.id, id],
     queryFn: () =>
-      getOrderRepository({ id: profile!.id, email: profile!.email }).getOrder(id),
-    enabled: Boolean(profile),
+      getOrderRepository({ id: user!.id, email: user!.email ?? "" }).getOrder(id),
+    enabled: Boolean(user),
     gcTime: 0,
   });
   const result = `/checkout/result/${id}`;
 
-  if (!profile)
+  if (isLoading)
+    return (
+      <div className="container">
+        <Loading />
+      </div>
+    );
+  if (!user)
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   if (order.isPending)
     return (
@@ -44,7 +50,7 @@ export function MockPaymentPage() {
     return <Navigate to={result} replace />;
 
   function finish(outcome?: Outcome) {
-    if (outcome) simulatePayment(profile!.id, id, outcome);
+    if (outcome) simulatePayment(user!.id, id, outcome);
     queryClient.removeQueries({ queryKey: ["orders"] });
     navigate(result, { replace: true });
   }

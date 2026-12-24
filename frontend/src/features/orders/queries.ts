@@ -3,6 +3,11 @@ import { useEffect } from "react";
 import type { NavigateFunction } from "react-router";
 import { getOrderRepository, type Owner } from "./api/repository";
 import { OrderError, type Order } from "./model";
+import {
+  getAccountOrder,
+  listAccountOrders,
+  type OrderFilters,
+} from "./api/accountApi";
 
 export const listKey = (owner: Owner) => ["orders", "list", owner.id] as const;
 export const detailKey = (owner: Owner, id: string) =>
@@ -12,25 +17,41 @@ export const detailKey = (owner: Owner, id: string) =>
 function useDeadlineRefresh(orders: Order[], refetch: () => Promise<unknown>) {
   const deadline = Math.min(
     ...orders
-      .filter((order) => order.status === "PENDING_PAYMENT" && order.checkout_eligible)
+      .filter(
+        (order) =>
+          order.status === "PENDING_PAYMENT" && order.checkout_eligible,
+      )
       .map((order) => Date.parse(order.payment_deadline))
       .filter((time) => time > Date.now()),
   );
   useEffect(() => {
     if (!Number.isFinite(deadline)) return;
-    const timer = window.setTimeout(() => void refetch(), deadline - Date.now());
+    const timer = window.setTimeout(
+      () => void refetch(),
+      deadline - Date.now(),
+    );
     return () => window.clearTimeout(timer);
   }, [deadline, refetch]);
 }
 
-export function useOrders(owner: Owner) {
+export function useOrders(owner: Owner, filters: OrderFilters) {
   const query = useQuery({
-    queryKey: listKey(owner),
-    queryFn: () => getOrderRepository(owner).listOrders(),
+    queryKey: [...listKey(owner), filters],
+    queryFn: ({ signal }) => listAccountOrders(filters, signal),
     staleTime: 0,
     gcTime: 0,
   });
-  useDeadlineRefresh(query.data ?? [], query.refetch);
+  useDeadlineRefresh(query.data?.items ?? [], query.refetch);
+  return query;
+}
+
+export function useAccountOrder(owner: Owner, id: string) {
+  const query = useQuery({
+    queryKey: [...detailKey(owner, id), "api"],
+    queryFn: ({ signal }) => getAccountOrder(id, signal),
+    staleTime: 0,
+  });
+  useDeadlineRefresh(query.data ? [query.data] : [], query.refetch);
   return query;
 }
 
@@ -45,7 +66,11 @@ export function useOrder(owner: Owner, id: string) {
   return query;
 }
 
-export async function resumePayment(owner: Owner, id: string, navigate: NavigateFunction) {
+export async function resumePayment(
+  owner: Owner,
+  id: string,
+  navigate: NavigateFunction,
+) {
   const session = await getOrderRepository(owner).startCheckout(id);
   if (!session.checkout_url) throw new OrderError("REDIRECT_FAILED");
   if (session.checkout_url.startsWith("/")) navigate(session.checkout_url);

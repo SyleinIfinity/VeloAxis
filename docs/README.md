@@ -73,7 +73,10 @@ Bổ sung theo tiến độ dự án.
 |---|---|
 | `testing/` | Kế hoạch, kịch bản và kết quả kiểm thử |
 | `team/` | Phân công frontend Storefront · [Huỳnh Minh Dũng](team/mission/01-huynh-minh-dung.md) · [Võ Hoàng Định](team/mission/01-vo-hoang-dinh.md) |
-| `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương](team/mission/01-tran-nguyen-thanh-duong.md) |
+| `team/` | Đăng nhập, đăng ký (FE + BE) và hồ sơ tài khoản · [Huỳnh Minh Dũng · 03](team/mission/03-huynh-minh-dung.md) |
+| `team/` | Hoàn thiện trang tài khoản & backend (địa chỉ, đơn hàng, yêu thích) · [Võ Hoàng Định · 03](team/mission/03-vo-hoang-dinh.md) |
+| `team/pages/` | Ảnh chụp giao diện mẫu tham chiếu từ bản lab (`01-home.png` – `21-admin-orders.png`) |
+| `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương · 01](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, Phụ kiện, Khuyến mãi, Giỏ hàng, Checkout)](team/mission/02-tran-nguyen-thanh-duong.md) |
 | `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin](team/mission/01-nguyen-luong-bin.md) |
 | `team/` | Phân công cơ sở dữ liệu Cloud SQL · [Nguyễn Thành Mạnh](team/mission/01-nguyen-thanh-manh.md) |
 | `team/` | Phân công frontend Admin · [Đỗ Thành An](team/mission/01-do-thanh-an.md) |

@@ -1,7 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { mockAccount, user } from "../fixtures/accountApi";
 test("SKU selection updates price/image and gates checkout", async ({
   page,
 }) => {
+  await mockAccount(page, {
+    authenticated: false,
+    profile: { ...user, email_verified: true },
+  });
   await page.goto("/products/veloaxis-r1");
   const buy = page.getByRole("button", { name: "Mua ngay" });
   await expect(buy).toBeDisabled();

@@ -38,5 +38,6 @@ jobs:
           uv sync --locked
           uv run --locked ruff check app alembic scripts tests
           uv run --locked ruff format --check app alembic scripts tests
-          uv run --locked alembic upgrade head
-          uv run --locked pytest tests/unit/test_health.py tests/integration/test_postgres.py
+          # Mission 03 uses Createdb.sql; isolated integration fixtures initialize it.
+          # There are no schema migrations to run for the current baseline.
+          uv run --locked pytest

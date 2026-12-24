@@ -7,7 +7,8 @@ import {
 } from "./model";
 import "./orders.css";
 
-export const cancelPendingMessage = "Yêu cầu hủy đang chờ đối soát. Đơn chưa được hủy.";
+export const cancelPendingMessage =
+  "Yêu cầu hủy đang chờ đối soát. Đơn chưa được hủy.";
 
 const dateTime = new Intl.DateTimeFormat("vi-VN", {
   timeZone: "Asia/Ho_Chi_Minh",
@@ -52,7 +53,11 @@ export function OrderBadges({ order }: { order: Order }) {
       </div>
       <div>
         <dt>Thanh toán</dt>
-        <dd data-status={order.payment_status}>{paymentLabels[order.payment_status]}</dd>
+        <dd data-status={order.payment_status}>
+          {order.payment_method === "cod" && order.payment_status === "PENDING"
+            ? "Thanh toán khi nhận hàng"
+            : paymentLabels[order.payment_status]}
+        </dd>
       </div>
     </dl>
   );
@@ -67,15 +72,25 @@ export function OrderLoading() {
   );
 }
 
-export function OrderLoadError({ error, retry }: { error: Error; retry: () => void }) {
+export function OrderLoadError({
+  error,
+  retry,
+}: {
+  error: Error;
+  retry: () => void;
+}) {
   const missing = error instanceof OrderError && error.code === "NOT_FOUND";
   return (
     <div className="state-panel" role="alert">
       <h2>{missing ? "Không tìm thấy đơn hàng" : "Chưa tải được đơn hàng"}</h2>
       {missing ? (
-        <Link className="button subtle" to="/account/orders">Về danh sách đơn</Link>
+        <Link className="button subtle" to="/account/orders">
+          Về danh sách đơn
+        </Link>
       ) : (
-        <button className="button primary" onClick={retry}>Thử lại</button>
+        <button className="button primary" onClick={retry}>
+          Thử lại
+        </button>
       )}
     </div>
   );
