@@ -137,7 +137,7 @@ function CheckoutForm({
   });
   const [values, setValues] = useState<CheckoutValues>({
     ...emptyForm,
-    full_name: profile.full_name,
+    full_name: profile.full_name ?? "",
     phone: profile.phone,
     ...loadDraft(profile.id, selection),
   });

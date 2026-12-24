@@ -20,7 +20,7 @@ CREATE TABLE public.users (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     username text NOT NULL,
     password text,
-    name text NOT NULL,
+    name text DEFAULT NULL,
     email text,
     phone text DEFAULT ''::text NOT NULL,
     admin boolean DEFAULT false NOT NULL,

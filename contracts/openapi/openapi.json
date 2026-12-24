@@ -79,6 +79,19 @@
         "title": "AddressInput",
         "type": "object"
       },
+      "AuthMessage": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "AuthMessage",
+        "type": "object"
+      },
       "AuthProvidersResponse": {
         "properties": {
           "facebook": {
@@ -95,6 +108,57 @@
           "facebook"
         ],
         "title": "AuthProvidersResponse",
+        "type": "object"
+      },
+      "ChangePasswordRequest": {
+        "properties": {
+          "confirm_password": {
+            "maxLength": 128,
+            "title": "Confirm Password",
+            "type": "string"
+          },
+          "current_password": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          },
+          "new_username": {
+            "anyOf": [
+              {
+                "maxLength": 50,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Username"
+          },
+          "otp_code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Otp Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "otp_code",
+          "new_password",
+          "confirm_password"
+        ],
+        "title": "ChangePasswordRequest",
         "type": "object"
       },
       "DefaultAddress": {
@@ -134,6 +198,20 @@
           "ward_name"
         ],
         "title": "DefaultAddress",
+        "type": "object"
+      },
+      "EmailRequest": {
+        "properties": {
+          "email": {
+            "maxLength": 255,
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "EmailRequest",
         "type": "object"
       },
       "FavoriteDTO": {
@@ -187,6 +265,19 @@
           "in_stock"
         ],
         "title": "FavoriteDTO",
+        "type": "object"
+      },
+      "ForgotPasswordRequest": {
+        "properties": {
+          "email": {
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "ForgotPasswordRequest",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -511,6 +602,20 @@
         "title": "OrderPageDTO",
         "type": "object"
       },
+      "OtpRequest": {
+        "properties": {
+          "otp_code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Otp Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "otp_code"
+        ],
+        "title": "OtpRequest",
+        "type": "object"
+      },
       "Province": {
         "properties": {
           "code": {
@@ -560,15 +665,19 @@
       },
       "RegisterRequest": {
         "properties": {
+          "confirm_password": {
+            "maxLength": 128,
+            "title": "Confirm Password",
+            "type": "string"
+          },
           "email": {
             "maxLength": 255,
             "title": "Email",
             "type": "string"
           },
-          "full_name": {
-            "maxLength": 120,
-            "minLength": 2,
-            "title": "Full Name",
+          "otp_code": {
+            "pattern": "^[0-9]{6}$",
+            "title": "Otp Code",
             "type": "string"
           },
           "password": {
@@ -585,12 +694,41 @@
           }
         },
         "required": [
-          "full_name",
-          "username",
+          "otp_code",
           "email",
-          "password"
+          "username",
+          "password",
+          "confirm_password"
         ],
         "title": "RegisterRequest",
+        "type": "object"
+      },
+      "ResetPasswordRequest": {
+        "properties": {
+          "confirm_password": {
+            "maxLength": 128,
+            "title": "Confirm Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_password",
+          "confirm_password",
+          "token"
+        ],
+        "title": "ResetPasswordRequest",
         "type": "object"
       },
       "ShippingAddressDTO": {
@@ -703,13 +841,35 @@
             "type": "boolean"
           },
           "full_name": {
-            "title": "Full Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Name"
+          },
+          "has_password": {
+            "title": "Has Password",
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "linked_providers": {
+            "items": {
+              "enum": [
+                "google",
+                "facebook"
+              ],
+              "type": "string"
+            },
+            "title": "Linked Providers",
+            "type": "array"
           },
           "phone": {
             "title": "Phone",
@@ -740,6 +900,8 @@
           "id",
           "username",
           "full_name",
+          "has_password",
+          "linked_providers",
           "email",
           "email_verified",
           "phone",
@@ -874,6 +1036,88 @@
         ]
       }
     },
+    "/api/v1/auth/password/forgot": {
+      "post": {
+        "operationId": "forgotPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMessage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forgot Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/v1/auth/password/reset": {
+      "post": {
+        "operationId": "resetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMessage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reset Password",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/providers": {
       "get": {
         "operationId": "getAuthProviders",
@@ -936,6 +1180,47 @@
         ]
       }
     },
+    "/api/v1/auth/register/send-otp": {
+      "post": {
+        "operationId": "sendRegistrationOtp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMessage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Registration Otp",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/api/v1/auth/{provider}": {
       "get": {
         "operationId": "startOAuth",
@@ -961,7 +1246,8 @@
               "default": "login",
               "enum": [
                 "login",
-                "register"
+                "register",
+                "link"
               ],
               "title": "Intent",
               "type": "string"
@@ -1201,6 +1487,24 @@
       },
       "patch": {
         "operationId": "updateMe",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -1499,6 +1803,114 @@
         ]
       }
     },
+    "/api/v1/me/email/verification": {
+      "post": {
+        "operationId": "sendEmailVerification",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMessage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Verification",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/me/email/verify": {
+      "post": {
+        "operationId": "verifyEmail",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OtpRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Verify Email",
+        "tags": [
+          "account"
+        ]
+      }
+    },
     "/api/v1/me/favorites": {
       "get": {
         "operationId": "favorites_api_v1_me_favorites_get",
@@ -1619,6 +2031,176 @@
           }
         },
         "summary": "Save Favorite",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "operationId": "changePassword",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Password",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/me/password/send-otp": {
+      "post": {
+        "operationId": "sendPasswordOtp",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMessage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Password Otp",
+        "tags": [
+          "account"
+        ]
+      }
+    },
+    "/api/v1/me/social/{provider}": {
+      "delete": {
+        "operationId": "unlinkSocial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "enum": [
+                "google",
+                "facebook"
+              ],
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserMe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Unlink Social",
         "tags": [
           "account"
         ]

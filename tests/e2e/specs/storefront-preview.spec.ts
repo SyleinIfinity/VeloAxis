@@ -1,24 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-interface MockUser {
-  id: string;
-  username: string;
-  full_name: string;
-  email: string | null;
-  email_verified: boolean;
-  phone: string;
-  role: "CUSTOMER" | "ADMIN";
-  status: "ACTIVE" | "SUSPENDED";
-  avatar_url: string | null;
-  default_address: {
-    id: string;
-    address_line: string;
-    province_code: string;
-    province_name: string;
-    ward_code: string;
-    ward_name: string;
-  } | null;
-}
+import type { components } from "../../../frontend/src/shared/api/generated/schema";
+
+type MockUser = components["schemas"]["UserMe"];
 
 async function mockAuthApi(
   page: Page,
@@ -39,7 +23,10 @@ async function mockAuthApi(
       if (!currentUser) {
         return route.fulfill({
           status: 401,
-          json: { code: "HTTP_401", message: "Vui lòng đăng nhập để tiếp tục." },
+          json: {
+            code: "HTTP_401",
+            message: "Vui lòng đăng nhập để tiếp tục.",
+          },
         });
       }
       return route.fulfill({ json: currentUser });
@@ -48,7 +35,10 @@ async function mockAuthApi(
       if (!currentUser) {
         return route.fulfill({
           status: 401,
-          json: { code: "HTTP_401", message: "Vui lòng đăng nhập để tiếp tục." },
+          json: {
+            code: "HTTP_401",
+            message: "Vui lòng đăng nhập để tiếp tục.",
+          },
         });
       }
       const body = route.request().postDataJSON() as Record<string, string>;
@@ -66,13 +56,25 @@ async function mockAuthApi(
     return route.continue();
   });
 
+  await page.route("**/api/v1/auth/register/send-otp", (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      email: "dung@example.com",
+    });
+    return route.fulfill({
+      json: { message: "Đã gửi mã OTP. Mã có hiệu lực trong 5 phút." },
+    });
+  });
   await page.route("**/api/v1/auth/register", async (route) => {
     const body = route.request().postDataJSON() as {
-      full_name: string;
+      otp_code: string;
+      confirm_password: string;
       username: string;
       email: string;
       password: string;
     };
+    expect(body).not.toHaveProperty("full_name");
+    expect(body.otp_code).toBe("012345");
+    expect(body.confirm_password).toBe(body.password);
     if (body.username.toLowerCase() === "taken") {
       return route.fulfill({
         status: 409,
@@ -82,9 +84,11 @@ async function mockAuthApi(
     currentUser = {
       id: "11111111-1111-1111-1111-111111111111",
       username: body.username.toLowerCase(),
-      full_name: body.full_name.trim(),
+      full_name: null,
+      has_password: true,
+      linked_providers: [],
       email: body.email.toLowerCase(),
-      email_verified: false,
+      email_verified: true,
       phone: "",
       role: "CUSTOMER",
       status: "ACTIVE",
@@ -104,6 +108,8 @@ async function mockAuthApi(
         id: "22222222-2222-2222-2222-222222222222",
         username: "demo",
         full_name: "Nguyễn An",
+        has_password: true,
+        linked_providers: [],
         email: "demo@example.test",
         email_verified: true,
         phone: "0901234567",
@@ -137,7 +143,9 @@ test("storefront logos load and link back home", async ({ page }) => {
       name: "VeloAxis — Trang chủ",
     });
     await expect(logo).toBeVisible();
-    await logo.locator("img").evaluate((image: HTMLImageElement) => image.decode());
+    await logo
+      .locator("img")
+      .evaluate((image: HTMLImageElement) => image.decode());
     await logo.click();
     await expect(page).toHaveURL("/");
   }
@@ -180,10 +188,7 @@ test("all R1 sale card links open the matching SKU and survive reload", async ({
   page,
 }) => {
   await mockAuthApi(page);
-  for (const name of [
-    "Xem ảnh và chi tiết VeloAxis R1",
-    "VeloAxis R1",
-  ]) {
+  for (const name of ["Xem ảnh và chi tiết VeloAxis R1", "VeloAxis R1"]) {
     await page.goto("/");
     const sale = page.getByRole("region", { name: "Sản phẩm đang giảm giá" });
     const card = sale.getByRole("article").filter({
@@ -218,7 +223,8 @@ for (const width of [320, 390, 768, 1440]) {
 
     await page.getByRole("link", { name: "Đăng ký", exact: true }).click();
     await expect(page).toHaveURL(/\/register$/);
-    await expect(page.getByLabel("Họ và tên")).toBeVisible();
+    await expect(page.getByLabel("Họ và tên")).toHaveCount(0);
+    await expect(page.getByLabel("Mã OTP (6 số)")).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Đăng ký bằng Google" }),
     ).toBeVisible();
@@ -239,15 +245,26 @@ test("register validates fields, handles duplicate 409, and opens redesigned acc
 
   const submit = page.getByRole("button", { name: "Đăng ký", exact: true });
   await submit.click();
-  await expect(page.getByLabel("Họ và tên")).toBeFocused();
-  await expect(page.getByRole("alert")).toHaveCount(4);
+  await expect(page.getByLabel("Tên đăng nhập")).toBeFocused();
+  await expect(page.getByRole("alert")).toHaveCount(5);
 
-  await page.getByLabel("Họ và tên").fill("Huỳnh Minh Dũng");
   await page.getByLabel("Tên đăng nhập").fill("taken");
   await page.getByLabel("Email").fill("dung@example.com");
+  await page.getByRole("button", { name: "Gửi mã OTP" }).click();
+  await expect(page.getByRole("button", { name: /Gửi lại/ })).toBeDisabled();
+  await page.getByLabel("Mã OTP (6 số)").fill("012345");
+  const confirm = page.getByLabel("Nhập lại mật khẩu", { exact: true });
+  await confirm.fill("notmatching");
+  await page.getByRole("button", { name: "Hiện mật khẩu nhập lại" }).click();
+  await expect(confirm).toHaveAttribute("type", "text");
+  await submit.click();
+  await expect(page.getByText("Mật khẩu nhập lại không khớp.")).toBeVisible();
+  await confirm.fill("VeloAxis123!");
   await page.getByLabel("Mật khẩu", { exact: true }).fill("VeloAxis123!");
   await submit.click();
-  await expect(page.getByRole("alert")).toContainText("Tên đăng nhập đã tồn tại");
+  await expect(page.getByRole("alert")).toContainText(
+    "Tên đăng nhập đã tồn tại",
+  );
 
   await page.getByLabel("Tên đăng nhập").fill("minhdung");
   await submit.click();
@@ -256,11 +273,20 @@ test("register validates fields, handles duplicate 409, and opens redesigned acc
   await expect(
     page.getByRole("heading", { name: "Thông tin tài khoản" }),
   ).toBeVisible();
+  await expect(page.getByRole("link", { name: "minhdung" })).toBeVisible();
+  await expect(page.getByText("Đã xác minh")).toBeVisible();
+  await expect(page.getByLabel("Họ và tên")).toHaveValue("");
   const menu = page.getByRole("navigation", { name: "Menu tài khoản" });
-  await expect(menu.getByRole("link", { name: "Thông tin tài khoản" })).toBeVisible();
+  await expect(
+    menu.getByRole("link", { name: "Thông tin tài khoản" }),
+  ).toBeVisible();
   await expect(menu.getByRole("link", { name: "Sổ địa chỉ" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Đơn hàng của tôi" })).toBeVisible();
-  await expect(menu.getByRole("link", { name: "Sản phẩm yêu thích" })).toBeVisible();
+  await expect(
+    menu.getByRole("link", { name: "Đơn hàng của tôi" }),
+  ).toBeVisible();
+  await expect(
+    menu.getByRole("link", { name: "Sản phẩm yêu thích" }),
+  ).toBeVisible();
 
   await expect(page.getByText("Địa chỉ mặc định")).toBeVisible();
   await expect(page.getByText("Chưa thêm")).toBeVisible();
@@ -306,4 +332,101 @@ test("login, profile update, email verification reset, and logout work end-to-en
 
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/login$/);
+});
+
+test("social customer sets a password then can remove their last provider", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const social: MockUser = {
+    id: "33333333-3333-3333-3333-333333333333",
+    username: "google_bin02",
+    full_name: null,
+    email: "social@example.test",
+    email_verified: true,
+    phone: "",
+    role: "CUSTOMER",
+    status: "ACTIVE",
+    avatar_url: null,
+    default_address: null,
+    has_password: false,
+    linked_providers: ["google"],
+  };
+  await mockAuthApi(page, { initialUser: social });
+  const updated = { ...social, username: "bin02", has_password: true };
+  await page.route("**/api/v1/me/password/send-otp", (route) => {
+    expect(route.request().headers()["x-requested-with"]).toBe("VeloAxis");
+    return route.fulfill({ json: { message: "Đã gửi mã OTP." } });
+  });
+  await page.route("**/api/v1/me/password", (route) => {
+    const req = route.request();
+    expect(req.headers()["x-requested-with"]).toBe("VeloAxis");
+    expect(req.postDataJSON()).toEqual({
+      new_username: "bin02",
+      otp_code: "012345",
+      new_password: "Test-Change!02",
+      confirm_password: "Test-Change!02",
+    });
+    return route.fulfill({ json: updated });
+  });
+  await page.route("**/api/v1/me/social/google", (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    expect(route.request().headers()["x-requested-with"]).toBe("VeloAxis");
+    return route.fulfill({ json: { ...updated, linked_providers: [] } });
+  });
+  await page.goto("/account?linked=google");
+  const remove = page.getByRole("button", { name: "Hủy liên kết Google" });
+  await expect(remove).toBeDisabled();
+  const setup = page.getByRole("button", { name: "Thiết lập mật khẩu" });
+  await setup.click();
+  await expect(page.getByLabel("Mật khẩu hiện tại")).toHaveCount(0);
+  await page.getByLabel("Tên đăng nhập mới (tùy chọn)").fill("bin02");
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("Test-Change!02");
+  await page
+    .getByLabel("Nhập lại mật khẩu", { exact: true })
+    .fill("Test-Change!02");
+  await page.getByRole("button", { name: "Gửi mã OTP" }).click();
+  await expect(page.getByRole("button", { name: /Gửi lại/ })).toBeDisabled();
+  await page.getByLabel("Mã OTP (6 số)").fill("012345");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await setup.click();
+  await expect(remove).toBeEnabled();
+  await remove.click();
+  await page.getByRole("button", { name: "Xác nhận hủy" }).click();
+  await expect(page.getByText("Đã hủy liên kết Google.")).toBeVisible();
+  await page.route("**/api/v1/auth/facebook?intent=link", (route) =>
+    route.fulfill({
+      status: 302,
+      headers: { Location: "/account?linked=facebook" },
+    }),
+  );
+  await page.getByRole("button", { name: "Liên kết Facebook" }).click();
+  await expect(page).toHaveURL(/account\?linked=facebook$/);
+});
+
+test("recovery handles invalid links and a social email collision explains explicit linking", async ({
+  page,
+}) => {
+  await mockAuthApi(page);
+  await page.goto("/login?oauth_error=email_exists&provider=facebook");
+  await expect(page.getByRole("alert")).toContainText(
+    "đăng nhập bằng mật khẩu",
+  );
+  await page.goto("/reset-password");
+  await expect(page.getByRole("alert")).toContainText("Thiếu mã khôi phục");
+  await page.getByRole("link", { name: "Yêu cầu liên kết mới" }).click();
+  await expect(page).toHaveURL(/forgot-password$/);
+  await page.route("**/api/v1/auth/password/reset", (route) =>
+    route.fulfill({ status: 400, json: { message: "Liên kết đã hết hạn." } }),
+  );
+  await page.goto("/reset-password?token=expired");
+  await expect(page).toHaveURL(/reset-password$/);
+  await page.getByLabel("Mật khẩu mới", { exact: true }).fill("Example02!");
+  await page
+    .getByLabel("Nhập lại mật khẩu", { exact: true })
+    .fill("Example02!");
+  await page.getByRole("button", { name: "Lưu mật khẩu mới" }).click();
+  await expect(page.getByRole("alert")).toHaveText("Liên kết đã hết hạn.");
 });

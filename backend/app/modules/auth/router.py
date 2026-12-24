@@ -1,18 +1,32 @@
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    Query,
+    Request,
+    Response,
+    status,
+)
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.security import LoginRateLimiter
+from app.core.security import LoginRateLimiter, hash_token
 from app.db.session import get_db
 from app.integrations.oauth.client import OAuthProvider, exchange_code_for_profile
+from app.modules.auth import challenges
 from app.modules.auth import service as auth_service
+from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.schemas import (
+    AuthMessage,
     AuthProvidersResponse,
+    EmailRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
 )
 from app.modules.auth.service import OAuthExchangeFn, OAuthIntent
 from app.modules.users.schemas import UserMe
@@ -108,6 +122,35 @@ def _resolve_callback_url(
     return f"{base}/api/v1/auth/{provider}/callback"
 
 
+@router.post("/register/send-otp", operation_id="sendRegistrationOtp")
+def send_registration_otp(
+    payload: EmailRequest, request: Request, db: Session = Depends(get_db)
+) -> AuthMessage:
+    challenges.send_otp(db, _settings(request), challenges.REGISTER, payload.email)
+    return AuthMessage(message="Đã gửi mã OTP. Mã có hiệu lực trong 5 phút.")
+
+
+@router.post("/password/forgot", operation_id="forgotPassword")
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> AuthMessage:
+    challenges.forgot_password(db, _settings(request), payload.email, tasks)
+    return AuthMessage(
+        message="Nếu email khớp với một tài khoản, bạn sẽ nhận được liên kết đặt lại mật khẩu có hiệu lực trong 15 phút."
+    )
+
+
+@router.post("/password/reset", operation_id="resetPassword")
+def reset_password(
+    payload: ResetPasswordRequest, db: Session = Depends(get_db)
+) -> AuthMessage:
+    challenges.reset_password(db, payload)
+    return AuthMessage(message="Đã đặt lại mật khẩu. Vui lòng đăng nhập lại.")
+
+
 @router.post(
     "/register",
     response_model=UserMe,
@@ -174,10 +217,15 @@ def start_oauth(
     settings = _settings(request)
     web_origin = _resolve_web_origin(request, settings)
     redirect_uri = _resolve_callback_url(request, provider, settings)
+    link_user = get_current_user(request, db) if intent == "link" else None
     authorize_url, browser_nonce = auth_service.start_oauth(
         db,
         provider=provider,
         intent=intent,
+        link_user=link_user,
+        session_hash=hash_token(request.cookies[settings.session_cookie_name])
+        if link_user
+        else None,
         return_to=return_to,
         web_origin=web_origin,
         redirect_uri=redirect_uri,
@@ -222,6 +270,7 @@ def oauth_callback(
         redirect_uri=redirect_uri,
         settings=settings,
         oauth_exchange=_oauth_exchange(request),
+        session_hash=hash_token(request.cookies.get(settings.session_cookie_name, "")),
     )
     redirect = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
     redirect.delete_cookie(key=settings.oauth_state_cookie_name, path="/api/v1/auth")

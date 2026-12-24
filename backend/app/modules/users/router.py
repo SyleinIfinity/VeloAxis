@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
 from app.modules.auth.dependencies import get_current_user
 from app.modules.users import service as users_service
@@ -18,7 +19,12 @@ def get_me(
     return users_service.get_me(db, current_user)
 
 
-@router.patch("/me", response_model=UserMe, operation_id="updateMe")
+@router.patch(
+    "/me",
+    response_model=UserMe,
+    operation_id="updateMe",
+    dependencies=[Depends(customer_mutation)],
+)
 def update_me(
     payload: UpdateMeRequest,
     current_user: User = Depends(get_current_user),

@@ -17,7 +17,7 @@ class User(Base):
     )
     username: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     password: Mapped[str | None] = mapped_column(Text, nullable=True)
-    name: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str | None] = mapped_column(Text, nullable=True, default=None)
     email: Mapped[str | None] = mapped_column(Text, unique=True, nullable=True)
     phone: Mapped[str] = mapped_column(
         Text, nullable=False, default="", server_default=text("''")

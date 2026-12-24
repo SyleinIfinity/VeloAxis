@@ -22,6 +22,8 @@ function oauthErrorMessage(code: string | null, provider: string | null): string
         ? "Facebook"
         : "mạng xã hội";
   switch (code) {
+    case "email_exists":
+      return "Email này đã có tài khoản. Hãy đăng nhập bằng mật khẩu, rồi mở Tài khoản → Liên kết đăng nhập.";
     case "not_registered":
       return `Tài khoản ${label} này chưa được đăng ký. Vui lòng chuyển sang trang Đăng ký.`;
     case "account_suspended":
@@ -137,6 +139,7 @@ export function LoginPage() {
           required
           disabled={submitting}
         />
+        <Link className="forgot-link" to="/forgot-password" state={from ? { from } : state}>Quên mật khẩu?</Link>
         {error && (
           <p className="form-alert" role="alert">
             {error}

@@ -8,6 +8,7 @@ from fastapi import Depends
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import text
+from sqlalchemy.engine import make_url
 
 from app.core.config import Settings
 from app.core.security import generate_token, hash_token
@@ -24,6 +25,10 @@ CREATEDB_SQL = REPO_ROOT / "infrastructure" / "postgres" / "Createdb.sql"
 @pytest.fixture
 def auth_db(test_database_url: SecretStr):
     dsn = test_database_url.get_secret_value()
+    url = make_url(dsn)
+    assert url.host in {"127.0.0.1", "localhost"} and (url.database or "").endswith(
+        "_test"
+    )
     engine = database_engine(dsn, migration=True)
     with engine.begin() as conn:
         has_users = conn.execute(
@@ -83,8 +88,15 @@ def _make_settings(
     )
 
 
+def _otp(client: TestClient, mailbox: dict, email: str) -> str:
+    result = client.post("/api/v1/auth/register/send-otp", json={"email": email})
+    assert result.status_code == 200, result.text
+    return mailbox[email.lower()]["otp_code"]
+
+
 def test_register_me_patch_logout_and_relogin_lifecycle(
     auth_db: SecretStr,
+    mailbox: dict,
 ) -> None:
     app = create_app(_make_settings(auth_db))
     with TestClient(app) as client:
@@ -95,7 +107,8 @@ def test_register_me_patch_logout_and_relogin_lifecycle(
         reg = client.post(
             "/api/v1/auth/register",
             json={
-                "full_name": "Nguyễn Minh Dũng",
+                "otp_code": _otp(client, mailbox, "Dung@Example.COM"),
+                "confirm_password": "StrongPassword123!",
                 "username": "Minh.Dung",
                 "email": "Dung@Example.COM",
                 "password": "StrongPassword123!",
@@ -105,9 +118,10 @@ def test_register_me_patch_logout_and_relogin_lifecycle(
         assert "HttpOnly" in reg.headers.get("set-cookie", "")
         me = reg.json()
         assert me["username"] == "minh.dung"
-        assert me["full_name"] == "Nguyễn Minh Dũng"
+        assert me["full_name"] is None
+        assert me["has_password"] is True and me["linked_providers"] == []
         assert me["email"] == "dung@example.com"
-        assert me["email_verified"] is False
+        assert me["email_verified"] is True
         assert me["role"] == "CUSTOMER"
         assert me["status"] == "ACTIVE"
         assert me["avatar_url"] is None
@@ -118,18 +132,10 @@ def test_register_me_patch_logout_and_relogin_lifecycle(
         assert get_me.status_code == 200
         assert get_me.json()["id"] == me["id"]
 
-        # Mark email verified directly in DB, then PATCH email -> resets email_verified
-        engine = database_engine(auth_db.get_secret_value(), migration=True)
-        with engine.begin() as conn:
-            conn.execute(
-                text("UPDATE users SET verified = true WHERE id = :id"),
-                {"id": me["id"]},
-            )
-        engine.dispose()
-        assert client.get("/api/v1/me").json()["email_verified"] is True
-
+        # Changing email clears verification.
         patched = client.patch(
             "/api/v1/me",
+            headers=WRITE,
             json={
                 "full_name": "Huỳnh Minh Dũng",
                 "phone": "0901234567",
@@ -168,6 +174,7 @@ def test_register_me_patch_logout_and_relogin_lifecycle(
 
 def test_duplicate_validation_and_concurrent_register(
     auth_db: SecretStr,
+    mailbox: dict,
 ) -> None:
     app = create_app(_make_settings(auth_db))
     with TestClient(app) as client:
@@ -186,7 +193,8 @@ def test_duplicate_validation_and_concurrent_register(
         first = client.post(
             "/api/v1/auth/register",
             json={
-                "full_name": "Nguyễn An",
+                "otp_code": _otp(client, mailbox, "an@example.com"),
+                "confirm_password": "Password123!",
                 "username": "nguyenan",
                 "email": "an@example.com",
                 "password": "Password123!",
@@ -197,7 +205,8 @@ def test_duplicate_validation_and_concurrent_register(
         dup_user = client.post(
             "/api/v1/auth/register",
             json={
-                "full_name": "Người Khác",
+                "otp_code": "123456",
+                "confirm_password": "Password123!",
                 "username": "NGUYENAN",
                 "email": "other@example.com",
                 "password": "Password123!",
@@ -208,7 +217,8 @@ def test_duplicate_validation_and_concurrent_register(
         dup_email = client.post(
             "/api/v1/auth/register",
             json={
-                "full_name": "Người Khác",
+                "otp_code": "123456",
+                "confirm_password": "Password123!",
                 "username": "otheruser",
                 "email": "AN@EXAMPLE.COM",
                 "password": "Password123!",
@@ -222,7 +232,10 @@ def test_duplicate_validation_and_concurrent_register(
                 resp = race_client.post(
                     "/api/v1/auth/register",
                     json={
-                        "full_name": f"Race User {idx}",
+                        "otp_code": _otp(
+                            race_client, mailbox, f"race{idx}@example.com"
+                        ),
+                        "confirm_password": "Password123!",
                         "username": "race_user",
                         "email": f"race{idx}@example.com",
                         "password": "Password123!",
@@ -237,6 +250,7 @@ def test_duplicate_validation_and_concurrent_register(
 
 def test_login_errors_rate_limit_suspended_and_admin_guard(
     auth_db: SecretStr,
+    mailbox: dict,
 ) -> None:
     app = create_app(_make_settings(auth_db))
 
@@ -248,7 +262,8 @@ def test_login_errors_rate_limit_suspended_and_admin_guard(
         reg = client.post(
             "/api/v1/auth/register",
             json={
-                "full_name": "Khách Hàng",
+                "otp_code": _otp(client, mailbox, "customer1@example.com"),
+                "confirm_password": "Password123!",
                 "username": "customer1",
                 "email": "customer1@example.com",
                 "password": "Password123!",
@@ -321,6 +336,7 @@ def test_login_errors_rate_limit_suspended_and_admin_guard(
 
 def test_oauth_providers_state_return_to_and_no_auto_merge(
     auth_db: SecretStr,
+    mailbox: dict,
 ) -> None:
     app = create_app(_make_settings(auth_db))
     current_profile: dict[str, OAuthProfile] = {}
@@ -451,7 +467,7 @@ def test_oauth_providers_state_return_to_and_no_auto_merge(
             follow_redirects=False,
         )
         assert fb_cb.status_code == 302
-        assert "oauth_error=not_registered" in fb_cb.headers["location"]
+        assert "oauth_error=email_exists" in fb_cb.headers["location"]
         assert client.get("/api/v1/me").status_code == 401
 
         # Google login with registered identity succeeds
@@ -470,3 +486,390 @@ def test_oauth_providers_state_return_to_and_no_auto_merge(
         )
         assert login_cb.status_code == 302
         assert client.get("/api/v1/me").status_code == 200
+
+
+WRITE = {"X-Requested-With": "VeloAxis"}
+PASSWORD = "Test-Password-123!"
+NEW = {"new_password": "New-test-Password!", "confirm_password": "New-test-Password!"}
+
+
+def _registration(client: TestClient, mailbox: dict, username: str = "bin02") -> dict:
+    email = f"{username}@example.test"
+    return {
+        "username": username,
+        "email": email,
+        "password": PASSWORD,
+        "confirm_password": PASSWORD,
+        "otp_code": _otp(client, mailbox, email),
+    }
+
+
+def _oauth(client: TestClient, provider: str, intent: str) -> str:
+    response = client.get(
+        f"/api/v1/auth/{provider}", params={"intent": intent}, follow_redirects=False
+    )
+    assert response.status_code == 302
+    return parse_qs(urlsplit(response.headers["location"]).query)["state"][0]
+
+
+def _callback(client: TestClient, provider: str, state: str):
+    return client.get(
+        f"/api/v1/auth/{provider}/callback",
+        params={"code": "mock", "state": state},
+        follow_redirects=False,
+    )
+
+
+@pytest.fixture
+def auth_client(auth_db: SecretStr, mailbox: dict):
+    app = create_app(_make_settings(auth_db))
+
+    def exchange(provider: str, **kwargs) -> OAuthProfile:
+        return OAuthProfile(
+            provider,
+            f"subject-{provider}",
+            "Social Test",
+            f"{provider}@example.test",
+            provider == "google",
+        )
+
+    app.state.oauth_exchange = exchange
+    with TestClient(app) as client:
+        yield client
+
+
+def test_otp_limit_attempts_and_atomic_registration(
+    auth_client: TestClient, mailbox: dict
+) -> None:
+    client = auth_client
+    reg = "/api/v1/auth/register"
+    payload = _registration(client, mailbox)
+    email, code = payload["email"], payload["otp_code"]
+    assert len(code) == 6 and code.isdigit()
+    assert mailbox[email]["event"] == "EMAIL_VERIFY"
+    assert (
+        client.post(reg + "/send-otp", json={"email": email.upper()}).status_code == 429
+    )
+    assert (
+        client.post(reg, json={**payload, "confirm_password": "invalid"}).status_code
+        == 422
+    )
+    with client.app.state.database_session() as db:
+        challenge = (
+            db.execute(text("SELECT * FROM auth_challenges WHERE kind='REGISTER_OTP'"))
+            .mappings()
+            .one()
+        )
+        assert challenge["token_hash"] == hash_token(f"register:{email}:{code}")
+        assert challenge["context"] == {"email": email, "attempts": 0}
+        assert (
+            timedelta(minutes=4)
+            < challenge["expires"] - datetime.now(UTC)
+            <= timedelta(minutes=5)
+        )
+    for _ in range(5):
+        wrong = "000001" if code == "000000" else "000000"
+        assert client.post(reg, json={**payload, "otp_code": wrong}).status_code == 400
+    assert client.post(reg, json=payload).status_code == 400
+    with client.app.state.database_session() as db:
+        assert (
+            db.execute(
+                text(
+                    "SELECT context->>'attempts' FROM auth_challenges WHERE used_at IS NOT NULL"
+                )
+            ).scalar_one()
+            == "5"
+        )
+    for _ in range(4):
+        with client.app.state.database_session.begin() as db:
+            db.execute(
+                text(
+                    "UPDATE auth_challenges SET expires = expires - interval '61 seconds'"
+                )
+            )
+        payload = _registration(client, mailbox)
+    with client.app.state.database_session.begin() as db:
+        db.execute(
+            text("UPDATE auth_challenges SET expires = expires - interval '61 seconds'")
+        )
+    assert client.post(reg + "/send-otp", json={"email": email}).status_code == 429
+
+    def register(index: int) -> int:
+        return (
+            TestClient(client.app)
+            .post(reg, json={**payload, "username": f"bin{index}"})
+            .status_code
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(register, [1, 2])) == [201, 409]
+    assert client.post(reg + "/send-otp", json={"email": email}).status_code == 409
+    with client.app.state.database_session() as db:
+        row = db.execute(text("SELECT name,verified,password FROM users")).one()
+        assert (
+            row.name is None and row.verified and row.password.startswith("$argon2id$")
+        )
+        assert (
+            db.execute(
+                text("SELECT count(*) FROM auth_challenges WHERE used_at IS NULL")
+            ).scalar_one()
+            == 0
+        )
+
+
+def test_link_two_providers_conflict_and_session_binding(
+    auth_client: TestClient, mailbox: dict
+) -> None:
+    client = auth_client
+    assert client.get("/api/v1/auth/google?intent=link").status_code == 401
+    user = client.post(
+        "/api/v1/auth/register", json=_registration(client, mailbox)
+    ).json()
+    cookie = client.cookies.get("veloaxis_session")
+    for provider in ("google", "facebook"):
+        state = _oauth(client, provider, "link")
+        result = _callback(client, provider, state)
+        assert result.status_code == 302
+        assert result.headers["location"].endswith("/account?linked=" + provider)
+        assert client.cookies.get("veloaxis_session") == cookie
+        assert _callback(client, provider, state).status_code == 400
+    assert client.get("/api/v1/me").json()["linked_providers"] == ["facebook", "google"]
+    state = _oauth(client, "google", "link")
+    client.post("/api/v1/auth/logout")
+    client.post("/api/v1/auth/register", json=_registration(client, mailbox, "other"))
+    assert _callback(client, "google", state).status_code == 401
+    assert (
+        _callback(client, "google", _oauth(client, "google", "link")).status_code == 409
+    )
+    assert client.get("/api/v1/me").json()["linked_providers"] == []
+    client.post("/api/v1/auth/logout")
+    assert (
+        _callback(client, "google", _oauth(client, "google", "login")).status_code
+        == 302
+    )
+    assert client.get("/api/v1/me").json()["id"] == user["id"]
+    assert client.delete("/api/v1/me/social/google").status_code == 403
+    assert client.delete("/api/v1/me/social/google", headers=WRITE).json()[
+        "linked_providers"
+    ] == ["facebook"]
+    assert (
+        client.delete("/api/v1/me/social/facebook", headers=WRITE).json()[
+            "linked_providers"
+        ]
+        == []
+    )
+
+
+@pytest.mark.parametrize("provider", ["google", "facebook"])
+def test_social_setup_guard_and_login(
+    auth_client: TestClient, mailbox: dict, provider: str
+) -> None:
+    client = auth_client
+    assert (
+        _callback(client, provider, _oauth(client, provider, "register")).status_code
+        == 302
+    )
+    profile = client.get("/api/v1/me").json()
+    email = profile["email"]
+    assert profile["has_password"] is False and profile["linked_providers"] == [
+        provider
+    ]
+    unlink = "/api/v1/me/social/" + provider
+    assert client.delete(unlink, headers=WRITE).status_code == 400
+    pwd = "/api/v1/me/password"
+    assert client.post(pwd + "/send-otp").status_code == 403
+    assert (
+        client.post(
+            pwd + "/send-otp", headers={**WRITE, "Origin": "https://invalid.test"}
+        ).status_code
+        == 403
+    )
+    if provider == "facebook":
+        assert client.post(pwd + "/send-otp", headers=WRITE).status_code == 400
+        assert (
+            client.post("/api/v1/me/email/verification", headers=WRITE).status_code
+            == 200
+        )
+        assert client.post(
+            "/api/v1/me/email/verify",
+            json={"otp_code": mailbox[email]["otp_code"]},
+            headers=WRITE,
+        ).json()["email_verified"]
+    assert client.post(pwd + "/send-otp", headers=WRITE).status_code == 200
+    assert mailbox[email]["event"] == "PASSWORD_CHANGE_OTP"
+    body = {**NEW, "new_username": "Bin_Social", "otp_code": mailbox[email]["otp_code"]}
+    assert client.post(pwd, json=body).status_code == 403
+    changed = client.post(pwd, json=body, headers=WRITE).json()
+    assert changed["has_password"] and changed["username"] == "bin_social"
+    assert client.delete(unlink, headers=WRITE).status_code == 200
+    client.post("/api/v1/auth/logout")
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": "bin_social", "password": NEW["new_password"]},
+    )
+    assert login.json()["id"] == profile["id"]
+
+
+def test_change_password_revokes_other_sessions_and_pending_resets(
+    auth_client: TestClient, mailbox: dict
+) -> None:
+    client = auth_client
+    payload = _registration(client, mailbox)
+    client.post("/api/v1/auth/register", json=payload)
+    other = TestClient(client.app)
+    assert (
+        other.post(
+            "/api/v1/auth/login",
+            json={"username": payload["username"], "password": PASSWORD},
+        ).status_code
+        == 200
+    )
+    email = payload["email"]
+    client.post("/api/v1/auth/password/forgot", json={"email": email})
+    old_token = parse_qs(urlsplit(mailbox[email]["reset_url"]).query)["token"][0]
+    pwd = "/api/v1/me/password"
+    assert client.post(pwd + "/send-otp", headers=WRITE).status_code == 200
+    body = {**NEW, "otp_code": mailbox[email]["otp_code"]}
+    assert client.post(pwd, headers=WRITE, json=body).status_code == 400
+    assert (
+        client.post(
+            pwd, headers=WRITE, json={**body, "current_password": "wrong"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            pwd, headers=WRITE, json={**body, "current_password": PASSWORD}
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            pwd, headers=WRITE, json={**body, "current_password": NEW["new_password"]}
+        ).status_code
+        == 400
+    )
+    assert client.get("/api/v1/me").status_code == 200
+    assert other.get("/api/v1/me").status_code == 401
+    assert (
+        client.post(
+            "/api/v1/auth/password/reset", json={**NEW, "token": old_token}
+        ).status_code
+        == 400
+    )
+
+
+@pytest.mark.parametrize("social", [False, True])
+def test_reset_private_single_use_and_revocation(
+    auth_client: TestClient, mailbox: dict, social: bool
+) -> None:
+    client = auth_client
+    if social:
+        _callback(client, "google", _oauth(client, "google", "register"))
+    else:
+        client.post("/api/v1/auth/register", json=_registration(client, mailbox))
+    user = client.get("/api/v1/me").json()
+    email = user["email"]
+    forgot = "/api/v1/auth/password/forgot"
+    reset = "/api/v1/auth/password/reset"
+    generic = client.post(forgot, json={"email": "unknown@example.test"})
+    assert generic.status_code == 200 and "unknown@example.test" not in mailbox
+    for address in ["invalid", "x" * 260 + "@example.test", email, email]:
+        reply = client.post(
+            forgot,
+            json={"email": address},
+            headers={"Origin": "https://untrusted.test"},
+        )
+        assert reply.status_code == 200 and reply.json() == generic.json()
+    link = mailbox[email]["reset_url"]
+    assert link.startswith("https://veloaxis.liems.io.vn/reset-password?token=")
+    token = parse_qs(urlsplit(link).query)["token"][0]
+    with client.app.state.database_session() as db:
+        proof = (
+            db.execute(
+                text("SELECT * FROM auth_challenges WHERE kind='PASSWORD_RESET'")
+            )
+            .mappings()
+            .one()
+        )
+        assert proof["token_hash"] == hash_token(token)
+        assert (
+            timedelta(minutes=14)
+            < proof["expires"] - datetime.now(UTC)
+            <= timedelta(minutes=15)
+        )
+    assert (
+        client.post(
+            reset, json={**NEW, "confirm_password": "mismatch", "token": token}
+        ).status_code
+        == 422
+    )
+
+    def attempt(_: int) -> int:
+        return (
+            TestClient(client.app).post(reset, json={**NEW, "token": token}).status_code
+        )
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(attempt, [1, 2])) == [200, 400]
+    assert client.get("/api/v1/me").status_code == 401
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": user["username"], "password": NEW["new_password"]},
+    )
+    assert login.json()["id"] == user["id"]
+
+
+def test_expired_proofs_email_changes_and_validation_privacy(
+    auth_client: TestClient, mailbox: dict
+) -> None:
+    client = auth_client
+    payload = _registration(client, mailbox)
+    invalid = client.post(
+        "/api/v1/auth/register", json={**payload, "otp_code": "secret-value"}
+    )
+    assert invalid.status_code == 422
+    assert "secret-value" not in invalid.text and PASSWORD not in invalid.text
+    with client.app.state.database_session.begin() as db:
+        db.execute(text("UPDATE auth_challenges SET expires=now()-interval '1 second'"))
+    assert client.post("/api/v1/auth/register", json=payload).status_code == 400
+    payload = _registration(client, mailbox, "new-user")
+    assert client.post("/api/v1/auth/register", json=payload).status_code == 201
+    email = payload["email"]
+    client.post("/api/v1/auth/password/forgot", json={"email": email})
+    token = parse_qs(urlsplit(mailbox[email]["reset_url"]).query)["token"][0]
+    assert (
+        client.patch("/api/v1/me", json={"email": "updated@example.test"}).status_code
+        == 403
+    )
+    for value in ["updated@example.test", email]:
+        assert (
+            client.patch("/api/v1/me", json={"email": value}, headers=WRITE).status_code
+            == 200
+        )
+    assert (
+        client.post(
+            "/api/v1/auth/password/reset", json={**NEW, "token": token}
+        ).status_code
+        == 400
+    )
+    assert client.post("/api/v1/me/password/send-otp", headers=WRITE).status_code == 400
+
+
+def test_concurrent_social_unlink_keeps_a_login_method(auth_client: TestClient) -> None:
+    client = auth_client
+    _callback(client, "google", _oauth(client, "google", "register"))
+    _callback(client, "facebook", _oauth(client, "facebook", "link"))
+
+    def remove(provider: str) -> int:
+        with_cookie = TestClient(
+            client.app,
+            cookies={"veloaxis_session": client.cookies.get("veloaxis_session")},
+        )
+        return with_cookie.delete(
+            "/api/v1/me/social/" + provider, headers=WRITE
+        ).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(remove, ["google", "facebook"])) == [200, 400]
+    assert len(client.get("/api/v1/me").json()["linked_providers"]) == 1

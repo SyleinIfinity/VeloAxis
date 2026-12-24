@@ -29,7 +29,7 @@ def create_user(
     *,
     username: str,
     password_hash: str | None,
-    full_name: str,
+    full_name: str | None,
     email: str | None,
     phone: str = "",
     admin: bool = False,

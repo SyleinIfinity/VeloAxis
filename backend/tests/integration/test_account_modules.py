@@ -34,7 +34,7 @@ ADDRESS = {
 
 
 @pytest.fixture
-def account_env(test_database_url: SecretStr):
+def account_env(test_database_url: SecretStr, mailbox: dict):
     dsn = test_database_url.get_secret_value()
     url = make_url(dsn)
     # Never truncate the shared dev/demo database, even if incorrectly configured.
@@ -84,11 +84,19 @@ def account_env(test_database_url: SecretStr):
     with TestClient(app, headers=WRITE) as client:
 
         def register(target: TestClient, name: str) -> str:
+            email = f"{name}@example.test"
+            assert (
+                target.post(
+                    "/api/v1/auth/register/send-otp", json={"email": email}
+                ).status_code
+                == 200
+            )
             response = target.post(
                 "/api/v1/auth/register",
                 json={
                     "username": name,
-                    "full_name": "Khách Kiểm Thử",
+                    "otp_code": mailbox[email]["otp_code"],
+                    "confirm_password": "StrongPassword123!",
                     "email": f"{name}@example.test",
                     "password": "StrongPassword123!",
                 },
