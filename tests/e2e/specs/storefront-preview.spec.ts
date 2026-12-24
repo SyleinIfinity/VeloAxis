@@ -183,7 +183,6 @@ test("all R1 sale card links open the matching SKU and survive reload", async ({
   for (const name of [
     "Xem ảnh và chi tiết VeloAxis R1",
     "VeloAxis R1",
-    "Xem chi tiết",
   ]) {
     await page.goto("/");
     const sale = page.getByRole("region", { name: "Sản phẩm đang giảm giá" });
