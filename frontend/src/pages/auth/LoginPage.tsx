@@ -41,6 +41,7 @@ export function LoginPage() {
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const from = returnPath(state, searchParams);
+  const loginReason = (state as { reason?: string } | null)?.reason;
   const [error, setError] = useState(() =>
     oauthErrorMessage(
       searchParams.get("oauth_error"),
@@ -106,6 +107,16 @@ export function LoginPage() {
   return (
     <section className="auth-card" aria-labelledby="login-title">
       <h1 id="login-title">Đăng nhập</h1>
+      {loginReason === "expired" && (
+        <p className="form-alert" role="status">
+          Phiên quản trị đã kết thúc. Vui lòng đăng nhập lại để tiếp tục.
+        </p>
+      )}
+      {loginReason === "required" && (
+        <p className="auth-note">
+          Vui lòng đăng nhập để truy cập khu vực quản trị.
+        </p>
+      )}
 
       <form
         className="account-form"
