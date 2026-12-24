@@ -17,20 +17,28 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 | Method + path (prefix /api/v1) | Quyền | Input → Output |
 |---|---|---|
 | GET /auth/csrf | Public | → csrf_token (ràng buộc phiên/browser) |
-| POST /auth/register | Public | username, email, password → 201 UserMe (CUSTOMER). Dữ liệu không hợp lệ trả 422, username/email trùng trả 409. |
+| POST /auth/register/send-otp | Public | email → gửi mã 6 số, 409 nếu đã dùng, 429 kèm Retry-After nếu quá hạn mức. |
+| POST /auth/register | Public | username, email, otp_code, password, confirm_password → 201 UserMe (CUSTOMER, full_name null, email_verified true) kèm cookie. Sai mã 400, dữ liệu không hợp lệ 422, username/email trùng 409. |
+| POST /auth/password/forgot | Public | email → 200 với cùng thông báo dù email không khớp, không hợp lệ hoặc bị giới hạn. |
+| POST /auth/password/reset | Public | token, new_password, confirm_password → 200, thu hồi mọi phiên và mã thay đổi mật khẩu. Liên kết không còn hiệu lực trả 400. |
 | POST /auth/login | Public | username,password → UserMe + session |
-| GET /auth/{provider} | Public | Google/Facebook, `intent=login` hoặc `intent=register`, return_to trong danh sách cho phép → redirect |
-| GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký hoặc đăng nhập](integration-design.md#1-auth-googlefacebook) và chuyển hướng |
+| GET /auth/{provider} | Public hoặc Session | Google/Facebook, `intent=login` hoặc `register`, return_to nội bộ. `intent=link` yêu cầu phiên đăng nhập. |
+| GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký, đăng nhập hoặc liên kết](integration-design.md#1-auth-googlefacebook). Liên kết thành công về `/account?linked={provider}`, danh tính đã thuộc tài khoản khác trả 409 |
 | POST /auth/logout | Session | revoke → 204 |
 | GET /me | Session | → UserMe |
-| PATCH /me | Session | full_name,phone → UserMe |
-| POST /me/email/verification | Session | email → challenge ID, expiry |
-| POST /me/email/verify | Session | challenge_id, token → UserMe |
+| PATCH /me | Session + CSRF | full_name, phone, email → UserMe. Đổi email hủy xác minh và các mã gắn với email cũ. |
+| POST /me/email/verification | Session + CSRF | Gửi mã đến email hiện tại chưa xác minh. |
+| POST /me/email/verify | Session + CSRF | otp_code → UserMe đã xác minh email. |
+| DELETE /me/social/{provider} | Session + CSRF | → UserMe. Từ chối gỡ cách đăng nhập cuối cùng (400). |
+| POST /me/password/send-otp | Session + CSRF | Gửi OTP đến email đã xác minh. |
+| POST /me/password | Session + CSRF | otp_code, new_password, confirm_password → UserMe. Khi đã có mật khẩu cần current_password, khi đặt lần đầu có thể chọn new_username. Thu hồi các phiên khác. |
 | POST /media | Session | multipart file, purpose, target_id (đối tượng cần ảnh); Admin catalog/own avatar → MediaDTO |
 | PATCH /me/avatar | Session | asset_id hoặc null → UserMe |
 | GET /media/{id}/url | Public hoặc session | → URL, expiry nếu được phép |
 
-UserMe: id, username?, full_name,email?, email_verified,phone?,role,status,avatar?. MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client. Đổi/reset mật khẩu và liên kết tài khoản để sau.
+[Nhiệm vụ 02 của Bin](../team/mission/02-nguyen-luong-bin.md) bổ sung `has_password` và `linked_providers` (google/facebook) vào UserMe, cho phép full_name null. Giữ id, username, email, email_verified, phone, role, status, avatar_url và default_address. Các thao tác ghi cần phiên ở bảng trên dùng `X-Requested-With: VeloAxis` và kiểm tra Origin. Mã OTP theo email và mục đích có hiệu lực 5 phút, tối đa 5 lần sai. Giãn cách gửi 60 giây, tối đa 5 lượt mỗi giờ. Mã mới thay mã cũ.
+
+MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client.
 
 ### Sổ địa chỉ và yêu thích — nhiệm vụ 03 Võ Hoàng Định
 

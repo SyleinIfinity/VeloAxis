@@ -12,7 +12,7 @@ Mức ưu tiên và chính sách theo [Project Scope](project-scope.md). Chức 
 | FR-A04 | Phân quyền Customer/Admin, kiểm tra trạng thái tài khoản và quyền sở hữu | P0 |
 | FR-A05 | Đăng ký thường, đổi/reset mật khẩu và liên kết phương thức login sau xác thực | P1 |
 
-Nhóm đã giao phần đăng ký thường của FR-A05 cùng với đăng ký Google/Facebook trong [nhiệm vụ 03 của Dũng](../team/mission/03-huynh-minh-dung.md). Các phần còn lại của FR-A05 vẫn để sau.
+Nhóm đã giao phần đăng ký thường của FR-A05 cùng với đăng ký Google/Facebook trong [nhiệm vụ 03 của Dũng](../team/mission/03-huynh-minh-dung.md). Đăng ký OTP, thiết lập, đổi và khôi phục mật khẩu, liên kết Google/Facebook được giao trong [nhiệm vụ 02 của Bin](../team/mission/02-nguyen-luong-bin.md).
 
 ## 2. Catalog
 
