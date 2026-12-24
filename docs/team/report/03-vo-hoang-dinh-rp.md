@@ -1,6 +1,6 @@
 # 03 · Võ Hoàng Định — Sổ địa chỉ, đơn hàng và sản phẩm yêu thích
 
-[Nhiệm vụ 03](../mission/03-vo-hoang-dinh.md) · Nhánh `feature/03-vo-hoang-dinh-account-modules`, tạo từ nhánh Dũng tại `609c931`, bàn giao vào `dev` qua PR. Phần auth/profile của Dũng chưa vào dev tại thời điểm chuẩn bị PR, nên diff vào dev bao gồm cả commit nền này; giữ nguyên tác giả và lịch sử, không coi đó là phần Định viết lại.
+[Nhiệm vụ 03](../mission/03-vo-hoang-dinh.md) · [PR #18 vào dev](https://github.com/SyleinIfinity/VeloAxis/pull/18) · Nhánh `feature/03-vo-hoang-dinh-account-modules`, tạo từ nhánh Dũng tại `609c931`. Commit triển khai Task 03: `f5c3ce7`; bộ SQL tham chiếu: `93d92b6`. Phần auth/profile của Dũng chưa vào dev tại thời điểm mở PR, nên diff vào dev bao gồm cả commit nền này; giữ nguyên tác giả và lịch sử, không coi đó là phần Định viết lại.
 
 ## Đã làm
 
@@ -40,7 +40,7 @@ File chính: `backend/app/modules/users/account_*`, `backend/app/modules/orders/
 | Lint/format/typecheck/build | Ruff backend 52 file và functions 9 file, ESLint, TypeScript và Vite build đạt. |
 | Contracts | Export OpenAPI + sinh TypeScript đạt; kiểm tra sinh lại không drift. |
 | Giao diện | 5 màn account ở 390/1440px không tràn ngang, ảnh tải được, không JavaScript page error; 10 ảnh ngoài repo. Catalog/auth kiểm tra thêm 320/768px trong bộ hồi quy. |
-| Workflow | YAML backend/frontend CI parse được; thêm job `account-task03` chạy suite UI và E2E thật trên PostgreSQL service riêng. GitHub Actions chưa chạy vì chưa push. Giữ job kiểm tra cũ, không bỏ qua checkout để báo CI xanh. |
+| Workflow | YAML backend/frontend CI parse được; thêm job `account-task03` chạy suite UI và E2E thật trên PostgreSQL service riêng. GitHub Actions đã được kích hoạt trên PR #18, theo dõi trạng thái tại PR; không suy CI đạt từ test local. Giữ job kiểm tra cũ, không bỏ qua checkout để báo CI xanh. |
 
 43 ca backend gồm ownership/CSRF, CRUD/default và 4 request đồng thời, 16 tổ hợp hủy, hủy đồng thời, paid_at mâu thuẫn attempt đóng, giữ snapshot khi profile/catalog thay đổi, favorites idempotency/giá/tồn, location cache/lỗi provider và guard chống seed nhầm DB. Provider test không dùng credentials dev/demo. Đã smoke upstream công khai: 34 tỉnh/thành, 3.321 phường/xã, mã tỉnh đầu `01`; không phụ thuộc mạng trong CI.
 
@@ -57,4 +57,4 @@ Máy Windows không có `make`; đã chạy đúng các lệnh tương đương 
 | **Leader/DB/media/catalog** | Account core đã kiểm thử với cả bộ SQL repo và bộ được gửi; hai bộ cùng nhãn 0006 nhưng khác metadata ảnh, cần thống nhất baseline/migration trước deploy media. `orders` chưa có email snapshot nên API trả chuỗi rỗng, UI ẩn dòng đó; không lấy email hồ sơ hiện tại thay lịch sử. Ảnh dùng đường dẫn hiện có; SKU chỉ có asset_id cần dịch vụ media cấp URL, chưa test GCS. Catalog frontend vẫn fixture; API yêu thích cần SKU thật tương ứng trong DB (review local đã seed đủ). |
 | **Dũng — auth/profile** | Giữ `get_current_user`, session, `UserMe`, AccountLayout và form hồ sơ. Phía Định chỉ nối default_address và đọc lại cache `/me` trên trang hồ sơ; không làm lại đăng nhập/đăng ký. |
 
-Phần Task 03 tự triển khai đã có kiểm thử local theo các tiêu chí trên; các điểm tích hợp trong bảng vẫn phải xác nhận khi nghiệm thu toàn luồng. Bàn giao bằng nhánh/PR vào dev theo yêu cầu; chờ leader review API/schema/CI, chưa merge/deploy hoặc nhắn bên ngoài cho Dương. Không còn file kế hoạch tạm trong các thay đổi của nhiệm vụ.
+Phần Task 03 tự triển khai đã có kiểm thử local theo các tiêu chí trên; các điểm tích hợp trong bảng vẫn phải xác nhận khi nghiệm thu toàn luồng. Đã commit/push và mở PR #18 vào dev theo yêu cầu; chờ leader review API/schema/CI, chưa merge/deploy hoặc nhắn bên ngoài cho Dương. 10 ảnh desktop/mobile đã chụp ngoài repo nhưng chưa gắn trực tiếp vào PR vì công cụ điều khiển trình duyệt không hỗ trợ Cốc Cốc trên Windows; PR có ghi rõ mục ảnh còn chờ bổ sung. Không còn file kế hoạch tạm trong các thay đổi của nhiệm vụ.
