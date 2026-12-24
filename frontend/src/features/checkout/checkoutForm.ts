@@ -15,10 +15,8 @@ export function parseSelection(params: URLSearchParams): CartLine | null {
 export const emptyForm = {
   full_name: "",
   phone: "",
-  province: "",
-  ward: "",
-  street_address: "",
-  note: "",
+  address_id: "",
+  payment_method: "",
 };
 export type CheckoutValues = typeof emptyForm;
 export type CheckoutErrors = Partial<Record<keyof CheckoutValues, string>>;
@@ -28,10 +26,6 @@ export function validate(values: CheckoutValues): CheckoutErrors {
   if (!values.full_name.trim()) errors.full_name = "Nhập họ và tên.";
   if (!/^(0|\+84)\d{9}$/.test(values.phone.replace(/[\s.-]/g, "")))
     errors.phone = "Nhập số điện thoại Việt Nam hợp lệ.";
-  if (!values.province.trim()) errors.province = "Nhập tỉnh hoặc thành phố.";
-  if (!values.ward.trim()) errors.ward = "Nhập phường hoặc xã.";
-  if (!values.street_address.trim())
-    errors.street_address = "Nhập số nhà và tên đường.";
   return errors;
 }
 
@@ -82,12 +76,12 @@ export function forgetOrderKey(orderId: string) {
   );
 }
 
-const draftId = (ownerId: string, { variant_id, quantity }: CartLine) =>
-  `${ownerId}:${variant_id}:${quantity}`;
+const draftId = (ownerId: string, lines: CartLine[]) =>
+  `${ownerId}:${lines.map((l) => `${l.variant_id}:${l.quantity}`).join(",")}`;
 
 export function saveDraft(
   ownerId: string,
-  selection: CartLine,
+  selection: CartLine[],
   values: CheckoutValues,
 ) {
   writeMap(draftStorage, {
@@ -98,7 +92,7 @@ export function saveDraft(
 
 export function loadDraft(
   ownerId: string,
-  selection: CartLine,
+  selection: CartLine[],
 ): Partial<CheckoutValues> {
   const draft = readMap<Record<string, unknown>>(draftStorage)[
     draftId(ownerId, selection)

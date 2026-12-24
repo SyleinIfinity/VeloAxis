@@ -1,9 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
+import { listAddresses } from "../../features/account/api";
 import type { UserMe } from "../../features/auth/api";
 import { useAuth } from "../../features/auth/AuthContext";
+import { removeOrdered, setCartOpen, useCartLines } from "../../features/cart/cart";
 import "../../features/checkout/checkout.css";
+import { DeliveryAddress } from "../../features/checkout/DeliveryAddress";
 import {
   emptyForm,
   idempotencyKey,
@@ -16,14 +20,16 @@ import {
   type CheckoutErrors,
   type CheckoutValues,
 } from "../../features/checkout/checkoutForm";
-import { OrderSummary } from "../../features/checkout/OrderSummary";
+import { CheckoutSummary } from "../../features/checkout/CheckoutSummary";
 import { getOrderRepository, isLocalOrders } from "../../features/orders/api/repository";
 import {
   OrderError,
   type CartLine,
   type Order,
+  type PaymentMethod,
   type Quote,
 } from "../../features/orders/model";
+import { CardIcon, CashIcon } from "../../shared/ui/icons";
 import { FormField } from "../../shared/ui/FormField";
 import { Loading } from "../../shared/ui/States";
 
@@ -40,6 +46,9 @@ function Notice({ title, text }: { title: string; text: string }) {
       <Link className="button primary" to="/products">
         Quay lại sản phẩm
       </Link>
+      <button type="button" className="button subtle" onClick={() => setCartOpen(true)}>
+        Mở giỏ hàng
+      </button>
     </div>
   );
 }
@@ -48,7 +57,20 @@ export function CheckoutPage() {
   const [params] = useSearchParams();
   const location = useLocation();
   const { user, isLoading } = useAuth();
-  const selection = parseSelection(params);
+  const cart = useCartLines();
+  const buyNow = params.has("variant_id") || params.has("quantity");
+  const single = buyNow ? parseSelection(params) : null;
+  // Đơn đi theo giỏ cho tới khi được tạo; sau đó giữ nguyên danh sách đã đặt
+  // (giỏ đã được dọn) cho tới lần mở checkout tiếp theo.
+  const [placed, setPlaced] = useState<{ at: string; lines: CartLine[] }>();
+  const reopened = placed !== undefined && placed.at !== location.key;
+  const selection = buyNow
+    ? single
+      ? [single]
+      : []
+    : placed && !reopened
+      ? placed.lines
+      : cart;
   const from = `${location.pathname}${location.search}`;
 
   useEffect(() => {
@@ -57,8 +79,8 @@ export function CheckoutPage() {
 
   if (!isLocalOrders)
     return <Notice title="Chưa thể đặt hàng" text="Dịch vụ đặt hàng chưa được kết nối." />;
-  if (!selection)
-    return <Notice title="Chưa chọn sản phẩm" text="Hãy chọn phiên bản và số lượng rồi bấm Mua ngay." />;
+  if (!selection.length)
+    return <Notice title="Chưa chọn sản phẩm" text="Hãy thêm sản phẩm vào giỏ hoặc bấm Mua ngay." />;
   if (isLoading)
     return (
       <div className="container">
@@ -78,9 +100,11 @@ export function CheckoutPage() {
     );
   return (
     <CheckoutForm
-      key={from}
+      key={reopened ? `${from}:${location.key}` : from}
       profile={user}
       selection={selection}
+      fromCart={!buyNow}
+      onPlaced={() => setPlaced({ at: location.key, lines: selection })}
       scenario={params.get("mock") ?? ""}
     />
   );
@@ -89,19 +113,27 @@ export function CheckoutPage() {
 function CheckoutForm({
   profile,
   selection,
+  fromCart,
   scenario,
+  onPlaced,
 }: {
+  onPlaced: () => void;
   profile: UserMe;
-  selection: CartLine;
+  selection: CartLine[];
+  fromCart: boolean;
   scenario: string;
 }) {
   const navigate = useNavigate();
   const repository = getOrderRepository({ id: profile.id, email: profile.email ?? "" }, scenario);
   const quoteQuery = useQuery({
     queryKey: ["orders", "quote", profile.id, selection, scenario],
-    queryFn: () => repository.quote([selection]),
+    queryFn: () => repository.quote(selection),
     gcTime: 0,
     refetchOnWindowFocus: false,
+  });
+  const addressQuery = useQuery({
+    queryKey: ["addresses", profile.id],
+    queryFn: ({ signal }) => listAddresses(signal),
   });
   const [values, setValues] = useState<CheckoutValues>({
     ...emptyForm,
@@ -117,6 +149,16 @@ function CheckoutForm({
   const [orderId, setOrderId] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  // Giỏ đổi ngay trên trang này: bỏ các thông báo của danh sách cũ.
+  const lines = JSON.stringify(selection);
+  const [seenLines, setSeenLines] = useState(lines);
+  if (seenLines !== lines) {
+    setSeenLines(lines);
+    setChanged(undefined);
+    setEarlier(undefined);
+    setSoldOut("");
+    setFailure("");
+  }
 
   if (quoteQuery.isPending)
     return (
@@ -133,6 +175,12 @@ function CheckoutForm({
     );
   }
   const quote = changed?.after ?? quoteQuery.data;
+  const addresses = addressQuery.data ?? [];
+  const address =
+    addresses.find((item) => item.id === values.address_id) ??
+    addresses.find((item) => item.is_default) ??
+    addresses[0];
+  const method: PaymentMethod = values.payment_method === "cod" ? "cod" : "stripe";
 
   async function pay(id: string) {
     try {
@@ -168,15 +216,19 @@ function CheckoutForm({
       (event.currentTarget.elements.namedItem(first) as HTMLInputElement).focus();
       return;
     }
+    if (!address) return;
     const input = {
-      items: [{ ...selection, expected_unit_price: quote.items[0].unit_price }],
+      items: selection.map((line, i) => ({
+        ...line,
+        expected_unit_price: quote.items[i].unit_price,
+      })),
+      payment_method: method,
       recipient: { full_name: values.full_name.trim(), phone: values.phone.trim() },
       shipping_address: {
         country: "VN" as const,
-        province: values.province.trim(),
-        ward: values.ward.trim(),
-        street_address: values.street_address.trim(),
-        note: values.note.trim() || undefined,
+        province: address.province_name ?? address.province_code,
+        ward: address.ward_name ?? address.ward_code,
+        street_address: address.address_line,
       },
     };
     saveDraft(profile.id, selection, values);
@@ -186,13 +238,21 @@ function CheckoutForm({
         const order = await repository.createOrder(input, key);
         linkOrderKey(key, order.id);
         // Đơn cũ đã kết thúc không phải kết quả của lần mua này.
-        if (order.status !== "PENDING_PAYMENT") {
+        const fresh =
+          order.status === "PENDING_PAYMENT" ||
+          (method === "cod" && order.status === "CONFIRMED");
+        if (!fresh) {
           forgetOrderKey(order.id);
           setEarlier(order);
           return;
         }
         setEarlier(undefined);
         setOrderId(order.id);
+        if (fromCart) {
+          // Chốt danh sách trước khi giỏ bị dọn để trang không đổi theo giỏ.
+          flushSync(onPlaced);
+          removeOrdered(selection);
+        }
         // Đơn cũ đã chuyển trạng thái thì không mở phiên mới.
         if (order.checkout_eligible) await pay(order.id);
         else navigate(`/checkout/result/${order.id}`);
@@ -213,7 +273,8 @@ function CheckoutForm({
       name={name}
       autoComplete={autoComplete}
       value={values[name]}
-      required={name !== "note"}
+      form="checkout-form"
+      required
       readOnly={Boolean(orderId)}
       error={errors[name]}
       onChange={(event) => {
@@ -225,59 +286,112 @@ function CheckoutForm({
 
   return (
     <div className="container checkout-page">
-      <h1>Thanh toán</h1>
+      <h1>Đặt hàng</h1>
       <div className="checkout-grid">
-        <section className="profile-card" aria-labelledby="shipping-title">
-          <h2 id="shipping-title">Thông tin nhận hàng</h2>
-          <p>
-            Email đã xác minh: <strong>{profile.email}</strong>
-          </p>
-          <form className="account-form" noValidate onSubmit={submit}>
-            {field("full_name", "Họ và tên", "name")}
-            {field("phone", "Số điện thoại", "tel")}
-            {field("province", "Tỉnh/Thành phố", "address-level1")}
-            {field("ward", "Phường/Xã", "address-level2")}
-            {field("street_address", "Số nhà, đường", "street-address")}
-            {field("note", "Ghi chú (tùy chọn)")}
-            {(failure || soldOut) && (
+        <div className="checkout-column">
+          <section className="shop-card" aria-labelledby="shipping-title">
+            <h2 id="shipping-title">Thông tin nhận hàng</h2>
+            <p className="recipient-email">{profile.email}</p>
+            <form id="checkout-form" className="recipient-fields" noValidate onSubmit={submit}>
+              {field("full_name", "Họ và tên", "name")}
+              {field("phone", "Số điện thoại", "tel")}
+            </form>
+            {addressQuery.isPending ? (
+              <Loading label="Đang tải địa chỉ" />
+            ) : addressQuery.isError ? (
               <p className="form-alert" role="alert">
-                {soldOut || failure}
+                Chưa tải được địa chỉ.{" "}
+                <button type="button" className="link-button" onClick={() => void addressQuery.refetch()}>
+                  Thử lại
+                </button>
               </p>
+            ) : (
+              <DeliveryAddress
+                ownerId={profile.id}
+                addresses={addresses}
+                selected={address}
+                onSelect={(id) => setValues((current) => ({ ...current, address_id: id }))}
+                locked={Boolean(orderId)}
+              />
             )}
-            {earlier && (
-              <p className="form-alert" role="alert">
-                Bạn đã có đơn {earlier.number} với nội dung này. Muốn mua thêm,
-                hãy đặt đơn mới.{" "}
-                <Link to={`/checkout/result/${earlier.id}`}>Xem đơn đó</Link>
-              </p>
-            )}
-            {!orderId && (
-              <button className="button primary" disabled={busy || Boolean(soldOut)}>
+          </section>
+          <section className="shop-card" aria-labelledby="payment-title">
+            <h2 id="payment-title">Phương thức thanh toán</h2>
+            <fieldset className="payment-options" disabled={Boolean(orderId)} aria-labelledby="payment-title">
+              {(
+                [
+                  ["stripe", "Thẻ qua Stripe", "Thanh toán mô phỏng trên trang đơn hàng. Không thu tiền thật.", <CardIcon />],
+                  ["cod", "Thanh toán khi nhận hàng (COD)", "Trả tiền mặt cho người giao hàng.", <CashIcon />],
+                ] as const
+              ).map(([value, label, hint, icon]) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="payment_method"
+                    form="checkout-form"
+                    checked={method === value}
+                    onChange={() => setValues({ ...values, payment_method: value })}
+                  />
+                  {icon}
+                  <span>
+                    <strong>{label}</strong>
+                    <small>{hint}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          </section>
+        </div>
+        <CheckoutSummary quote={quote} previous={changed?.before}>
+          {(failure || soldOut) && (
+            <p className="form-alert" role="alert">
+              {soldOut || failure}
+            </p>
+          )}
+          {earlier && (
+            <p className="form-alert" role="alert">
+              Bạn đã có đơn {earlier.number} với nội dung này. Muốn mua thêm,
+              hãy đặt đơn mới.{" "}
+              <Link to={`/checkout/result/${earlier.id}`}>Xem đơn đó</Link>
+            </p>
+          )}
+          {!orderId && (
+            <>
+              <button
+                form="checkout-form"
+                className="button primary"
+                disabled={busy || Boolean(soldOut) || !address}
+              >
                 {earlier
                   ? "Đặt đơn mới"
                   : changed
                     ? "Xác nhận giá mới và đặt hàng"
-                    : "Đặt hàng và thanh toán"}
+                    : "Xác nhận đặt hàng"}
               </button>
-            )}
-          </form>
+              {addressQuery.isSuccess && !address && (
+                <p className="summary-hint">Cần địa chỉ nhận hàng để đặt đơn.</p>
+              )}
+            </>
+          )}
           {orderId && (
             <div className="checkout-actions">
-              <button
-                className="button primary"
-                disabled={busy}
-                onClick={() => void guard(() => pay(orderId))}
-              >
-                Mở lại thanh toán
-              </button>
+              {method === "stripe" && (
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() => void guard(() => pay(orderId))}
+                >
+                  Mở lại thanh toán
+                </button>
+              )}
               <Link className="button subtle" to={`/checkout/result/${orderId}`}>
                 Xem trạng thái đơn
               </Link>
             </div>
           )}
           {soldOut && <Link to="/products">Quay lại sản phẩm</Link>}
-        </section>
-        <OrderSummary quote={quote} previous={changed?.before} />
+        </CheckoutSummary>
       </div>
     </div>
   );

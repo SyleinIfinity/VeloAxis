@@ -74,6 +74,7 @@ export function matchingVariants(product: Product, filter: CatalogFilter) {
       (!filter.stock || v.inStock),
   );
 }
+export const pageSize = 12;
 export function queryProducts(products: Product[], filter: CatalogFilter) {
   const normalize = (text: string) =>
     text
@@ -99,7 +100,12 @@ export function queryProducts(products: Product[], filter: CatalogFilter) {
   if (filter.sort === "price_desc")
     items.sort((a, b) => minPrice(b) - minPrice(a));
   const total = items.length;
-  const pages = Math.max(1, Math.ceil(total / 6));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(filter.page, pages);
-  return { items: items.slice((page - 1) * 6, page * 6), total, pages, page };
+  return {
+    items: items.slice((page - 1) * pageSize, page * pageSize),
+    total,
+    pages,
+    page,
+  };
 }

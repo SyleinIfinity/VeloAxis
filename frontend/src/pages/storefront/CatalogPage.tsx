@@ -1,18 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { catalogRepository } from "../../features/catalog/api/repository";
-import { parseFilter } from "../../features/catalog/model/catalog";
+import { categories as allCategories } from "../../features/catalog/fixtures/categories";
+import { parseFilter, type Product } from "../../features/catalog/model/catalog";
+import { SearchIcon } from "../../shared/ui/icons";
 import { ProductCard } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
+
+const cardCategory = (p: Product) =>
+  p.kind === "ACCESSORY"
+    ? "Phụ kiện"
+    : `Xe đạp ${allCategories.find((c) => c.id === p.category)?.name.toLowerCase() ?? ""}`;
+
+// Mức giá ghi vào URL dưới dạng price_min/price_max (bao gồm hai đầu).
+const priceRanges = [
+  { label: "Mọi mức giá", min: "", max: "" },
+  { label: "Dưới 1 triệu", min: "", max: "999999" },
+  { label: "1 – 10 triệu", min: "1000000", max: "10000000" },
+  { label: "10 – 20 triệu", min: "10000001", max: "20000000" },
+  { label: "Trên 20 triệu", min: "20000001", max: "" },
+];
 
 export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const filter = parseFilter(params);
-  const [priceError, setPriceError] = useState("");
-  const drawer = useRef<HTMLDialogElement>(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const data = useQuery({
     queryKey: ["catalog", filter],
     queryFn: ({ signal }) => catalogRepository.list(filter, signal),
@@ -21,9 +34,16 @@ export function CatalogPage() {
     queryKey: ["catalog-facets"],
     queryFn: ({ signal }) => catalogRepository.facets(signal),
   });
+  const title = filter.sale
+    ? "Khuyến mãi"
+    : filter.kind === "ACCESSORY"
+      ? "Phụ kiện"
+      : filter.kind === "BIKE"
+        ? "Xe đạp"
+        : "Tất cả sản phẩm";
   useEffect(() => {
-    document.title = "Khám phá sản phẩm | VeloAxis";
-  }, []);
+    document.title = `${title} | VeloAxis`;
+  }, [title]);
   // Normalize out-of-range pagination without adding a browser history entry.
   useEffect(() => {
     if (data.data && data.data.page !== filter.page) {
@@ -41,375 +61,172 @@ export function CatalogPage() {
     }
     setParams(next);
   }
-  function priceSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const min = String(form.get("min")),
-      max = String(form.get("max"));
-    if (
-      (min && (!/^\d+$/.test(min) || !Number.isSafeInteger(Number(min)))) ||
-      (max && (!/^\d+$/.test(max) || !Number.isSafeInteger(Number(max)))) ||
-      (min && max && Number(min) > Number(max))
-    ) {
-      setPriceError("Nhập khoảng giá nguyên không âm, từ nhỏ đến lớn.");
-      return;
-    }
-    setPriceError("");
-    update({ price_min: min, price_max: max });
-  }
-  const title =
-    filter.kind === "ACCESSORY"
-      ? "Phụ kiện"
-      : filter.kind === "BIKE"
-        ? "Xe đạp"
-        : filter.sale
-          ? "Sản phẩm giảm giá"
-          : "Sản phẩm";
-  const applied = [
-    ["q", filter.q ? `Từ khóa: ${filter.q}` : ""],
-    [
-      "kind",
-      filter.kind ? (filter.kind === "BIKE" ? "Xe đạp" : "Phụ kiện") : "",
-    ],
-    [
-      "category_id",
-      filter.category
-        ? (facets.data?.categories.find((c) => c.id === filter.category)
-            ?.name ?? filter.category)
-        : "",
-    ],
-    ["brand_id", filter.brand],
-    [
-      "price_min",
-      filter.min !== undefined
-        ? `Từ ${filter.min.toLocaleString("vi-VN")} ₫`
-        : "",
-    ],
-    [
-      "price_max",
-      filter.max !== undefined
-        ? `Đến ${filter.max.toLocaleString("vi-VN")} ₫`
-        : "",
-    ],
-    ["in_stock", filter.stock ? "Còn hàng" : ""],
-    ["sale_only", filter.sale ? "Đang giảm giá" : ""],
-  ].filter(([, label]) => label);
-  const filterControls = (
-    <>
-      <div className="filter-heading">
-        <button
-          className="text-button"
-          onClick={() => {
-            setParams({});
-            setPriceError("");
+  const categories = (facets.data?.categories ?? []).filter(
+    (c) => !filter.kind || c.kind === filter.kind,
+  );
+  const min = filter.min === undefined ? "" : String(filter.min);
+  const max = filter.max === undefined ? "" : String(filter.max);
+  const range = priceRanges.findIndex((r) => r.min === min && r.max === max);
+  const filtered = Boolean(
+    filter.kind || filter.q || filter.category || filter.brand || min || max || filter.sale || filter.stock,
+  );
+  const reset = () => setParams({});
+  const allLabel =
+    filter.kind === "BIKE"
+      ? "Tất cả xe đạp"
+      : filter.kind === "ACCESSORY"
+        ? "Phụ kiện"
+        : "Tất cả danh mục";
+
+  return (
+    <div className="container catalog-page">
+      <h1>{title}</h1>
+      <div className="filter-bar" role="group" aria-label="Bộ lọc sản phẩm">
+        <form
+          className="catalog-search"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update({ q: String(new FormData(e.currentTarget).get("q") ?? "").trim() });
           }}
         >
-          Xóa tất cả
-        </button>
-      </div>
-      <label className="field">
-        Loại sản phẩm
-        <select
-          value={filter.kind}
-          onChange={(e) => update({ kind: e.target.value, category_id: "" })}
-        >
-          <option value="">Tất cả sản phẩm</option>
-          <option value="BIKE">Xe đạp</option>
-          <option value="ACCESSORY">Phụ kiện</option>
-        </select>
-      </label>
-      <fieldset>
-        <legend>Danh mục</legend>
-        {facets.data?.categories
-          .filter((c) => !filter.kind || c.kind === filter.kind)
-          .map((c) => (
-            <label className="check" key={c.id}>
-              <input
-                type="radio"
-                name="category"
-                checked={filter.category === c.id}
-                onChange={() => update({ category_id: c.id })}
-              />
-              {c.name}
-            </label>
-          ))}
-        <button
-          className="text-button"
-          onClick={() => update({ category_id: "" })}
-        >
-          Tất cả danh mục
-        </button>
-      </fieldset>
-      <label className="field">
-        Thương hiệu
-        <select
-          aria-label="Thương hiệu"
-          value={filter.brand}
-          onChange={(e) => update({ brand_id: e.target.value })}
-        >
-          <option value="">Tất cả thương hiệu</option>
-          {facets.data?.brands.map((b) => (
-            <option key={b}>{b}</option>
-          ))}
-        </select>
-      </label>
-      <form onSubmit={priceSubmit} key={`${filter.min}-${filter.max}`}>
-        <fieldset>
-          <legend>Khoảng giá (₫)</legend>
-          <div className="price-inputs">
-            <input
-              name="min"
-              type="number"
-              min="0"
-              step="1"
-              aria-label="Giá từ"
-              placeholder="Từ"
-              defaultValue={filter.min ?? ""}
-            />
-            <span>–</span>
-            <input
-              name="max"
-              type="number"
-              min="0"
-              step="1"
-              aria-label="Giá đến"
-              placeholder="Đến"
-              defaultValue={filter.max ?? ""}
-            />
-          </div>
-          {priceError && (
-            <p className="field-error" role="alert">
-              {priceError}
-            </p>
-          )}
-          <button className="button subtle apply-price">Áp dụng giá</button>
-        </fieldset>
-      </form>
-      <fieldset>
-        <legend>Tình trạng</legend>
-        <label className="check">
           <input
-            type="checkbox"
-            checked={filter.stock}
-            onChange={(e) =>
-              update({ in_stock: e.target.checked ? "true" : "" })
-            }
+            key={filter.q}
+            name="q"
+            type="search"
+            aria-label="Từ khóa"
+            defaultValue={filter.q}
+            placeholder="Tên sản phẩm"
           />
-          Còn hàng
-        </label>
-        <label className="check">
+          <button aria-label="Tìm theo từ khóa">
+            <SearchIcon />
+          </button>
+        </form>
+        <select
+          aria-label="Danh mục"
+          value={filter.category}
+          onChange={(e) => update({ category_id: e.target.value })}
+        >
+          <option value="">{allLabel}</option>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Mức giá"
+          value={range < 0 ? "custom" : String(range)}
+          onChange={(e) => {
+            const next = priceRanges[Number(e.target.value)];
+            update({ price_min: next.min, price_max: next.max });
+          }}
+        >
+          {range < 0 && <option value="custom">Mức giá tùy chọn</option>}
+          {priceRanges.map((r, i) => (
+            <option key={r.label} value={i}>
+              {r.label}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Sắp xếp"
+          value={filter.sort}
+          onChange={(e) => update({ sort: e.target.value })}
+        >
+          <option value="featured">Nổi bật</option>
+          <option value="price_asc">Giá tăng dần</option>
+          <option value="price_desc">Giá giảm dần</option>
+          <option value="name">Tên A–Z</option>
+        </select>
+      </div>
+      <div className="filter-toggles">
+        <h2 aria-live="polite">
+          {data.data ? `${data.data.total} sản phẩm` : "Sản phẩm"}
+        </h2>
+        <label>
           <input
             type="checkbox"
             checked={filter.sale}
-            onChange={(e) =>
-              update({ sale_only: e.target.checked ? "true" : "" })
-            }
+            onChange={(e) => update({ sale_only: e.target.checked ? "true" : "" })}
           />
           Đang giảm giá
         </label>
-      </fieldset>
-    </>
-  );
-  return (
-    <>
-      <section className="catalog-hero">
-        <div className="container hero-inner">
-          <div>
-            <h1>{title}</h1>
-            <p>
-              {filter.kind === "ACCESSORY"
-                ? "Mũ bảo hiểm và trang bị đạp xe."
-                : "Đường trường, địa hình và đi phố."}
-            </p>
-          </div>
-          <img
-            src={
-              filter.kind === "ACCESSORY"
-                ? "/catalog/photos/helmet.png"
-                : "/catalog/photos/r1-black.png"
-            }
-            alt=""
-            className="hero-bike"
+        <label>
+          <input
+            type="checkbox"
+            checked={filter.stock}
+            onChange={(e) => update({ in_stock: e.target.checked ? "true" : "" })}
           />
-        </div>
-      </section>
-      <div className="container catalog-content">
-        <div className="catalog-layout">
-          <aside className="desktop-filters" aria-label="Bộ lọc sản phẩm">
-            <h2 className="sidebar-title">Bộ lọc</h2>
-            {!drawerOpen && filterControls}
-          </aside>
-          <section aria-label="Danh sách sản phẩm">
-            <div className="results-toolbar">
-              <div>
-                <p className="eyebrow">BỘ SƯU TẬP</p>
-                <h2 aria-live="polite">
-                  {data.data ? `${data.data.total} sản phẩm` : "Sản phẩm"}
-                </h2>
-              </div>
-              <div className="toolbar-actions">
-                <button
-                  className="button subtle mobile-filter"
-                  onClick={() => {
-                    setDrawerOpen(true);
-                    drawer.current?.showModal();
-                  }}
-                >
-                  ☷ Bộ lọc
-                </button>
-                <label className="sort-label">
-                  Sắp xếp
-                  <select
-                    aria-label="Sắp xếp"
-                    value={filter.sort}
-                    onChange={(e) => update({ sort: e.target.value })}
-                  >
-                    <option value="featured">Nổi bật</option>
-                    <option value="price_asc">Giá tăng dần</option>
-                    <option value="price_desc">Giá giảm dần</option>
-                    <option value="name">Tên A–Z</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-            <form
-              className="catalog-search"
-              role="search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                update({
-                  q: String(
-                    new FormData(e.currentTarget).get("q") ?? "",
-                  ).trim(),
-                });
-              }}
-            >
-              <input
-                key={filter.q}
-                name="q"
-                aria-label="Từ khóa"
-                defaultValue={filter.q}
-                placeholder="Tìm theo tên sản phẩm…"
-              />
-              <button className="button subtle">Tìm kiếm</button>
-            </form>
-            {applied.length > 0 && (
-              <div className="applied-filters" aria-label="Bộ lọc đang áp dụng">
-                {applied.map(([key, label]) => (
-                  <button
-                    key={key}
-                    aria-label={`Xóa lọc: ${label}`}
-                    onClick={() =>
-                      update({
-                        [key]: "",
-                        ...(key === "kind" ? { category_id: "" } : {}),
-                      })
-                    }
-                  >
-                    {label}
-                    <span aria-hidden="true">×</span>
-                  </button>
-                ))}
-              </div>
-            )}
-            {data.isPending ? (
-              <Loading />
-            ) : data.isError ? (
-              <ErrorState
-                retry={() => {
-                  void data.refetch();
-                  void facets.refetch();
-                }}
-              />
-            ) : data.data.total === 0 ? (
-              <div className="state-panel">
-                <span className="state-symbol" aria-hidden="true">
-                  ⌕
-                </span>
-                <h2>Chưa có sản phẩm phù hợp</h2>
-                <p>Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc.</p>
-                <button
-                  className="button primary"
-                  onClick={() => setParams({})}
-                >
-                  Xóa bộ lọc
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="product-grid">
-                  {data.data.items.map((p) => (
-                    <ProductCard
-                      key={p.id}
-                      product={p}
-                      from={location.pathname + location.search}
-                    />
-                  ))}
-                </div>
-                {data.data.pages > 1 && (
-                  <nav className="pagination" aria-label="Phân trang">
-                    <button
-                      aria-label="Trang trước"
-                      disabled={data.data.page === 1}
-                      onClick={() =>
-                        update({ page: String(data.data.page - 1) })
-                      }
-                    >
-                      ←
-                    </button>
-                    {Array.from({ length: data.data.pages }, (_, i) => (
-                      <button
-                        key={i}
-                        aria-current={
-                          data.data.page === i + 1 ? "page" : undefined
-                        }
-                        onClick={() => update({ page: String(i + 1) })}
-                      >
-                        {i + 1}
-                      </button>
-                    ))}
-                    <button
-                      aria-label="Trang sau"
-                      disabled={data.data.page === data.data.pages}
-                      onClick={() =>
-                        update({ page: String(data.data.page + 1) })
-                      }
-                    >
-                      →
-                    </button>
-                  </nav>
-                )}
-              </>
-            )}
-          </section>
-        </div>
+          Còn hàng
+        </label>
+        {filtered && (
+          <button type="button" className="clear-filters" onClick={reset}>
+            Xóa bộ lọc
+          </button>
+        )}
       </div>
-      <dialog
-        className="filter-dialog"
-        ref={drawer}
-        aria-labelledby="drawer-title"
-        onClose={() => setDrawerOpen(false)}
-      >
-        <div className="drawer-top">
-          <h2 id="drawer-title">Lọc sản phẩm</h2>
-          <button
-            className="button subtle"
-            onClick={() => drawer.current?.close()}
-            aria-label="Đóng bộ lọc"
-          >
-            ✕
+      {data.isPending ? (
+        <Loading />
+      ) : data.isError ? (
+        <ErrorState
+          retry={() => {
+            void data.refetch();
+            void facets.refetch();
+          }}
+        />
+      ) : data.data.total === 0 ? (
+        <div className="state-panel">
+          <span className="state-symbol" aria-hidden="true">
+            ⌕
+          </span>
+          <h2>Chưa có sản phẩm phù hợp</h2>
+          <p>Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc.</p>
+          <button className="button primary" onClick={() => setParams({})}>
+            Xem tất cả sản phẩm
           </button>
         </div>
-        <div className="drawer-content">{drawerOpen && filterControls}</div>
-        <div className="drawer-footer">
-          <button
-            className="button primary"
-            onClick={() => drawer.current?.close()}
-          >
-            Xem kết quả{data.data ? ` (${data.data.total})` : ""}
-          </button>
-        </div>
-      </dialog>
-    </>
+      ) : (
+        <>
+          <div className="product-grid">
+            {data.data.items.map((p) => (
+              <ProductCard
+                key={p.id}
+                product={p}
+                from={location.pathname + location.search}
+                categoryName={cardCategory(p)}
+              />
+            ))}
+          </div>
+          {data.data.pages > 1 && (
+            <nav className="pagination" aria-label="Phân trang">
+              <button
+                aria-label="Trang trước"
+                disabled={data.data.page === 1}
+                onClick={() => update({ page: String(data.data.page - 1) })}
+              >
+                ←
+              </button>
+              {Array.from({ length: data.data.pages }, (_, i) => (
+                <button
+                  key={i}
+                  aria-current={data.data.page === i + 1 ? "page" : undefined}
+                  onClick={() => update({ page: String(i + 1) })}
+                >
+                  {i + 1}
+                </button>
+              ))}
+              <button
+                aria-label="Trang sau"
+                disabled={data.data.page === data.data.pages}
+                onClick={() => update({ page: String(data.data.page + 1) })}
+              >
+                →
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+    </div>
   );
 }

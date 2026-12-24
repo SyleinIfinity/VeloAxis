@@ -7,6 +7,9 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
+import { addToCart, MAX_PER_SKU, setCartOpen } from "../../features/cart/cart";
+import { categories } from "../../features/catalog/fixtures/categories";
+import { ArrowIcon, BagIcon } from "../../shared/ui/icons";
 import { catalogRepository } from "../../features/catalog/api/repository";
 import { money, type Product } from "../../features/catalog/model/catalog";
 import { ProductImage, StockBadge } from "../../shared/ui/ProductCard";
@@ -84,9 +87,22 @@ function ProductDetail({
   const quantityValid =
     /^\d+$/.test(quantity) &&
     Number.isSafeInteger(Number(quantity)) &&
-    Number(quantity) > 0;
+    Number(quantity) > 0 &&
+    Number(quantity) <= MAX_PER_SKU;
   const buyable = Boolean(selected?.inStock && quantityValid);
   const prices = product.variants.map((v) => v.price);
+  const categoryName =
+    product.kind === "ACCESSORY"
+      ? "Phụ kiện"
+      : `Xe đạp ${categories.find((c) => c.id === product.category)?.name.toLowerCase() ?? ""}`;
+  const categoryLink =
+    from !== "/products"
+      ? from
+      : `/products?${new URLSearchParams(
+          product.kind === "ACCESSORY"
+            ? { kind: product.kind }
+            : { kind: product.kind, category_id: product.category },
+        )}`;
   const image = galleryImage ?? selected?.image ?? product.images[0];
   const gallery = selected?.images ?? product.images;
   useEffect(() => {
@@ -109,9 +125,9 @@ function ProductDetail({
   return (
     <div className="container detail-page">
       <nav className="breadcrumb" aria-label="Đường dẫn">
-        <Link to={from}>Sản phẩm</Link>
-        <span aria-hidden="true">/</span>
-        <span>{product.name}</span>
+        <Link to="/">Trang chủ</Link>
+        <span aria-hidden="true">›</span>
+        <Link to={categoryLink}>{categoryName}</Link>
       </nav>
       <div className="detail-layout">
         <section aria-label="Ảnh sản phẩm">
@@ -135,30 +151,19 @@ function ProductDetail({
           </div>
         </section>
         <section className="detail-info">
-          <p className="eyebrow">
-            {product.brand} / {product.kind === "BIKE" ? "XE ĐẠP" : "PHỤ KIỆN"}
-          </p>
+          <p className="detail-category">{categoryName}</p>
           <h1>{product.name}</h1>
-          <div className="accent-line" />
           <div className="detail-price-row">
-            <div>
-              <p className="detail-price" data-testid="selected-price">
-                {!selected && Math.min(...prices) !== Math.max(...prices) && (
-                  <small>Từ </small>
-                )}
-                {money(selected?.price ?? Math.min(...prices))}
-              </p>
-              {selected && selected.price < selected.listPrice && (
-                <del>{money(selected.listPrice)}</del>
-              )}
-            </div>
-            <StockBadge
-              inStock={
-                selected
-                  ? selected.inStock
-                  : product.variants.some((v) => v.inStock)
-              }
-            />
+            <p
+              className={`detail-price ${selected && selected.price < selected.listPrice ? "on-sale" : ""}`}
+              data-testid="selected-price"
+            >
+              {!selected && Math.min(...prices) !== Math.max(...prices) && <small>Từ </small>}
+              {money(selected?.price ?? Math.min(...prices))}
+            </p>
+            {selected && selected.price < selected.listPrice && (
+              <del>{money(selected.listPrice)}</del>
+            )}
           </div>
           <p className="description">{product.description}</p>
           {variantId !== null && !requested && !selected && (
@@ -169,7 +174,7 @@ function ProductDetail({
           )}
           {colors.length > 0 && (
             <fieldset className="variant-group">
-              <legend>Màu sắc {color && <span> / {color}</span>}</legend>
+              <legend>Màu sắc</legend>
               <div className="option-list">
                 {colors.map((c) => (
                   <button
@@ -181,25 +186,6 @@ function ProductDetail({
                     }
                     onClick={() => chooseColor(c)}
                   >
-                    <span
-                      className="color-dot"
-                      style={{
-                        background:
-                          c === "Đen"
-                            ? "#20272c"
-                            : c === "Xanh"
-                              ? "#66765b"
-                              : ((
-                                  {
-                                    Đỏ: "#862b40",
-                                    Trắng: "#eee",
-                                    Kem: "#d5c4a1",
-                                    Bạc: "#9ca3af",
-                                    "Xanh dương": "#315d83",
-                                  } as Record<string, string>
-                                )[c] ?? "#ef6a20"),
-                      }}
-                    />
                     {c}
                   </button>
                 ))}
@@ -209,7 +195,7 @@ function ProductDetail({
           {sizes.length > 0 && (
             <fieldset className="variant-group">
               <legend>
-                {product.kind === "BIKE" ? "Kích thước khung" : "Kích cỡ"}
+                Kích cỡ
               </legend>
               <div className="option-list">
                 {sizes.map((s) => (
@@ -241,8 +227,8 @@ function ProductDetail({
                         {product.variants.some(
                           (v) => (!color || v.color === color) && v.size === s,
                         )
-                          ? "Hết hàng"
-                          : "Không bán"}
+                          ? " · Hết"
+                          : " · Không bán"}
                       </small>
                     )}
                   </button>
@@ -259,7 +245,7 @@ function ProductDetail({
             </button>
           )}
           <div className="quantity-row">
-            <label htmlFor="quantity">Số lượng</label>
+            <label className="visually-hidden" htmlFor="quantity">Số lượng</label>
             <div className="quantity-control">
               <button
                 aria-label="Giảm số lượng"
@@ -272,6 +258,7 @@ function ProductDetail({
                 id="quantity"
                 type="number"
                 min="1"
+                max={MAX_PER_SKU}
                 step="1"
                 value={quantity}
                 onChange={(e) => setQuantity(e.target.value)}
@@ -280,25 +267,35 @@ function ProductDetail({
               />
               <button
                 aria-label="Tăng số lượng"
-                disabled={
-                  !quantityValid || !Number.isSafeInteger(Number(quantity) + 1)
-                }
+                disabled={!quantityValid || Number(quantity) >= MAX_PER_SKU}
                 onClick={() => setQuantity(String(Number(quantity) + 1))}
               >
                 +
               </button>
             </div>
+            <StockBadge
+              inStock={
+                selected ? selected.inStock : product.variants.some((v) => v.inStock)
+              }
+            />
           </div>
           {!quantityValid && (
             <p className="field-error" id="quantity-error">
-              Số lượng phải là số nguyên dương.
+              Số lượng phải là số nguyên từ 1 đến {MAX_PER_SKU}.
             </p>
           )}
-          <p className="selection-hint" aria-live="polite">
-            {selected
-              ? `SKU: ${selected.id}`
-              : "Chọn màu sắc và kích cỡ để xem đúng phiên bản."}
-          </p>
+          <div className="purchase-actions">
+          <button
+            type="button"
+            className="button add-button"
+            disabled={!buyable}
+            onClick={() => {
+              addToCart(selected!.id, Number(quantity));
+              setCartOpen(true);
+            }}
+          >
+            <BagIcon /> Thêm vào giỏ
+          </button>
           <button
             className="button primary buy-button"
             disabled={!buyable}
@@ -308,24 +305,30 @@ function ProductDetail({
               )
             }
           >
-            Mua ngay <span aria-hidden="true">↗</span>
+            Mua ngay <ArrowIcon />
           </button>
-          <FavoriteButton variantId={selected?.id} />
+          </div>
+          <div className="detail-meta">
+            <p className="selection-hint" aria-live="polite">
+              {selected ? `SKU · ${selected.id}` : "Chọn màu sắc và kích cỡ để xem đúng phiên bản."}
+            </p>
+            <FavoriteButton variantId={selected?.id} />
+          </div>
+          <details className="detail-specs" open>
+            <summary>
+              <h2>Thông số kỹ thuật</h2>
+            </summary>
+            <dl>
+              {Object.entries(product.specs).map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </details>
         </section>
       </div>
-      <section className="spec-section">
-        <div>
-          <h2>Thông số kỹ thuật</h2>
-        </div>
-        <dl>
-          {Object.entries(product.specs).map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
     </div>
   );
 }
