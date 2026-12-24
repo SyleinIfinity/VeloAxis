@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { useLocalAccount, type LocalProfile } from "../../features/auth/LocalAccount";
+import type { UserMe } from "../../features/auth/api";
+import { useAuth } from "../../features/auth/AuthContext";
 import { money } from "../../features/catalog/model/catalog";
 import "../../features/checkout/checkout.css";
 import { forgetOrderKey } from "../../features/checkout/checkoutForm";
@@ -23,7 +24,7 @@ const copy: Record<PaymentView, [string, string]> = {
 export function CheckoutResultPage() {
   const { id = "" } = useParams();
   const location = useLocation();
-  const { profile } = useLocalAccount();
+  const { user, isLoading } = useAuth();
 
   useEffect(() => {
     document.title = "Kết quả thanh toán | VeloAxis";
@@ -36,14 +37,21 @@ export function CheckoutResultPage() {
         <p>Dịch vụ đơn hàng chưa được kết nối.</p>
       </div>
     );
-  if (!profile)
+  if (isLoading)
+    return (
+      <div className="container">
+        <OrderLoading />
+      </div>
+    );
+  if (!user)
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  return <Result key={id} id={id} profile={profile} />;
+  return <Result key={id} id={id} profile={user} />;
 }
 
-function Result({ id, profile }: { id: string; profile: LocalProfile }) {
+function Result({ id, profile }: { id: string; profile: UserMe }) {
   const navigate = useNavigate();
-  const query = useOrder(profile, id);
+  const owner = { id: profile.id, email: profile.email ?? "" };
+  const query = useOrder(owner, id);
   const [checks, setChecks] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -90,7 +98,7 @@ function Result({ id, profile }: { id: string; profile: LocalProfile }) {
     setBusy(true);
     setFailure("");
     try {
-      await resumePayment(profile, id, navigate);
+      await resumePayment(owner, id, navigate);
     } catch {
       setFailure("Chưa mở được trang thanh toán.");
       void refetch();

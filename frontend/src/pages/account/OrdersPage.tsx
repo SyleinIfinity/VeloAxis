@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Link, Navigate, useOutletContext, useSearchParams } from "react-router";
-import type { LocalProfile } from "../../features/auth/LocalAccount";
+import type { UserMe } from "../../features/auth/api";
 import { money } from "../../features/catalog/model/catalog";
 import type { Order } from "../../features/orders/model";
 import { OrderBadges, OrderLoadError, OrderLoading, OrderTime } from "../../features/orders/OrderInfo";
@@ -45,8 +45,9 @@ function OrderCard({ order, page }: { order: Order; page: number }) {
 }
 
 export function OrdersPage() {
-  const profile = useOutletContext<LocalProfile>();
-  const query = useOrders(profile);
+  const user = useOutletContext<UserMe>();
+  const owner = { id: user.id, email: user.email ?? "" };
+  const query = useOrders(owner);
   const [params, setParams] = useSearchParams();
   const title = useRef<HTMLHeadingElement>(null);
   const rawPage = params.get("page");

@@ -1,82 +1,115 @@
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import {
-  isLocalAccount,
-  previewCredentials,
-  useLocalAccount,
-  type SocialProvider,
-} from "../../features/auth/LocalAccount";
+  buildOAuthUrl,
+  fetchAuthProviders,
+  loginAccount,
+  type OAuthProvider,
+} from "../../features/auth/api";
+import { useAuth } from "../../features/auth/AuthContext";
 import { PasswordField } from "../../features/auth/PasswordField";
 import { returnPath } from "../../features/auth/returnPath";
-import {
-  SocialAccountPicker,
-  SocialActions,
-} from "../../features/auth/SocialActions";
+import { SocialActions } from "../../features/auth/SocialActions";
+import { ApiError } from "../../shared/api/client";
 import { FormField } from "../../shared/ui/FormField";
 
+function oauthErrorMessage(code: string | null, provider: string | null): string {
+  const label =
+    provider === "google"
+      ? "Google"
+      : provider === "facebook"
+        ? "Facebook"
+        : "mạng xã hội";
+  switch (code) {
+    case "not_registered":
+      return `Tài khoản ${label} này chưa được đăng ký. Vui lòng chuyển sang trang Đăng ký.`;
+    case "account_suspended":
+      return "Tài khoản đang bị khóa.";
+    case "cancelled":
+      return `Bạn đã hủy đăng nhập bằng ${label}.`;
+    case "provider_error":
+    case "failed":
+      return `Không thể hoàn tất đăng nhập bằng ${label}. Vui lòng thử lại.`;
+    default:
+      return "";
+  }
+}
+
 export function LoginPage() {
-  const {
-    profile,
-    startPasswordPreview,
-    getSocialIdentities,
-    signInWithSocial,
-  } = useLocalAccount();
-  const [error, setError] = useState("");
+  const { user, setUser } = useAuth();
   const { state } = useLocation();
-  const from = returnPath(state);
-  const [provider, setProvider] = useState<SocialProvider>();
-  const socialAccounts = provider
-    ? getSocialIdentities(provider).filter((identity) => identity.registered)
-    : [];
+  const [searchParams] = useSearchParams();
+  const from = returnPath(state, searchParams);
+  const [error, setError] = useState(() =>
+    oauthErrorMessage(
+      searchParams.get("oauth_error"),
+      searchParams.get("provider"),
+    ),
+  );
+  const [submitting, setSubmitting] = useState(false);
+
+  const providersQuery = useQuery({
+    queryKey: ["auth", "providers"],
+    queryFn: fetchAuthProviders,
+    staleTime: 60_000,
+  });
 
   useEffect(() => {
     document.title = "Đăng nhập | VeloAxis";
   }, []);
 
-  function login(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    const nextMessage = oauthErrorMessage(
+      searchParams.get("oauth_error"),
+      searchParams.get("provider"),
+    );
+    if (nextMessage) setError(nextMessage);
+  }, [searchParams]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isLocalAccount) return;
+    if (submitting) return;
 
     const data = new FormData(event.currentTarget);
-    if (
-      String(data.get("username")).trim().toLowerCase() !==
-        previewCredentials.username ||
-      data.get("password") !== previewCredentials.password
-    ) {
-      setError("Tên đăng nhập hoặc mật khẩu không đúng.");
+    const username = String(data.get("username") ?? "").trim();
+    const password = String(data.get("password") ?? "");
+    if (!username || !password) {
+      setError("Nhập tên đăng nhập và mật khẩu.");
       return;
     }
-    startPasswordPreview();
+
+    setSubmitting(true);
+    setError("");
+    try {
+      const loggedIn = await loginAccount({ username, password });
+      setUser(loggedIn);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Tên đăng nhập hoặc mật khẩu không đúng.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
-  function chooseSocialAccount(nextProvider: SocialProvider) {
-    const identities = getSocialIdentities(nextProvider).filter(
-      (identity) => identity.registered,
-    );
-    if (identities.length === 1)
-      signInWithSocial(nextProvider, identities[0].id);
-    else setProvider(nextProvider);
+  function handleOAuth(provider: OAuthProvider) {
+    window.location.assign(buildOAuthUrl(provider, "login", from));
   }
 
-  if (profile) return <Navigate to={from ?? "/account"} replace />;
+  if (user) return <Navigate to={from ?? "/account"} replace />;
+
+  const providers = providersQuery.data ?? { google: false, facebook: false };
 
   return (
     <section className="auth-card" aria-labelledby="login-title">
       <h1 id="login-title">Đăng nhập</h1>
-      <p className="auth-note">
-        {isLocalAccount ? (
-          <>
-            Tài khoản mẫu <strong>{previewCredentials.username}</strong> /{" "}
-            <strong>{previewCredentials.password}</strong>
-          </>
-        ) : (
-          "Dịch vụ đăng nhập chưa được kết nối."
-        )}
-      </p>
 
       <form
         className="account-form"
-        onSubmit={login}
+        onSubmit={(event) => void handleSubmit(event)}
         onChange={() => setError("")}
       >
         <FormField
@@ -84,42 +117,38 @@ export function LoginPage() {
           name="username"
           autoComplete="username"
           required
-          disabled={!isLocalAccount}
+          disabled={submitting}
         />
         <PasswordField
           label="Mật khẩu"
           name="password"
           autoComplete="current-password"
           required
-          disabled={!isLocalAccount}
+          disabled={submitting}
         />
         {error && (
           <p className="form-alert" role="alert">
             {error}
           </p>
         )}
-        <button className="button primary" disabled={!isLocalAccount}>
-          Đăng nhập
+        <button className="button primary" disabled={submitting}>
+          {submitting ? "Đang đăng nhập..." : "Đăng nhập"}
         </button>
       </form>
 
       <SocialActions
-        action="Tiếp tục với"
-        onChoose={chooseSocialAccount}
-        disabled={!isLocalAccount}
+        action="Đăng nhập với"
+        providers={providers}
+        onChoose={handleOAuth}
+        disabled={submitting}
       />
-      {provider && (
-        <SocialAccountPicker
-          provider={provider}
-          identities={socialAccounts}
-          onSelect={(id) => signInWithSocial(provider, id)}
-        />
-      )}
-      {isLocalAccount && (
-        <p className="auth-switch">
-          Chưa có tài khoản? <Link to="/register" state={state}>Đăng ký</Link>
-        </p>
-      )}
+
+      <p className="auth-switch">
+        Chưa có tài khoản?{" "}
+        <Link to="/register" state={from ? { from } : state}>
+          Đăng ký
+        </Link>
+      </p>
       <Link className="auth-back" to="/">
         ← Về trang chủ
       </Link>

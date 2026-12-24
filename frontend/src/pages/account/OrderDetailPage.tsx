@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { Link, useLocation, useOutletContext, useParams } from "react-router";
-import type { LocalProfile } from "../../features/auth/LocalAccount";
+import type { UserMe } from "../../features/auth/api";
 import { OrderSummary } from "../../features/checkout/OrderSummary";
 import "../../features/checkout/checkout.css";
 import type { Order } from "../../features/orders/model";
@@ -41,14 +41,15 @@ function Delivery({ order }: { order: Order }) {
 }
 
 export function OrderDetailPage() {
-  const profile = useOutletContext<LocalProfile>();
+  const user = useOutletContext<UserMe>();
+  const owner = { id: user.id, email: user.email ?? "" };
   const { id = "" } = useParams();
   const { state } = useLocation();
   const page = state?.page;
   const back = Number.isSafeInteger(page) && page > 1
     ? `/account/orders?page=${page}`
     : "/account/orders";
-  const query = useOrder(profile, id);
+  const query = useOrder(owner, id);
 
   useEffect(() => {
     document.title = "Chi tiết đơn hàng | VeloAxis";
@@ -73,7 +74,7 @@ export function OrderDetailPage() {
           <OrderBadges order={order} />
         </div>
         {order.paid_at && <p>Thanh toán lúc <OrderTime at={order.paid_at} /></p>}
-        <OrderActions key={order.id} order={order} owner={profile} />
+        <OrderActions key={order.id} order={order} owner={owner} />
       </section>
       <div className="order-columns">
         <OrderSummary quote={order} showLineTotals />

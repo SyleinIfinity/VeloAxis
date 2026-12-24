@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router";
-import { useLocalAccount, type LocalProfile } from "../../features/auth/LocalAccount";
+import type { UserMe } from "../../features/auth/api";
+import { useAuth } from "../../features/auth/AuthContext";
 import "../../features/checkout/checkout.css";
 import {
   emptyForm,
@@ -46,7 +47,7 @@ function Notice({ title, text }: { title: string; text: string }) {
 export function CheckoutPage() {
   const [params] = useSearchParams();
   const location = useLocation();
-  const { profile } = useLocalAccount();
+  const { user, isLoading } = useAuth();
   const selection = parseSelection(params);
   const from = `${location.pathname}${location.search}`;
 
@@ -58,8 +59,14 @@ export function CheckoutPage() {
     return <Notice title="Chưa thể đặt hàng" text="Dịch vụ đặt hàng chưa được kết nối." />;
   if (!selection)
     return <Notice title="Chưa chọn sản phẩm" text="Hãy chọn phiên bản và số lượng rồi bấm Mua ngay." />;
-  if (!profile) return <Navigate to="/login" state={{ from }} replace />;
-  if (!profile.emailVerified)
+  if (isLoading)
+    return (
+      <div className="container">
+        <Loading />
+      </div>
+    );
+  if (!user) return <Navigate to="/login" state={{ from }} replace />;
+  if (!user.email_verified)
     return (
       <div className="state-panel">
         <h1>Cần xác minh email</h1>
@@ -72,7 +79,7 @@ export function CheckoutPage() {
   return (
     <CheckoutForm
       key={from}
-      profile={profile}
+      profile={user}
       selection={selection}
       scenario={params.get("mock") ?? ""}
     />
@@ -84,12 +91,12 @@ function CheckoutForm({
   selection,
   scenario,
 }: {
-  profile: LocalProfile;
+  profile: UserMe;
   selection: CartLine;
   scenario: string;
 }) {
   const navigate = useNavigate();
-  const repository = getOrderRepository({ id: profile.id, email: profile.email }, scenario);
+  const repository = getOrderRepository({ id: profile.id, email: profile.email ?? "" }, scenario);
   const quoteQuery = useQuery({
     queryKey: ["orders", "quote", profile.id, selection, scenario],
     queryFn: () => repository.quote([selection]),
@@ -98,7 +105,7 @@ function CheckoutForm({
   });
   const [values, setValues] = useState<CheckoutValues>({
     ...emptyForm,
-    full_name: profile.fullName,
+    full_name: profile.full_name,
     phone: profile.phone,
     ...loadDraft(profile.id, selection),
   });
