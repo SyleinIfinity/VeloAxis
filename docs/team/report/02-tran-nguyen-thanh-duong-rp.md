@@ -30,7 +30,7 @@
 ## Kiểm tra
 
 - `npm --prefix frontend run lint` và `run build`: đạt.
-- Playwright trên Vite local: 87/88 đạt. Ca `bootstrap` không đạt vì không chạy API; cần CI xác nhận.
+- Playwright trên Vite local: 87/88 đạt; ca `bootstrap` cần API đang chạy. CI của [PR #20](https://github.com/SyleinIfinity/VeloAxis/pull/20) đạt cả 3 job (`check` × 2, `account-task03`) ngày 24/12/2026.
 - 390px và 1440px: không tràn ngang, không lỗi JavaScript trên danh mục, chi tiết, giỏ, checkout.
 - **Chưa kiểm chứng** với backend và PostgreSQL thật (máy không có): auth, địa chỉ và tỉnh/phường được mock trong test. Chưa thử Stripe thật, chưa deploy.
 
