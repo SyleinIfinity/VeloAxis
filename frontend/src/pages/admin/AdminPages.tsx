@@ -1,21 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { useAdminStore, availableStock, effectiveSkuPrice, getPaidRevenue, nextOrderStatus } from "../../features/admin/store/AdminStore";
-import type { AdminBrand, AdminCategory, AdminProduct, AdminProductKind, AdminSku } from "../../features/admin/model/admin";
+import type { AdminBrand, AdminCategory, AdminProductKind } from "../../features/admin/model/admin";
 import { catalogTabs, categoryHierarchy, categoryParentOptions, resolveCatalogTab, taxonomySlug, validateCategoryParent, validateTaxonomySlug, type CatalogTab } from "../../features/admin/model/taxonomy";
 import { AdminIcon, EmptyState, formatDate, formatDateOnly, formatVnd, Modal, PageHeader, StatusBadge } from "../../features/admin/components/AdminUI";
 
 const kindLabel = (kind: AdminProductKind) => kind === "BIKE" ? "Xe đạp" : "Phụ kiện";
-const productImage = (product: AdminProduct) => product.images.find((image) => image.isPrimary)?.src ?? product.images[0]?.src ?? "";
-const productSkuCount = (product: AdminProduct) => product.variants.length;
-const productStock = (product: AdminProduct) => product.variants.reduce((sum, sku) => sum + availableStock(sku), 0);
-const productPriceRange = (product: AdminProduct) => {
-  if (!product.variants.length) return "Chưa có giá";
-  const prices = product.variants.map((sku) => effectiveSkuPrice(sku));
-  const low = Math.min(...prices); const high = Math.max(...prices);
-  return low === high ? formatVnd(low) : `${formatVnd(low)} – ${formatVnd(high)}`;
-};
-
 function SearchBox({ value, onChange, placeholder = "Tìm kiếm..." }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
   return <label className="admin-search-box"><AdminIcon name="search" size={17} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder} /></label>;
 }
@@ -402,74 +392,6 @@ function BrandsPanel() {
       {confirm && <ConfirmModal title={confirm.active ? "Ẩn thương hiệu?" : "Hiện thương hiệu?"} message={confirm.active ? `Thương hiệu “${confirm.name}” sẽ được ẩn khỏi các lựa chọn mới. Sản phẩm hiện tại không bị xóa.` : `Thương hiệu “${confirm.name}” sẽ được hiển thị lại.`} onClose={() => setConfirm(null)} onConfirm={() => { toggleBrand(confirm.id); setConfirm(null); }} confirmLabel={confirm.active ? "Ẩn thương hiệu" : "Hiện thương hiệu"} danger={confirm.active} />}
     </>
   );
-}
-
-interface PriceEdit { product: AdminProduct; sku: AdminSku }
-interface StockEdit { product: AdminProduct; sku: AdminSku }
-export function ProductsPage() {
-  const { products, categories, brands, updateProductStatus, updateSkuPrice, adjustStock } = useAdminStore();
-  const navigate = useNavigate();
-  const [query, setQuery] = useState(""); const [kind, setKind] = useState("all"); const [category, setCategory] = useState("all"); const [brand, setBrand] = useState("all"); const [status, setStatus] = useState("all");
-  const [priceEdit, setPriceEdit] = useState<PriceEdit | null>(null); const [stockEdit, setStockEdit] = useState<StockEdit | null>(null); const [confirm, setConfirm] = useState<AdminProduct | null>(null); const [discontinueConfirm, setDiscontinueConfirm] = useState<AdminProduct | null>(null);
-  const visible = products.filter((product) => {
-    const phrase = `${product.name} ${product.slug} ${product.variants.map((sku) => sku.sku).join(" ")}`.toLowerCase();
-    return phrase.includes(query.toLowerCase()) && (kind === "all" || product.kind === kind) && (category === "all" || product.categoryId === category) && (brand === "all" || product.brandId === brand) && (status === "all" || product.status === status);
-  });
-  return <>
-    <PageHeader title="Sản phẩm" description="Quản lý mẫu xe, phụ kiện, phiên bản SKU, giá bán và tồn kho." action={<button className="admin-button primary" onClick={() => navigate("/admin/products/new")}><AdminIcon name="plus" /> Thêm sản phẩm</button>} />
-    <div className="admin-card admin-list-card"><div className="admin-toolbar product-filters"><SearchBox value={query} onChange={setQuery} placeholder="Tìm tên sản phẩm hoặc SKU..." /><SelectFilter label="Loại" value={kind} onChange={setKind}><option value="all">Tất cả loại</option><option value="BIKE">Xe đạp</option><option value="ACCESSORY">Phụ kiện</option></SelectFilter><SelectFilter label="Danh mục" value={category} onChange={setCategory}><option value="all">Tất cả danh mục</option>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectFilter><SelectFilter label="Thương hiệu" value={brand} onChange={setBrand}><option value="all">Tất cả hãng</option>{brands.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectFilter><SelectFilter label="Trạng thái" value={status} onChange={setStatus}><option value="all">Tất cả</option><option value="ACTIVE">Đang bán</option><option value="DRAFT">Bản nháp</option><option value="HIDDEN">Đang ẩn</option><option value="DISCONTINUED">Ngừng bán</option></SelectFilter><span className="admin-result-count">{visible.length} mẫu</span></div><div className="admin-table-wrap"><table className="admin-table product-table"><thead><tr><th>Sản phẩm</th><th>Phân loại</th><th>SKU</th><th>Giá bán</th><th className="numeric">Tồn khả dụng</th><th>Trạng thái</th><th className="align-right">Thao tác</th></tr></thead><tbody>{visible.map((product) => { const stock = productStock(product); return <tr key={product.id}><td><div className="admin-item-cell product-cell">{productImage(product) ? <img src={productImage(product)} alt="" /> : <span className="admin-thumb-placeholder"><AdminIcon name="bike" /></span>}<div><strong>{product.name}</strong><small>{product.model || product.slug}</small></div></div></td><td><span>{kindLabel(product.kind)}</span><small className="admin-subline">{categories.find((item) => item.id === product.categoryId)?.name ?? "Chưa phân loại"}</small></td><td><strong>{productSkuCount(product)}</strong><small className="admin-subline">phiên bản</small></td><td><strong>{productPriceRange(product)}</strong><button className="admin-inline-action" disabled={!product.variants.length} title={!product.variants.length ? "Sản phẩm chưa có SKU" : "Chỉnh giá một phiên bản SKU"} onClick={() => product.variants[0] && setPriceEdit({ product, sku: product.variants[0] })}>Chỉnh giá nhanh</button></td><td className="numeric"><strong>{stock}</strong><button className="admin-inline-action" disabled={!product.variants.length} title={!product.variants.length ? "Sản phẩm chưa có SKU" : "Điều chỉnh tồn của một SKU"} onClick={() => product.variants[0] && setStockEdit({ product, sku: product.variants[0] })}>Điều chỉnh kho</button></td><td><StatusBadge value={product.status} />{stock === 0 && <small className="admin-subline">Hết hàng</small>}</td><td><div className="admin-row-actions"><button className="admin-icon-button" aria-label={`Sửa ${product.name}`} onClick={() => navigate(`/admin/products/${product.id}`)}><AdminIcon name="edit" /></button>{(product.status === "ACTIVE" || product.status === "HIDDEN") && <><button className="admin-icon-button" aria-label={product.status === "ACTIVE" ? `Ẩn ${product.name}` : `Hiện ${product.name}`} onClick={() => setConfirm(product)}><AdminIcon name="eye" /></button><button className="admin-icon-button danger-icon" aria-label={`Ngừng bán ${product.name}`} title="Ngừng bán" onClick={() => setDiscontinueConfirm(product)}><AdminIcon name="stop" /></button></>}</div></td></tr>; })}</tbody></table>{visible.length === 0 && <EmptyState title="Không tìm thấy sản phẩm" description="Thử thay đổi bộ lọc hoặc tạo sản phẩm mới." action={<button className="admin-button primary" onClick={() => navigate("/admin/products/new")}>Thêm sản phẩm</button>} />}</div></div>
-    {priceEdit && <PriceDialog edit={priceEdit} onClose={() => setPriceEdit(null)} onSave={(skuId, price, sale, start, end) => { updateSkuPrice(priceEdit.product.id, skuId, price, sale, start, end); setPriceEdit(null); }} />}
-    {stockEdit && <StockDialog edit={stockEdit} onClose={() => setStockEdit(null)} onSave={(skuId, direction, amount, reason) => { adjustStock(stockEdit.product.id, skuId, direction, amount, reason); setStockEdit(null); }} />}
-    {confirm && <ConfirmModal title={confirm.status === "ACTIVE" ? "Ẩn sản phẩm?" : "Hiển thị sản phẩm?"} message={confirm.status === "ACTIVE" ? `Sản phẩm “${confirm.name}” sẽ được ẩn khỏi cửa hàng. Dữ liệu và lịch sử đơn hàng được giữ nguyên.` : `Sản phẩm “${confirm.name}” sẽ được đưa về trạng thái đang bán.`} onClose={() => setConfirm(null)} onConfirm={() => { updateProductStatus(confirm.id, confirm.status === "ACTIVE" ? "HIDDEN" : "ACTIVE"); setConfirm(null); }} confirmLabel={confirm.status === "ACTIVE" ? "Ẩn sản phẩm" : "Hiển thị"} danger={confirm.status === "ACTIVE"} />}
-    {discontinueConfirm && <ConfirmModal title="Ngừng bán sản phẩm?" message={`Sản phẩm “${discontinueConfirm.name}” sẽ chuyển sang trạng thái ngừng bán. SKU, giá, đơn hàng cũ và số tồn được giữ nguyên; đây không phải thao tác xóa.`} onClose={() => setDiscontinueConfirm(null)} onConfirm={() => { updateProductStatus(discontinueConfirm.id, "DISCONTINUED"); setDiscontinueConfirm(null); }} confirmLabel="Ngừng bán" danger />}
-  </>;
-}
-function PriceDialog({ edit, onClose, onSave }: { edit: PriceEdit; onClose: () => void; onSave: (skuId: string, price: number, sale?: number, start?: string, end?: string) => void }) {
-  const [skuId, setSkuId] = useState(edit.sku.id);
-  const selectedSku = edit.product.variants.find((item) => item.id === skuId) ?? edit.sku;
-  const [price, setPrice] = useState(String(selectedSku.listPrice));
-  const [sale, setSale] = useState(selectedSku.salePrice ? String(selectedSku.salePrice) : "");
-  const [scheduled, setScheduled] = useState(Boolean(selectedSku.saleStart || selectedSku.saleEnd));
-  const [start, setStart] = useState(selectedSku.saleStart?.slice(0, 16) ?? "");
-  const [end, setEnd] = useState(selectedSku.saleEnd?.slice(0, 16) ?? "");
-  const [error, setError] = useState("");
-  function selectSku(nextId: string) {
-    const nextSku = edit.product.variants.find((item) => item.id === nextId);
-    if (!nextSku) return;
-    setSkuId(nextId); setPrice(String(nextSku.listPrice)); setSale(nextSku.salePrice ? String(nextSku.salePrice) : "");
-    setScheduled(Boolean(nextSku.saleStart || nextSku.saleEnd)); setStart(nextSku.saleStart?.slice(0, 16) ?? ""); setEnd(nextSku.saleEnd?.slice(0, 16) ?? ""); setError("");
-  }
-  function submit(event: FormEvent) {
-    event.preventDefault(); const list = Number(price); const discount = sale ? Number(sale) : undefined;
-    if (!Number.isSafeInteger(list) || list <= 0) { setError("Giá niêm yết phải là số nguyên dương."); return; }
-    if (discount !== undefined && (!Number.isSafeInteger(discount) || discount <= 0 || discount >= list)) { setError("Giá giảm phải lớn hơn 0 và thấp hơn giá niêm yết."); return; }
-    if (discount && scheduled && (!start || !end || Date.parse(start) >= Date.parse(end))) { setError("Cần nhập đủ thời điểm và thời gian bắt đầu phải trước kết thúc."); return; }
-    onSave(skuId, list, discount, discount && scheduled ? new Date(start).toISOString() : undefined, discount && scheduled ? new Date(end).toISOString() : undefined);
-  }
-  return <Modal title="Chỉnh giá SKU" description="Chọn chính xác phiên bản trước khi lưu giá." onClose={onClose}><form className="admin-form" onSubmit={submit}>
-    <label className="admin-field full"><span>SKU cần chỉnh *</span><select value={skuId} onChange={(event) => selectSku(event.target.value)}>{edit.product.variants.map((sku) => <option key={sku.id} value={sku.id}>{sku.sku} · {[sku.color, sku.size].filter(Boolean).join(" / ") || "Mặc định"}</option>)}</select></label>
-    <div className="admin-selected-sku"><strong>{edit.product.name}</strong><span>{selectedSku.sku} · {[selectedSku.color, selectedSku.size].filter(Boolean).join(" / ") || "Mặc định"}</span></div>
-    <label className="admin-field full"><span>Giá niêm yết (VND) *</span><input type="number" min="1" step="1" value={price} onChange={(event) => setPrice(event.target.value)} required /></label>
-    <label className="admin-field full"><span>Giá giảm (VND)</span><input type="number" min="1" step="1" value={sale} onChange={(event) => setSale(event.target.value)} placeholder="Để trống nếu không giảm" /></label>
-    {sale && <><label className="admin-check full"><input type="checkbox" checked={scheduled} onChange={(event) => setScheduled(event.target.checked)} /> Đặt lịch giảm giá</label>{scheduled && <><label className="admin-field"><span>Bắt đầu *</span><input type="datetime-local" value={start} onChange={(event) => setStart(event.target.value)} required /></label><label className="admin-field"><span>Kết thúc *</span><input type="datetime-local" value={end} onChange={(event) => setEnd(event.target.value)} required /></label></>}</>}
-    {error && <p className="admin-form-error" role="alert">{error}</p>}<div className="admin-modal-actions"><button type="button" className="admin-button" onClick={onClose}>Hủy</button><button className="admin-button primary">Lưu giá</button></div>
-  </form></Modal>;
-}
-function StockDialog({ edit, onClose, onSave }: { edit: StockEdit; onClose: () => void; onSave: (skuId: string, direction: "INCREASE" | "DECREASE", amount: number, reason: string) => void }) {
-  const [skuId, setSkuId] = useState(edit.sku.id);
-  const selectedSku = edit.product.variants.find((item) => item.id === skuId) ?? edit.sku;
-  const [direction, setDirection] = useState<"INCREASE" | "DECREASE">("INCREASE"); const [quantity, setQuantity] = useState("1"); const [reason, setReason] = useState(""); const [error, setError] = useState("");
-  const amount = Number(quantity); const nextOnHand = selectedSku.stockOnHand + (direction === "INCREASE" ? amount : -amount); const nextAvailable = nextOnHand - selectedSku.reserved;
-  function submit(event: FormEvent) { event.preventDefault(); if (!Number.isSafeInteger(amount) || amount < 1) { setError("Số lượng phải là số nguyên dương."); return; } if (!reason.trim()) { setError("Vui lòng nhập lý do điều chỉnh."); return; } if (nextOnHand < selectedSku.reserved) { setError("Không thể giảm tồn thực xuống dưới số lượng đang giữ."); return; } onSave(skuId, direction, amount, reason.trim()); }
-  return <Modal title="Điều chỉnh tồn kho" description="Số lượng đang giữ chỉ được xem, không thể sửa trực tiếp." onClose={onClose}><form className="admin-form" onSubmit={submit}>
-    <label className="admin-field full"><span>SKU cần điều chỉnh *</span><select value={skuId} onChange={(event) => { setSkuId(event.target.value); setError(""); }}>{edit.product.variants.map((sku) => <option key={sku.id} value={sku.id}>{sku.sku} · {[sku.color, sku.size].filter(Boolean).join(" / ") || "Mặc định"}</option>)}</select></label>
-    <div className="admin-selected-sku"><strong>{edit.product.name}</strong><span>{selectedSku.sku}</span></div>
-    <div className="admin-stock-current"><div><small>Tồn thực</small><strong>{selectedSku.stockOnHand}</strong></div><div><small>Đang giữ</small><strong>{selectedSku.reserved}</strong></div><div><small>Khả dụng</small><strong>{availableStock(selectedSku)}</strong></div></div>
-    <label className="admin-field full"><span>Loại điều chỉnh</span><select value={direction} onChange={(event) => setDirection(event.target.value as "INCREASE" | "DECREASE")}><option value="INCREASE">Tăng tồn</option><option value="DECREASE">Giảm tồn</option></select></label>
-    <label className="admin-field full"><span>Số lượng *</span><input type="number" min="1" step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} /></label><label className="admin-field full"><span>Lý do *</span><input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Ví dụ: Nhập hàng từ nhà cung cấp" /></label>
-    <div className="admin-stock-preview full"><span>Tồn thực sau điều chỉnh <strong>{Number.isFinite(nextOnHand) ? nextOnHand : "—"}</strong></span><span>Khả dụng dự kiến <strong>{Number.isFinite(nextAvailable) ? nextAvailable : "—"}</strong></span></div>
-    {error && <p className="admin-form-error" role="alert">{error}</p>}<div className="admin-modal-actions"><button type="button" className="admin-button" onClick={onClose}>Hủy</button><button className="admin-button primary">Xác nhận điều chỉnh</button></div>
-  </form></Modal>;
 }
 
 const orderStatusLabels: Record<string, string> = {

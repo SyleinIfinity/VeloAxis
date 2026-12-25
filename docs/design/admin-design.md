@@ -33,23 +33,22 @@ Gộp danh mục và thương hiệu vào `/admin/catalog` với hai tab đồng
 
 ## 3. Sản phẩm và SKU
 
-**Danh sách** · Mỗi dòng là một mẫu. Tìm theo tên hoặc mã SKU, lọc loại, danh mục, hãng và trạng thái. Hiện ảnh, tên, số SKU, giá hiệu lực hoặc khoảng giá, tổng tồn khả dụng và trạng thái bán. Tách nhãn hết hàng khỏi nhãn ẩn/ngừng bán. Chỉnh giá nhanh phải xác định đúng SKU. Thao tác kho mở thẳng tab Tồn kho của mẫu.
+**Danh sách và chi tiết (Mission 03)** · Cùng trang `/admin/products`, master–detail hai cột trên desktop (danh sách khoảng 320–360px), chuyển giữa danh sách và chi tiết trên màn hình hẹp. Tìm tên/SKU, lọc loại, danh mục, hãng, trạng thái. Mỗi thẻ có ảnh, tên, giá hiệu lực hoặc khoảng giá, số SKU, tổng tồn khả dụng và trạng thái bán; hết hàng khác với ẩn/ngừng bán. Chọn một thẻ mở vùng xem chi tiết (ảnh bìa/gallery, thông tin nhận diện, thông số, thẻ SKU–giá–tồn). Link cảnh báo kho vẫn mở đúng SKU.
 
-**Tạo và sửa** · Dùng chung một form có 5 tab. Giữ dữ liệu khi chuyển tab. Tạo nháp trước khi gắn ảnh và SKU. Khi sửa mẫu đang bán, dùng **Lưu thay đổi**. Hiện hành động phù hợp với trạng thái hiện tại.
+**Tạo và sửa** · Nút **Thêm mới** tách Xe đạp và Phụ kiện, không chọn lại loại trong form. Chỉnh sửa tại vùng chi tiết, với **Lưu thay đổi** và **Hủy** quay lại chế độ xem. Các khối liên tục thay cho stepper 5 tab; slug tự sinh từ tên khi tạo, chỉ chỉnh trong Tùy chọn đường dẫn. Không hiện id/slug thô ở danh sách hoặc đầu chi tiết.
 
-| Tab | Nội dung và thao tác |
+| Khối | Nội dung và thao tác |
 |---|---|
-| Thông tin chung | Tên, slug, loại xe đạp/phụ kiện, danh mục theo loại, hãng tùy chọn, model, năm, mô tả ngắn, mô tả chi tiết và thời gian bảo hành. |
-| Thông số | Xe có khung, phuộc, phanh, truyền động, số tốc độ, bánh, lốp, trọng lượng. Phụ kiện đổi trường theo nhóm, ví dụ vòng đầu (cm), độ sáng (lm), chiều dài khóa (cm). Hiện đơn vị, để trống dữ liệu chưa biết. |
-| Hình ảnh | Chọn nhiều ảnh, xem trước, hiển thị tiến độ hoặc lỗi từng ảnh, thử lại, sắp xếp, chọn một ảnh chính, nhập mô tả, gán ảnh theo SKU và gỡ khỏi gallery. Lỗi thay ảnh giữ nguyên ảnh cũ. |
-| SKU và giá | Bảng phiên bản và form thêm/sửa mã, màu, cỡ, cấu hình, thông số riêng, ảnh, giá, trạng thái. Chỉ tạo tổ hợp thực bán. Chặn trùng mã hoặc cấu hình. Mẫu đơn giản dùng một SKU mặc định. |
-| Tồn kho | Bảng từng SKU gồm tồn thực, đang giữ, khả dụng và thao tác điều chỉnh. Không cho sửa trực tiếp lượng đang giữ. |
+| Thông tin chung | Tên, danh mục theo loại đã chọn, hãng tùy chọn, model, năm, mô tả ngắn/chi tiết, bảo hành. |
+| Thông số | Xe: dòng xe, khung, phuộc, phanh, truyền động, số tốc độ, bánh, lốp, trọng lượng, kích thước khung. Phụ kiện: loại, chất liệu, chuẩn gắn, kích thước, khối lượng và trường đặc thù theo nhóm. Giữ các thông số cũ, để trống dữ liệu chưa biết. |
+| Hình ảnh | Chọn nhiều ảnh, xem trước, thông báo lỗi, thay ảnh, sắp xếp, chọn ảnh chính, nhập mô tả, gán ảnh theo SKU và gỡ khỏi gallery. Lỗi thay ảnh giữ nguyên ảnh cũ. |
+| Biến thể, Giá & Tồn kho | Mã, màu, cỡ, cấu hình, ảnh, trạng thái; giá niêm yết/giảm/hiệu lực, lịch giảm, tồn thực/đang giữ/khả dụng. Thao tác giá và điều chỉnh kho qua hộp thoại xác định đúng SKU. Chặn trùng mã hoặc cấu hình; phụ kiện mới có một SKU mặc định. Không sửa trực tiếp lượng đang giữ. |
 
-**Giá và lịch giảm** · Dùng cùng hộp chỉnh giá ở danh sách và tab SKU. Hiện tên, mã, màu/cỡ, giá niêm yết, giá giảm và giá hiệu lực. Giá là số nguyên VND, giá niêm yết dương. Nếu giảm, yêu cầu 0 < giá giảm < giá niêm yết. Cho giảm ngay hoặc nhập đủ hai mốc, bắt đầu trước kết thúc. Hiển thị chưa giảm, sắp diễn ra, đang giảm hoặc đã kết thúc. Nếu có xung đột khi lưu, báo dữ liệu đã thay đổi và cho tải lại.
+**Giá và lịch giảm** · Dùng cùng hộp chỉnh giá ở chế độ xem và sửa SKU. Hiện tên, mã, màu/cỡ, giá niêm yết, giá giảm và giá hiệu lực. Giá là số nguyên VND, giá niêm yết dương. Nếu giảm, yêu cầu 0 < giá giảm < giá niêm yết. Cho giảm ngay hoặc nhập đủ hai mốc, bắt đầu trước kết thúc. Hiển thị chưa giảm, sắp diễn ra, đang giảm hoặc đã kết thúc. Nếu có xung đột khi lưu, báo dữ liệu đã thay đổi và cho tải lại.
 
 **Điều chỉnh kho** · Nhập tăng/giảm, số lượng và lý do. Xem trước tồn thực và khả dụng mới trước khi xác nhận. Khả dụng bằng tồn thực trừ đang giữ. Chặn giảm tồn thực xuống dưới lượng đang giữ.
 
-**Xuất bản** · Bản nháp cho phép thiếu dữ liệu. Khi xuất bản, chỉ rõ tab và trường cần sửa nếu thiếu tên, loại, danh mục, mô tả, ảnh hợp lệ hoặc ít nhất một SKU đang bán có giá và tồn hợp lệ. Mẫu hết hàng vẫn có thể hiển thị. Xác nhận trước khi ẩn hoặc ngừng bán mẫu/SKU. Không xóa vĩnh viễn dữ liệu giao dịch.
+**Xuất bản** · Bản nháp cho phép thiếu dữ liệu. Khi xuất bản, hiện danh sách trường cần sửa nếu thiếu tên, loại, danh mục, mô tả, ảnh hợp lệ hoặc ít nhất một SKU đang bán có giá và tồn hợp lệ. Mẫu hết hàng vẫn có thể hiển thị. Xác nhận trước khi ẩn hoặc ngừng bán mẫu/SKU. Không xóa vĩnh viễn dữ liệu giao dịch.
 
 ## 4. Đơn hàng
 

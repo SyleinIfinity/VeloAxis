@@ -14,7 +14,6 @@ import type {
   AdminCategory,
   AdminOrder,
   AdminProduct,
-  AdminSku,
   EmailLog,
   PaymentAttempt,
   ProductStatus,
@@ -197,17 +196,7 @@ export function useAdminStore() {
   return store;
 }
 
-export function availableStock(sku: AdminSku) {
-  return Math.max(0, sku.stockOnHand - sku.reserved);
-}
-
-export function effectiveSkuPrice(sku: AdminSku, at = Date.now()) {
-  if (!sku.salePrice) return sku.listPrice;
-  if (!sku.saleStart && !sku.saleEnd) return sku.salePrice;
-  const start = sku.saleStart ? Date.parse(sku.saleStart) : Number.NEGATIVE_INFINITY;
-  const end = sku.saleEnd ? Date.parse(sku.saleEnd) : Number.POSITIVE_INFINITY;
-  return at >= start && at <= end ? sku.salePrice : sku.listPrice;
-}
+export { availableStock, effectiveSkuPrice } from "../model/products";
 
 export function getPaidRevenue(orders: AdminOrder[]) {
   return orders.reduce((sum, order) => {
