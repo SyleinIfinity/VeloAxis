@@ -1,4 +1,4 @@
-import { api, extractApiError } from "../../shared/api/client";
+import { api, extractApiError, mutationHeaders } from "../../shared/api/client";
 import type { components } from "../../shared/api/generated/schema";
 import { sanitizeReturnPath } from "./returnPath";
 
@@ -29,9 +29,7 @@ export async function fetchAuthProviders(): Promise<AuthProviders> {
   return data;
 }
 
-export async function registerAccount(
-  body: RegisterPayload,
-): Promise<UserMe> {
+export async function registerAccount(body: RegisterPayload): Promise<UserMe> {
   const { data, error, response } = await api.POST("/api/v1/auth/register", {
     body,
   });
@@ -63,10 +61,11 @@ export async function logoutAccount(): Promise<void> {
   await api.POST("/api/v1/auth/logout");
 }
 
-export async function updateMeAccount(
-  body: UpdateMePayload,
-): Promise<UserMe> {
-  const { data, error, response } = await api.PATCH("/api/v1/me", { body });
+export async function updateMeAccount(body: UpdateMePayload): Promise<UserMe> {
+  const { data, error, response } = await api.PATCH("/api/v1/me", {
+    body,
+    headers: mutationHeaders,
+  });
   if (!response.ok || !data) {
     throw extractApiError(
       error,
@@ -79,11 +78,83 @@ export async function updateMeAccount(
 
 export function buildOAuthUrl(
   provider: OAuthProvider,
-  intent: "login" | "register",
+  intent: "login" | "register" | "link",
   returnTo?: string,
 ): string {
   const params = new URLSearchParams({ intent });
   const safeReturnTo = sanitizeReturnPath(returnTo);
   if (safeReturnTo) params.set("return_to", safeReturnTo);
   return `/api/v1/auth/${provider}?${params.toString()}`;
+}
+
+export type OtpPurpose = "register" | "password" | "verify";
+
+function resultData<T>(
+  result: { data?: T; error?: unknown; response: Response },
+  fallback: string,
+): T {
+  if (!result.response.ok || !result.data)
+    throw extractApiError(result.error, result.response.status, fallback);
+  return result.data;
+}
+
+export async function sendOtp(purpose: OtpPurpose, email: string) {
+  const options = { headers: mutationHeaders };
+  const result =
+    purpose === "register"
+      ? await api.POST("/api/v1/auth/register/send-otp", { body: { email } })
+      : purpose === "verify"
+        ? await api.POST("/api/v1/me/email/verification", options)
+        : await api.POST("/api/v1/me/password/send-otp", options);
+  return resultData(result, "Không gửi được mã. Vui lòng thử lại.");
+}
+
+export async function verifyEmail(otp_code: string) {
+  return resultData(
+    await api.POST("/api/v1/me/email/verify", {
+      body: { otp_code },
+      headers: mutationHeaders,
+    }),
+    "Không thể xác minh email.",
+  );
+}
+
+export async function changePassword(
+  body: components["schemas"]["ChangePasswordRequest"],
+) {
+  return resultData(
+    await api.POST("/api/v1/me/password", {
+      body,
+      headers: mutationHeaders,
+    }),
+    "Không thể lưu mật khẩu.",
+  );
+}
+
+export async function unlinkProvider(provider: OAuthProvider) {
+  return resultData(
+    await api.DELETE("/api/v1/me/social/{provider}", {
+      params: { path: { provider } },
+      headers: mutationHeaders,
+    }),
+    "Không thể hủy liên kết.",
+  );
+}
+
+export async function forgotPassword(email: string) {
+  return resultData(
+    await api.POST("/api/v1/auth/password/forgot", {
+      body: { email },
+    }),
+    "Không gửi được yêu cầu. Vui lòng thử lại.",
+  );
+}
+
+export async function resetPassword(
+  body: components["schemas"]["ResetPasswordRequest"],
+) {
+  return resultData(
+    await api.POST("/api/v1/auth/password/reset", { body }),
+    "Không thể đặt lại mật khẩu.",
+  );
 }

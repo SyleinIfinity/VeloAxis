@@ -2,13 +2,13 @@
 
 ## 1. Auth (Google/Facebook)
 
-Đã chuẩn bị [tệp OAuth Client Web của Google cho local](../development/local-setup.md#tệp-xác-thực-local). Backend chính chưa tích hợp callback thật. Khóa service account dùng cho xác thực giữa các dịch vụ, tách biệt với đăng nhập của khách hàng.
+Đã chuẩn bị [tệp OAuth Client Web của Google cho local](../development/local-setup.md#tệp-xác-thực-local). Backend trao đổi code tại callback, lấy hồ sơ từ nhà cung cấp. Khóa service account dùng cho xác thực giữa các dịch vụ, tách biệt với đăng nhập của khách hàng.
 
 Server-side opaque session, lưu hash token, cookie HttpOnly/Secure. OAuth authorization code qua Backend; state một lần ràng buộc browser/provider/expiry/return_to allowlist; PKCE khi provider hỗ trợ, nonce nếu dùng OIDC. Xác minh token/danh tính theo provider, không tin email khai báo từ frontend. Không giữ provider token dài hạn khi chỉ dùng login.
 
-- Lưu mục đích `login` hoặc `register` cùng `state` khi bắt đầu OAuth. Callback dùng mục đích đã lưu và nhận diện tài khoản theo cặp provider + subject.
+- Lưu mục đích `login`, `register` hoặc `link` cùng `state` khi bắt đầu OAuth. Khi liên kết, kiểm tra lại đúng người dùng và phiên ban đầu trước và sau khi gọi provider. Mỗi người dùng chỉ gắn một danh tính cho mỗi provider. Callback dùng mục đích đã lưu và nhận diện tài khoản theo cặp provider + subject.
 - Đăng nhập chỉ nhận danh tính đã đăng ký và tài khoản đang hoạt động. Đăng ký chỉ tạo `CUSTOMER` cho danh tính mới. Nếu danh tính đã có, hướng dẫn đăng nhập. Không tự liên kết tài khoản trùng email.
-- Email thiếu/chưa đáng tin: cho nhập email, gửi challenge một lần bằng Mail Function; hash token, expiry, giới hạn thử/lượt gửi; chỉ gắn email sau xác minh và kiểm tra unique. Sandbox test bằng inbox ảo; Live cần domain.
+- Email thiếu/chưa đáng tin: cho nhập email, gửi challenge một lần bằng Mail Function; hash token, expiry, giới hạn thử/lượt gửi; email duy nhất lưu trong hồ sơ ở trạng thái chưa xác minh cho đến khi mã hợp lệ. Sandbox test bằng inbox ảo; Live cần domain.
 - Callback cùng origin frontend proxy; cookie/CSRF và return URL nhất quán local/dev/demo. Origin frontend hiện tại: `https://veloaxis.liems.io.vn/` và `https://veloaxis-web-375864115023.asia-southeast1.run.app/` (xem [URL dịch vụ đã triển khai](infrastructure-design.md#url-dịch-vụ-đã-triển-khai)). Admin seed riêng; không cấp quyền từ claims hoặc role browser.
 
 ## 2. GCS
@@ -100,10 +100,12 @@ SendMail v1:
 
 - Chung: {version:1,request_id,outbox_id,event_type,environment,recipient,template_data}.
 - ORDER_PAYMENT_SUCCEEDED template_data: {order_id,order_number,payment_id,currency,total_amount,paid_at,customer_name,items:[{name,quantity,unit_price}]} lấy snapshot.
-- EMAIL_VERIFY template_data: {challenge_id,verification_url,expires_at}; link/token một lần, không log; secret ngắn hạn được bảo vệ khi lưu.
+- EMAIL_VERIFY và PASSWORD_CHANGE_OTP dùng `otp_code` 6 số và `expires_minutes=5`. EMAIL_VERIFY cũng hỗ trợ verification_url.
+- PASSWORD_RESET dùng `reset_url` trên `https://veloaxis.liems.io.vn/reset-password` và `expires_minutes=15`. Token ngẫu nhiên dùng một lần. Chỉ lưu hash trong auth_challenges.
+- Với [nhiệm vụ 02 của Bin](../team/mission/02-nguyen-luong-bin.md), Backend commit challenge trước khi gọi `POST /v1/send-mail` với outbox_id là UUID challenge. Đặt `MAIL_FUNCTION_URL` bằng origin HTTPS của dịch vụ Cloud Run riêng tư, dùng ID token theo origin đó. Chỉ cho phép HTTP loopback khi dev/test. Không log mã, URL khôi phục hay nội dung phản hồi. Nếu OTP chưa được xác nhận gửi, API trả 503 và giữ hạn mức. Gửi liên kết khôi phục bằng tác vụ sau phản hồi chung, chưa có hàng đợi bền vững cho các thư xác thực.
 - Kết quả {outbox_id,status,provider_message_id?,error_code?,retry_after_seconds?}; status PROVIDER_ACCEPTED/RETRYABLE/FAILED_PERMANENT/OUTCOME_UNKNOWN.
 
-Mail worker claim PENDING → SENDING, ghi attempt, commit; Function render HTML đã escape và plain text, gọi Mailtrap Sandbox; cập nhật status sau trả lời. Tối đa 3 lần gọi tổng cộng cho lỗi xác định retryable, backoff hữu hạn. Timeout hoặc mất kết quả sau khi có khả năng gửi → OUTCOME_UNKNOWN và đối soát; lease SENDING hết không tự resend. Không cam kết exactly-once đối với provider. Mail lỗi không đảo payment; provider accepted không đồng nghĩa delivered. Live P1 kiểm chứng domain/sender/quota.
+Mail worker claim PENDING → SENDING, ghi attempt, commit; Function render HTML đã escape và plain text, gọi Mailtrap (`MAILTRAP_MODE=live` với domain đã xác minh `veloaxis.liems.io.vn`, sender `no-reply@veloaxis.liems.io.vn` trên `veloaxis-send-mail-dev`, hoặc `MAILTRAP_MODE=sandbox` khi kiểm thử/demo); cập nhật status sau trả lời. Tối đa 3 lần gọi tổng cộng cho lỗi xác định retryable, backoff hữu hạn. Timeout hoặc mất kết quả sau khi có khả năng gửi → OUTCOME_UNKNOWN và đối soát; lease SENDING hết không tự resend. Không cam kết exactly-once đối với provider. Mail lỗi không đảo payment; provider accepted không đồng nghĩa delivered.
 
 ## 7. Quyền và contract checks
 

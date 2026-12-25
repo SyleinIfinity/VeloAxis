@@ -1,11 +1,11 @@
-import { api, extractApiError } from "../../shared/api/client";
+import { api, extractApiError, mutationHeaders } from "../../shared/api/client";
 import type { components } from "../../shared/api/generated/schema";
 
 export type Address = components["schemas"]["AddressDTO"];
 export type AddressInput = components["schemas"]["AddressInput"];
 export type Province = components["schemas"]["Province"];
 export type Favorite = components["schemas"]["FavoriteDTO"];
-export const mutationHeaders = { "X-Requested-With": "VeloAxis" };
+export { mutationHeaders };
 
 export async function listAddresses(signal?: AbortSignal) {
   const { data, error, response } = await api.GET("/api/v1/me/addresses", {

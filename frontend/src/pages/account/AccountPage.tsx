@@ -12,6 +12,7 @@ import {
   type DefaultAddress,
   type UserMe,
 } from "../../features/auth/api";
+import { AccountSecurity } from "../../features/auth/AccountSecurity";
 import { AUTH_ME_QUERY_KEY, useAuth } from "../../features/auth/AuthContext";
 import { returnPath } from "../../features/auth/returnPath";
 import { ApiError } from "../../shared/api/client";
@@ -55,7 +56,7 @@ function formatDefaultAddress(address: DefaultAddress): string {
 
 function ProfileForm({ user }: { user: UserMe }) {
   const { setUser } = useAuth();
-  const [fullName, setFullName] = useState(user.full_name);
+  const [fullName, setFullName] = useState(user.full_name ?? "");
   const [phone, setPhone] = useState(user.phone);
   const [email, setEmail] = useState(user.email ?? "");
   const [fullNameError, setFullNameError] = useState("");
@@ -73,7 +74,7 @@ function ProfileForm({ user }: { user: UserMe }) {
     if (saving) return;
 
     const trimmedName = fullName.trim();
-    if (trimmedName.length < 2) {
+    if ((trimmedName || user.full_name) && trimmedName.length < 2) {
       setFullNameError("Họ và tên phải có ít nhất 2 ký tự.");
       (
         event.currentTarget.elements.namedItem("full_name") as HTMLInputElement
@@ -98,12 +99,12 @@ function ProfileForm({ user }: { user: UserMe }) {
 
     try {
       const updated = await updateMeAccount({
-        full_name: trimmedName,
+        full_name: trimmedName || undefined,
         phone: phone.trim(),
         email: email.trim(),
       });
       setUser(updated);
-      setFullName(updated.full_name);
+      setFullName(updated.full_name ?? "");
       setPhone(updated.phone);
       setEmail(updated.email ?? "");
       setNotice("Đã lưu thay đổi thông tin tài khoản.");
@@ -125,9 +126,9 @@ function ProfileForm({ user }: { user: UserMe }) {
       aria-labelledby="profile-heading"
     >
       <div className="profile-summary-head">
-        <ProfileAvatar avatarUrl={user.avatar_url} name={user.full_name} />
+        <ProfileAvatar avatarUrl={user.avatar_url} name={user.full_name || user.username} />
         <div>
-          <p className="profile-summary-name">{user.full_name}</p>
+          <p className="profile-summary-name">{user.full_name || user.username}</p>
           <p className="profile-summary-meta">
             <span>{user.email ?? "Chưa có email"}</span>
             <span aria-hidden="true">·</span>
@@ -168,7 +169,7 @@ function ProfileForm({ user }: { user: UserMe }) {
             autoComplete="name"
             value={fullName}
             error={fullNameError}
-            required
+            required={Boolean(user.full_name)}
             disabled={saving}
             onChange={(event) => {
               setFullNameError("");
@@ -292,6 +293,7 @@ export function AccountPage() {
         </p>
       )}
       <ProfileForm key={user.id} user={user} />
+      <AccountSecurity key={`security-${user.id}-${user.email ?? ""}`} user={user} />
     </>
   );
 }

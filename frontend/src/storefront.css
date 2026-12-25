@@ -618,7 +618,8 @@
   margin-bottom: 20px;
 }
 
-.profile-card {
+.profile-card,
+.security-card {
   display: grid;
   gap: 20px;
   padding: clamp(16px, 3vw, 32px);
@@ -636,6 +637,7 @@
 }
 
 .profile-card .account-form > button,
+.security-card .account-form > button,
 .email-verification button {
   justify-self: start;
 }

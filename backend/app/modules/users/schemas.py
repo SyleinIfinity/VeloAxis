@@ -16,7 +16,9 @@ class DefaultAddress(BaseModel):
 class UserMe(BaseModel):
     id: UUID
     username: str
-    full_name: str
+    full_name: str | None
+    has_password: bool
+    linked_providers: list[Literal["google", "facebook"]]
     email: str | None
     email_verified: bool
     phone: str

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import urlencode, urlsplit
+from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,7 @@ from app.integrations.oauth.client import (
     exchange_code_for_profile,
     pkce_code_challenge,
 )
+from app.modules.auth import challenges
 from app.modules.auth import repository as auth_repo
 from app.modules.auth.schemas import (
     AuthProvidersResponse,
@@ -33,9 +35,10 @@ from app.modules.auth.schemas import (
 )
 from app.modules.users import repository as user_repo
 from app.modules.users import service as users_service
+from app.modules.users.models import User
 from app.modules.users.schemas import UserMe
 
-OAuthIntent = Literal["login", "register"]
+OAuthIntent = Literal["login", "register", "link"]
 OAuthExchangeFn = Callable[..., OAuthProfile]
 
 _ALLOWED_RETURN_PREFIXES = (
@@ -77,7 +80,7 @@ def validate_return_to(value: str | None) -> str | None:
     return value
 
 
-def _issue_session(db: Session, *, user_id, settings: Settings) -> str:
+def _issue_session(db: Session, *, user_id: UUID, settings: Settings) -> str:
     raw_token = generate_token(32)
     expires = datetime.now(UTC) + timedelta(hours=settings.session_ttl_hours)
     auth_repo.create_session(
@@ -94,14 +97,10 @@ def register_user(
     payload: RegisterRequest,
     settings: Settings,
 ) -> tuple[UserMe, str]:
-    full_name = users_service.normalize_full_name(payload.full_name)
     username = users_service.normalize_username(payload.username)
     email = users_service.normalize_email(payload.email)
-    if len(payload.password) < 8 or not payload.password.strip():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Mật khẩu phải có ít nhất 8 ký tự.",
-        )
+    challenges.check_password(payload.password, payload.confirm_password)
+    auth_repo.lock_email(db, challenges.REGISTER, email)
 
     if user_repo.get_user_by_username(db, username) is not None:
         raise HTTPException(
@@ -114,17 +113,18 @@ def register_user(
             detail="Email đã được sử dụng.",
         )
 
+    challenges.consume_otp(db, challenges.REGISTER, email, payload.otp_code)
     password_hash = hash_password(payload.password)
     try:
         user = user_repo.create_user(
             db,
             username=username,
             password_hash=password_hash,
-            full_name=full_name,
+            full_name=None,
             email=email,
             phone="",
             admin=False,
-            verified=False,
+            verified=True,
         )
         raw_token = _issue_session(db, user_id=user.id, settings=settings)
         db.commit()
@@ -136,7 +136,7 @@ def register_user(
         ) from None
 
     db.refresh(user)
-    return users_service.build_user_me(user), raw_token
+    return users_service.get_me(db, user), raw_token
 
 
 def login_user(
@@ -169,10 +169,15 @@ def login_user(
             detail="Tài khoản đang bị khóa.",
         )
 
+    # A concurrent reset must not leave a new session authenticated by an old password.
+    password_hash = user.password
+    user = auth_repo.lock_user(db, user.id)
+    if not user or user.password != password_hash:
+        raise HTTPException(401, "Thông tin đăng nhập đã thay đổi. Vui lòng thử lại.")
     rate_limiter.clear(limit_key)
     raw_token = _issue_session(db, user_id=user.id, settings=settings)
     db.commit()
-    return users_service.build_user_me(user), raw_token
+    return users_service.get_me(db, user), raw_token
 
 
 def logout_user(db: Session, raw_token: str | None) -> None:
@@ -215,7 +220,11 @@ def start_oauth(
     web_origin: str,
     redirect_uri: str,
     settings: Settings,
+    link_user: User | None = None,
+    session_hash: str | None = None,
 ) -> tuple[str, str]:
+    if intent == "link" and (not link_user or not session_hash):
+        raise HTTPException(401, "Vui lòng đăng nhập trước khi liên kết.")
     client_id, _ = _provider_credentials(provider, settings)
     safe_return_to = validate_return_to(return_to)
 
@@ -228,11 +237,13 @@ def start_oauth(
     auth_repo.create_challenge(
         db,
         kind="OAUTH_STATE",
+        user_id=link_user.id if link_user else None,
         token_hash=hash_token(state),
         expires=expires,
         context={
             "provider": provider,
             "intent": intent,
+            "session_hash": session_hash if link_user else None,
             "return_to": safe_return_to,
             "web_origin": web_origin,
             "nonce_hash": hash_token(browser_nonce),
@@ -282,6 +293,7 @@ def complete_oauth(
     browser_nonce: str | None,
     redirect_uri: str,
     settings: Settings,
+    session_hash: str | None = None,
     oauth_exchange: OAuthExchangeFn = exchange_code_for_profile,
 ) -> tuple[str, str | None]:
     if not state or not browser_nonce:
@@ -293,7 +305,6 @@ def complete_oauth(
     challenge = auth_repo.consume_challenge(
         db, kind="OAUTH_STATE", token_hash=hash_token(state)
     )
-    db.commit()
     if challenge is None or not isinstance(challenge.context, dict):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -301,6 +312,8 @@ def complete_oauth(
         )
 
     context = challenge.context
+    owner = challenge.user_id
+    db.commit()
     expected_nonce_hash = str(context.get("nonce_hash") or "")
     actual_nonce_hash = hash_token(browser_nonce)
     if context.get("provider") != provider or not hmac.compare_digest(
@@ -311,11 +324,24 @@ def complete_oauth(
             detail="Phiên OAuth không khớp trình duyệt hoặc nhà cung cấp.",
         )
 
-    intent: OAuthIntent = "register" if context.get("intent") == "register" else "login"
+    intent = context.get("intent")
+    if intent == "link":
+        if (
+            not owner
+            or not session_hash
+            or not hmac.compare_digest(
+                str(context.get("session_hash") or ""), session_hash
+            )
+        ):
+            raise HTTPException(
+                401, "Vui lòng liên kết lại trong phiên đăng nhập ban đầu."
+            )
+        challenges.locked_account(db, owner, session_hash)
+        db.commit()
     return_to = validate_return_to(context.get("return_to"))
     web_origin = str(context.get("web_origin") or "")
     code_verifier = context.get("code_verifier")
-    auth_page = "/register" if intent == "register" else "/login"
+    auth_page = {"register": "/register", "link": "/account"}.get(intent, "/login")
 
     if error or not code:
         params: dict[str, str] = {
@@ -341,6 +367,32 @@ def complete_oauth(
         if return_to:
             params["return_to"] = return_to
         return _build_redirect(web_origin, auth_page, params), None
+
+    if profile.provider != provider or not profile.subject.strip():
+        raise HTTPException(400, "Không xác định được danh tính đăng nhập.")
+
+    if intent == "link" and owner and session_hash:
+        # Re-check session after the provider round trip, under the same lock as unlink.
+        user = challenges.locked_account(db, owner, session_hash)
+        identity = auth_repo.get_social_identity(
+            db, provider=provider, subject=profile.subject
+        )
+        if identity and identity.user_id != user.id:
+            raise HTTPException(409, "Danh tính này đã liên kết với tài khoản khác.")
+        if identity is None:
+            if provider in auth_repo.providers_for(db, user.id):
+                raise HTTPException(
+                    409, "Hãy hủy liên kết hiện tại trước khi liên kết tài khoản khác."
+                )
+            try:
+                auth_repo.create_social_identity(
+                    db, user_id=user.id, provider=provider, subject=profile.subject
+                )
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                raise HTTPException(409, "Danh tính này đã được liên kết.") from None
+        return _build_redirect(web_origin, "/account", {"linked": provider}), None
 
     if intent == "register":
         return _complete_oauth_register(
@@ -443,16 +495,21 @@ def _complete_oauth_login(
         db, provider=provider, subject=profile.subject
     )
     if identity is None:
+        collision = profile.email and user_repo.get_user_by_email(db, profile.email)
         params: dict[str, str] = {
-            "oauth_error": "not_registered",
+            "oauth_error": "email_exists" if collision else "not_registered",
             "provider": provider,
         }
         if return_to:
             params["return_to"] = return_to
         return _build_redirect(web_origin, "/login", params), None
 
-    user = user_repo.get_user_by_id(db, identity.user_id)
-    if user is None:
+    user = auth_repo.lock_user(db, identity.user_id)
+    if (
+        user is None
+        or auth_repo.get_social_identity(db, provider=provider, subject=profile.subject)
+        is not identity
+    ):
         params = {"oauth_error": "not_registered", "provider": provider}
         if return_to:
             params["return_to"] = return_to
@@ -471,3 +528,16 @@ def _complete_oauth_login(
     raw_token = _issue_session(db, user_id=user.id, settings=settings)
     db.commit()
     return _build_redirect(web_origin, return_to or "/account"), raw_token
+
+
+def unlink(db: Session, user: User, provider: OAuthProvider) -> UserMe:
+    linked = auth_repo.providers_for(db, user.id)
+    if provider not in linked:
+        raise HTTPException(404, "Phương thức này chưa được liên kết.")
+    if user.password is None and len(linked) <= 1:
+        raise HTTPException(
+            400, "Hãy thiết lập mật khẩu trước khi hủy liên kết cuối cùng."
+        )
+    auth_repo.unlink_provider(db, user.id, provider)
+    db.commit()
+    return users_service.get_me(db, user)

@@ -8,13 +8,20 @@ import {
   type OAuthProvider,
 } from "../../features/auth/api";
 import { useAuth } from "../../features/auth/AuthContext";
-import { PasswordField } from "../../features/auth/PasswordField";
+import { OtpField } from "../../features/auth/OtpField";
+import { NewPasswordFields } from "../../features/auth/NewPasswordFields";
 import { returnPath } from "../../features/auth/returnPath";
 import { SocialActions } from "../../features/auth/SocialActions";
 import { ApiError } from "../../shared/api/client";
 import { FormField } from "../../shared/ui/FormField";
 
-const registerFields = ["full_name", "username", "email", "password"] as const;
+const registerFields = [
+  "username",
+  "email",
+  "otp_code",
+  "password",
+  "confirm_password",
+] as const;
 type RegisterField = (typeof registerFields)[number];
 type RegisterErrors = Partial<Record<RegisterField, string>>;
 
@@ -23,15 +30,14 @@ const usernamePattern = /^[a-z0-9._-]+$/;
 function validateRegistration(form: HTMLFormElement): RegisterErrors {
   const data = new FormData(form);
   const inputEmail = form.elements.namedItem("email") as HTMLInputElement;
-  const fullName = String(data.get("full_name") ?? "").trim();
-  const username = String(data.get("username") ?? "").trim().toLowerCase();
+  const otp = String(data.get("otp_code") ?? "");
+  const username = String(data.get("username") ?? "")
+    .trim()
+    .toLowerCase();
   const email = String(data.get("email") ?? "").trim();
   const password = String(data.get("password") ?? "");
   const errors: RegisterErrors = {};
 
-  if (fullName.length < 2) {
-    errors.full_name = "Họ và tên phải có ít nhất 2 ký tự.";
-  }
   if (
     username.length < 3 ||
     username.length > 50 ||
@@ -43,13 +49,22 @@ function validateRegistration(form: HTMLFormElement): RegisterErrors {
   if (!email || !inputEmail.validity.valid) {
     errors.email = "Nhập địa chỉ email hợp lệ.";
   }
+  if (!/^[0-9]{6}$/.test(otp)) errors.otp_code = "Nhập mã OTP gồm 6 chữ số.";
+  if (
+    !data.get("confirm_password") ||
+    password !== data.get("confirm_password")
+  )
+    errors.confirm_password = "Mật khẩu nhập lại không khớp.";
   if (password.length < 8 || !password.trim()) {
     errors.password = "Mật khẩu phải có ít nhất 8 ký tự.";
   }
   return errors;
 }
 
-function oauthRegisterError(code: string | null, provider: string | null): string {
+function oauthRegisterError(
+  code: string | null,
+  provider: string | null,
+): string {
   const label =
     provider === "google"
       ? "Google"
@@ -60,7 +75,7 @@ function oauthRegisterError(code: string | null, provider: string | null): strin
     case "identity_exists":
       return `Tài khoản ${label} này đã được đăng ký.`;
     case "email_exists":
-      return `Email từ ${label} đã được dùng cho tài khoản khác. Vui lòng đăng nhập bằng tài khoản hiện có.`;
+      return `Email từ ${label} đã được dùng cho tài khoản khác. Hãy đăng nhập bằng mật khẩu, rồi mở Tài khoản → Liên kết đăng nhập.`;
     case "cancelled":
       return `Bạn đã hủy đăng ký bằng ${label}.`;
     case "provider_error":
@@ -76,6 +91,7 @@ export function RegisterPage() {
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
   const from = returnPath(state, searchParams);
+  const [email, setEmail] = useState("");
   const [errors, setErrors] = useState<RegisterErrors>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -124,9 +140,14 @@ export function RegisterPage() {
     setSubmitting(true);
     try {
       const created = await registerAccount({
-        full_name: String(data.get("full_name") ?? "").trim(),
-        username: String(data.get("username") ?? "").trim().toLowerCase(),
-        email: String(data.get("email") ?? "").trim().toLowerCase(),
+        otp_code: String(data.get("otp_code") ?? ""),
+        confirm_password: String(data.get("confirm_password") ?? ""),
+        username: String(data.get("username") ?? "")
+          .trim()
+          .toLowerCase(),
+        email: String(data.get("email") ?? "")
+          .trim()
+          .toLowerCase(),
         password: String(data.get("password") ?? ""),
       });
       setUser(created);
@@ -149,7 +170,7 @@ export function RegisterPage() {
     if (!field) return;
 
     const nextErrors = validateRegistration(event.currentTarget);
-    setErrors((current) => ({ ...current, [field]: nextErrors[field] }));
+    setErrors(nextErrors);
   }
 
   function handleOAuth(provider: OAuthProvider) {
@@ -171,17 +192,10 @@ export function RegisterPage() {
         onChange={recheckField}
       >
         <FormField
-          label="Họ và tên"
-          name="full_name"
-          autoComplete="name"
-          error={errors.full_name}
-          required
-          disabled={submitting}
-        />
-        <FormField
           label="Tên đăng nhập"
           name="username"
           autoComplete="username"
+          maxLength={50}
           error={errors.username}
           required
           disabled={submitting}
@@ -192,17 +206,25 @@ export function RegisterPage() {
           type="email"
           autoComplete="email"
           error={errors.email}
+          maxLength={255}
+          onChange={(event) =>
+            setEmail(event.target.value.trim().toLowerCase())
+          }
           required
           disabled={submitting}
         />
-        <PasswordField
-          label="Mật khẩu"
-          name="password"
-          autoComplete="new-password"
-          placeholder="Ít nhất 8 ký tự"
-          error={errors.password}
-          required
+        <OtpField
+          key={email}
+          email={email}
+          purpose="register"
           disabled={submitting}
+          error={errors.otp_code}
+        />
+        <NewPasswordFields
+          register
+          disabled={submitting}
+          error={errors.password}
+          confirmError={errors.confirm_password}
         />
         {serverError && (
           <div className="form-alert" role="alert">

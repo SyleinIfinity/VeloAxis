@@ -2,13 +2,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import sessionmaker
 from starlette.exceptions import HTTPException
 
 from app.api.router import router
 from app.core.config import DEFAULT_PUBLIC_WEB_ORIGINS, Settings
-from app.core.exceptions import http_error
+from app.core.exceptions import http_error, validation_error
 from app.core.logging import request_id
 from app.core.security import LoginRateLimiter
 from app.db.session import database_engine
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     application.add_exception_handler(HTTPException, http_error)
+    application.add_exception_handler(RequestValidationError, validation_error)
     application.include_router(router)
     return application
 

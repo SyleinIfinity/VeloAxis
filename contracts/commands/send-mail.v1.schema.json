@@ -20,8 +20,11 @@
     },
     "event_type": {
       "enum": [
+        "EMAIL_VERIFY",
+        "PASSWORD_CHANGE_OTP",
+        "PASSWORD_RESET",
         "ORDER_PAYMENT_SUCCEEDED",
-        "EMAIL_VERIFY"
+        "ORDER_STATUS_UPDATED"
       ]
     },
     "recipient": {
