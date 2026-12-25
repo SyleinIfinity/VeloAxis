@@ -63,6 +63,9 @@ Thêm suffix dev/demo. VPS đang có Minecraft, tách service user, thư mục, 
 | Backend API | `https://veloaxis-api.liems.io.vn` | API HTTPS trên VM (Nginx proxy `/api/v1/`) |
 | Frontend Web (tên miền chính) | `https://veloaxis.liems.io.vn/` | Cloud Run `veloaxis-web` gắn custom domain |
 | Frontend Web (Cloud Run) | `https://veloaxis-web-375864115023.asia-southeast1.run.app/` | URL mặc định của Cloud Run `veloaxis-web` |
+| Send Mail Function (dev) | `https://veloaxis-send-mail-dev-375864115023.asia-southeast1.run.app` | Private IAM (`veloaxis-mail-dev`); Cloud Build trigger `deploy-veloaxis-send-mail-dev`; `MAILTRAP_MODE=live` (`no-reply@veloaxis.liems.io.vn`) |
+| Stripe Checkout Function (dev) | `https://veloaxis-payment-checkout-dev-375864115023.asia-southeast1.run.app` | Private IAM (`veloaxis-stripe-checkout-dev`); Cloud Build trigger `deploy-veloaxis-payment-checkout-dev`; Stripe Sandbox VND |
+| Stripe Webhook Function (dev) | `https://veloaxis-payment-webhook-dev-375864115023.asia-southeast1.run.app` | Public HTTPS (`veloaxis-stripe-webhook-dev`), xác minh `Stripe-Signature`; Cloud Build trigger `deploy-veloaxis-payment-webhook-dev` |
 | Ollama AI (dev) | `https://veloaxis-ai-dev-375864115023.asia-southeast1.run.app` | Private IAM; xem [cấu hình AI](../../infrastructure/cloud-run/ai/README.md) |
 
 AI thử CPU inference: 2 vCPU, 6 GiB RAM, concurrency 1, min instances 0, max 1, timeout 180s; model bake vào image đã pin, kiểm tra cold start, RAM/latency. Nếu không đạt warm target, đánh giá 4 vCPU/8 GiB hoặc cấu hình khác sau benchmark; xác nhận vùng, quota, chi phí. Không đảm bảo free tier/credit đủ.
@@ -77,9 +80,9 @@ Project ID: `project-84b5210a-eac2-48b6-a76`. Bốn tài khoản media, mail, ch
 |---|---|---|
 | `veloaxis-build-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | [Cloud Build cho Ollama](../../infrastructure/cloud-run/ai/README.md) | Ghi image vào Artifact Registry, triển khai Cloud Run, ghi log và sử dụng service account của dịch vụ đích |
 | `veloaxis-media-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Thao tác object ảnh | `roles/storage.objectUser` trên bucket ảnh shared dev |
-| `veloaxis-mail-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Send Mail Function | `roles/secretmanager.secretAccessor` trên secret token Mailtrap Sandbox |
-| `veloaxis-stripe-checkout-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Checkout Function | `roles/secretmanager.secretAccessor` trên secret Stripe Test API key |
-| `veloaxis-stripe-webhook-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Webhook Function | `roles/secretmanager.secretAccessor` trên secret ký webhook Stripe của endpoint dev |
+| `veloaxis-mail-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Send Mail Function | `roles/secretmanager.secretAccessor` trên secret `veloaxis-mailtrap-live-token` (Mailtrap Live/Sandbox) |
+| `veloaxis-stripe-checkout-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Checkout Function | `roles/secretmanager.secretAccessor` trên secret `veloaxis-stripe-test-secret-key` (Stripe Test API key) |
+| `veloaxis-stripe-webhook-dev@project-84b5210a-eac2-48b6-a76.iam.gserviceaccount.com` | Stripe Webhook Function | `roles/secretmanager.secretAccessor` trên secret `veloaxis-stripe-webhook-secret` (Stripe Webhook signing secret) |
 
 Ảnh Console xác nhận các tài khoản đã được tạo. Binding trên bucket cần đối chiếu ở tab **Permissions**. Quyền thành viên, binding Secret Manager và việc gắn tài khoản vào runtime được kiểm tra khi bàn giao hoặc triển khai. Thành viên dùng email Google cá nhân được cấp quyền theo nhiệm vụ.
 

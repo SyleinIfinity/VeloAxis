@@ -77,9 +77,9 @@ Bổ sung theo tiến độ dự án.
 | `team/` | Hoàn thiện trang tài khoản & backend (địa chỉ, đơn hàng, yêu thích) · [Võ Hoàng Định · 03](team/mission/03-vo-hoang-dinh.md) |
 | `team/pages/` | Ảnh chụp giao diện mẫu tham chiếu từ bản lab (`01-home.png` – `21-admin-orders.png`) |
 | `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương · 01](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, Phụ kiện, Khuyến mãi, Giỏ hàng, Checkout)](team/mission/02-tran-nguyen-thanh-duong.md) |
-| `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin](team/mission/01-nguyen-luong-bin.md) |
-| `team/` | Phân công cơ sở dữ liệu Cloud SQL · [Nguyễn Thành Mạnh](team/mission/01-nguyen-thanh-manh.md) |
-| `team/` | Phân công frontend Admin · [Đỗ Thành An](team/mission/01-do-thanh-an.md) |
+| `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin · 01](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) |
+| `team/` | Cơ sở dữ liệu & Chatbot RAG · [Nguyễn Thành Mạnh · 01](team/mission/01-nguyen-thanh-manh.md) · [02 (Chatbot bán hàng & Admin RAG)](team/mission/02-nguyen-thanh-manh.md) |
+| `team/` | Phân công frontend Admin · [Đỗ Thành An · 01](team/mission/01-do-thanh-an.md) · [02 (Gộp Danh mục & Thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Redesign Sản phẩm)](team/mission/03-do-thanh-an.md) · [04 (Redesign Đơn hàng)](team/mission/04-do-thanh-an.md) |
 | `team/` | Phân công Ollama và chatbot P0 · [Phan Văn Khánh](team/mission/01-phan-van-khanh.md) |
 | [`team/report/`](team/report/README.md) | Báo cáo từng nhiệm vụ theo [mẫu chung](team/report/README.md) · [Báo cáo 01 của Võ Hoàng Định](team/report/01-vo-hoang-dinh-rp.md) |
 | `report/` | Báo cáo đồ án cuối kỳ |
