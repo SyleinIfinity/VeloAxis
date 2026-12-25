@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from "react-router";
 import { useAdminStore, availableStock, effectiveSkuPrice, getPaidRevenue, nextOrderStatus } from "../../features/admin/store/AdminStore";
 import type { AdminBrand, AdminCategory, AdminProduct, AdminProductKind, AdminSku } from "../../features/admin/model/admin";
+import { catalogTabs, categoryHierarchy, categoryParentOptions, resolveCatalogTab, taxonomySlug, validateCategoryParent, validateTaxonomySlug, type CatalogTab } from "../../features/admin/model/taxonomy";
 import { AdminIcon, EmptyState, formatDate, formatDateOnly, formatVnd, Modal, PageHeader, StatusBadge } from "../../features/admin/components/AdminUI";
 
 const kindLabel = (kind: AdminProductKind) => kind === "BIKE" ? "Xe đạp" : "Phụ kiện";
@@ -14,7 +15,6 @@ const productPriceRange = (product: AdminProduct) => {
   const low = Math.min(...prices); const high = Math.max(...prices);
   return low === high ? formatVnd(low) : `${formatVnd(low)} – ${formatVnd(high)}`;
 };
-const slugify = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 
 function SearchBox({ value, onChange, placeholder = "Tìm kiếm..." }: { value: string; onChange: (value: string) => void; placeholder?: string }) {
   return <label className="admin-search-box"><AdminIcon name="search" size={17} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} aria-label={placeholder} /></label>;
@@ -85,48 +85,323 @@ function StatCard({ label, value, note, icon, tone }: { label: string; value: st
   return <div className="admin-stat-card"><div className={`admin-stat-icon ${tone}`}><AdminIcon name={icon} size={19} /></div><div className="admin-stat-label">{label}</div><strong>{value}</strong><small>{note}</small></div>;
 }
 
-export function CategoriesPage() {
+const catalogTabLabels: Record<CatalogTab, string> = {
+  categories: "Danh mục",
+  brands: "Thương hiệu",
+};
+
+export function CatalogManagementPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = resolveCatalogTab(params.get("tab"));
+
+  function selectTab(next: CatalogTab) {
+    if (next !== tab) {
+      const nextParams = new URLSearchParams(params);
+      nextParams.set("tab", next);
+      setParams(nextParams);
+    }
+  }
+
+  if (params.get("tab") !== tab) {
+    const nextParams = new URLSearchParams(params);
+    nextParams.set("tab", tab);
+    return <Navigate to={{ search: nextParams.toString() }} replace />;
+  }
+
+  return (
+    <section className="admin-taxonomy">
+      <PageHeader title="Danh mục & Thương hiệu" />
+      <div className="admin-taxonomy-tabs" role="tablist" aria-label="Danh mục và thương hiệu">
+        {catalogTabs.map((value) => (
+          <button
+            key={value}
+            type="button"
+            id={`catalog-tab-${value}`}
+            role="tab"
+            aria-selected={tab === value}
+            aria-controls={`catalog-panel-${value}`}
+            tabIndex={tab === value ? 0 : -1}
+            onClick={() => selectTab(value)}
+            onKeyDown={(event) => {
+              let next: CatalogTab;
+              if (event.key === "Home") next = catalogTabs[0];
+              else if (event.key === "End") next = catalogTabs[1];
+              else if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                next = value === "categories" ? "brands" : "categories";
+              } else return;
+              event.preventDefault();
+              selectTab(next);
+              document.getElementById(`catalog-tab-${next}`)?.focus();
+            }}
+          >
+            <AdminIcon name={value === "categories" ? "layers" : "tag"} />
+            {catalogTabLabels[value]}
+          </button>
+        ))}
+      </div>
+      {catalogTabs.map((value) => (
+        <div
+          key={value}
+          id={`catalog-panel-${value}`}
+          role="tabpanel"
+          aria-labelledby={`catalog-tab-${value}`}
+          hidden={tab !== value}
+          tabIndex={0}
+        >
+          {tab === value && (value === "categories" ? <CategoriesPanel /> : <BrandsPanel />)}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function TaxonomySlugOptions({ slug, onChange, open, onToggle }: {
+  slug: string;
+  onChange: (value: string) => void;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="admin-taxonomy-options">
+      <button
+        type="button"
+        className="admin-taxonomy-options-toggle"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <AdminIcon name={open ? "down" : "chevron"} size={14} />
+        Tùy chọn đường dẫn
+      </button>
+      {open && (
+        <label className="admin-field">
+          <span>Đường dẫn (slug)</span>
+          <input value={slug} onChange={(event) => onChange(event.target.value)} />
+          <small>Tự tạo từ tên khi thêm mới. Chỉ dùng chữ thường không dấu, số và dấu gạch nối. Đổi đường dẫn có thể ảnh hưởng liên kết đã sử dụng.</small>
+        </label>
+      )}
+    </div>
+  );
+}
+
+function TaxonomyCell({ label, children, className }: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <td role="cell" className={className}>
+      <span className="admin-taxonomy-cell-label" aria-hidden="true">{label}</span>
+      <div className="admin-taxonomy-cell-value">{children}</div>
+    </td>
+  );
+}
+
+function CategoriesPanel() {
   const { categories, saveCategory, toggleCategory, products } = useAdminStore();
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState("all");
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [confirm, setConfirm] = useState<AdminCategory | null>(null);
   const [error, setError] = useState("");
-  const visible = categories.filter((item) => `${item.name} ${item.slug}`.toLowerCase().includes(query.toLowerCase()) && (kind === "all" || item.kind === kind));
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!editing) return;
-    const duplicate = categories.some((item) => item.id !== editing.id && item.slug === editing.slug);
-    if (duplicate) { setError("Slug này đã được sử dụng."); return; }
-    if (editing.parentId === editing.id) { setError("Danh mục không thể là danh mục cha của chính nó."); return; }
-    const parent = categories.find((item) => item.id === editing.parentId);
-    if (parent && parent.kind !== editing.kind) { setError("Danh mục cha phải cùng loại."); return; }
-    saveCategory(editing); setEditing(null); setError("");
+  const [slugOptionsOpen, setSlugOptionsOpen] = useState(false);
+  const [autoSlug, setAutoSlug] = useState(false);
+  const isNew = editing !== null && !categories.some((item) => item.id === editing.id);
+  const visible = categoryHierarchy(categories).filter(({ item }) =>
+    item.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+    (kind === "all" || item.kind === kind),
+  );
+
+  function openEditor(category?: AdminCategory) {
+    setEditing(category ? { ...category } : {
+      id: crypto.randomUUID(), name: "", slug: "", kind: kind === "ACCESSORY" ? "ACCESSORY" : "BIKE",
+      parentId: null, description: "", image: "", sortOrder: categories.length + 1, active: true,
+    });
+    setError("");
+    setSlugOptionsOpen(false);
+    setAutoSlug(!category);
   }
-  function openNew() { setEditing({ id: crypto.randomUUID(), name: "", slug: "", kind: "BIKE", parentId: null, description: "", image: "", sortOrder: categories.length + 1, active: true }); setError(""); }
-  const descendants = (id: string): string[] => categories.filter((item) => item.parentId === id).flatMap((item) => [item.id, ...descendants(item.id)]);
-  return <>
-    <PageHeader title="Danh mục" description="Tổ chức sản phẩm theo nhóm xe đạp và phụ kiện." action={<button className="admin-button primary" onClick={openNew}><AdminIcon name="plus" /> Thêm danh mục</button>} />
-    <div className="admin-card admin-list-card"><div className="admin-toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Tìm tên hoặc slug danh mục..." /><SelectFilter label="Loại" value={kind} onChange={setKind}><option value="all">Tất cả loại</option><option value="BIKE">Xe đạp</option><option value="ACCESSORY">Phụ kiện</option></SelectFilter><span className="admin-result-count">{visible.length} danh mục</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Danh mục</th><th>Loại</th><th>Danh mục cha</th><th>Sản phẩm</th><th>Trạng thái</th><th className="align-right">Thao tác</th></tr></thead><tbody>{visible.map((item) => <tr key={item.id}><td><div className="admin-item-cell">{item.image ? <img src={item.image} alt="" /> : <span className="admin-thumb-placeholder"><AdminIcon name="layers" /></span>}<div><strong>{item.name}</strong><small>/{item.slug}</small></div></div></td><td>{kindLabel(item.kind)}</td><td>{categories.find((parent) => parent.id === item.parentId)?.name ?? "—"}</td><td>{products.filter((product) => product.categoryId === item.id).length}</td><td><StatusBadge value={item.active ? "ACTIVE" : "HIDDEN"} /></td><td><div className="admin-row-actions"><button className="admin-icon-button" aria-label={`Sửa ${item.name}`} onClick={() => { setEditing({ ...item }); setError(""); }}><AdminIcon name="edit" /></button><button className="admin-icon-button" aria-label={item.active ? `Ẩn ${item.name}` : `Hiện ${item.name}`} onClick={() => setConfirm(item)}><AdminIcon name="eye" /></button></div></td></tr>)}</tbody></table>{visible.length === 0 && <EmptyState title="Không tìm thấy danh mục" description="Thử thay đổi từ khóa hoặc bộ lọc." />}</div></div>
-    {editing && <Modal title={categories.some((item) => item.id === editing.id) ? "Sửa danh mục" : "Thêm danh mục"} description="Thông tin hiển thị trong bộ lọc và trang sản phẩm." onClose={() => setEditing(null)}><form className="admin-form" onSubmit={submit}><label className="admin-field"><span>Tên danh mục *</span><input required value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value, slug: slugify(event.target.value) })} /></label><label className="admin-field"><span>Slug *</span><input required value={editing.slug} onChange={(event) => setEditing({ ...editing, slug: slugify(event.target.value) })} /></label><label className="admin-field"><span>Loại sản phẩm *</span><select value={editing.kind} onChange={(event) => setEditing({ ...editing, kind: event.target.value as AdminProductKind, parentId: null })}><option value="BIKE">Xe đạp</option><option value="ACCESSORY">Phụ kiện</option></select></label><label className="admin-field"><span>Danh mục cha</span><select value={editing.parentId ?? ""} onChange={(event) => setEditing({ ...editing, parentId: event.target.value || null })}><option value="">Không có</option>{categories.filter((item) => item.kind === editing.kind && item.id !== editing.id && !descendants(editing.id).includes(item.id)).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label className="admin-field"><span>Ảnh đại diện (URL)</span><input value={editing.image} onChange={(event) => setEditing({ ...editing, image: event.target.value })} placeholder="/catalog/photos/..." /></label><label className="admin-field"><span>Thứ tự hiển thị</span><input type="number" min="0" value={editing.sortOrder} onChange={(event) => setEditing({ ...editing, sortOrder: Number(event.target.value) })} /></label><label className="admin-check full"><input type="checkbox" checked={editing.active} onChange={(event) => setEditing({ ...editing, active: event.target.checked })} /> Hiển thị danh mục</label><label className="admin-field full"><span>Mô tả</span><textarea rows={3} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label>{error && <p className="admin-form-error" role="alert">{error}</p>}<div className="admin-modal-actions"><button type="button" className="admin-button" onClick={() => setEditing(null)}>Hủy</button><button className="admin-button primary">Lưu danh mục</button></div></form></Modal>}
-    {confirm && <ConfirmModal title={confirm.active ? "Ẩn danh mục?" : "Hiện danh mục?"} message={confirm.active ? `Danh mục “${confirm.name}” sẽ không còn xuất hiện cho lựa chọn mới. Các sản phẩm cũ vẫn được giữ nguyên.` : `Danh mục “${confirm.name}” sẽ được hiển thị lại.`} onClose={() => setConfirm(null)} onConfirm={() => { toggleCategory(confirm.id); setConfirm(null); }} confirmLabel={confirm.active ? "Ẩn danh mục" : "Hiện danh mục"} danger={confirm.active} />}
-  </>;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const draft = { ...editing, name: editing.name.trim() };
+    if (!draft.name) { setError("Vui lòng nhập tên danh mục."); return; }
+    const slugError = validateTaxonomySlug(categories, draft);
+    if (slugError) { setError(slugError); setSlugOptionsOpen(true); return; }
+    const parentError = validateCategoryParent(categories, draft);
+    if (parentError) { setError(parentError); return; }
+    saveCategory(draft);
+    setEditing(null);
+  }
+
+  return (
+    <>
+      <div className="admin-card admin-list-card">
+        <div className="admin-toolbar admin-taxonomy-toolbar">
+          <SearchBox value={query} onChange={setQuery} placeholder="Tìm tên danh mục..." />
+          <SelectFilter label="Loại" value={kind} onChange={setKind}>
+            <option value="all">Tất cả loại</option>
+            <option value="BIKE">Xe đạp</option>
+            <option value="ACCESSORY">Phụ kiện</option>
+          </SelectFilter>
+          <span className="admin-result-count">{visible.length} danh mục</span>
+          <button className="admin-button primary" onClick={() => openEditor()}><AdminIcon name="plus" /> Thêm danh mục</button>
+        </div>
+        <div className="admin-table-wrap">
+          <table className="admin-table admin-taxonomy-table" role="table" aria-label="Danh sách danh mục">
+            <thead role="rowgroup"><tr role="row">
+              {["Danh mục", "Loại", "Danh mục cha", "Sản phẩm", "Trạng thái", "Thao tác"].map((label) => (
+                <th key={label} role="columnheader" scope="col" className={label === "Thao tác" ? "align-right" : label === "Sản phẩm" ? "numeric" : undefined}>{label}</th>
+              ))}
+            </tr></thead>
+            <tbody role="rowgroup">
+              {visible.map(({ item, depth }) => (
+                <tr key={item.id} role="row">
+                  <td role="cell" className="admin-taxonomy-name">
+                    <div className="admin-item-cell" style={{ paddingInlineStart: Math.min(depth, 3) * 12 }}>
+                      {item.image ? <img src={item.image} alt="" /> : <span className="admin-thumb-placeholder"><AdminIcon name="layers" /></span>}
+                      <strong>{item.name}</strong>
+                    </div>
+                  </td>
+                  <TaxonomyCell label="Loại">{kindLabel(item.kind)}</TaxonomyCell>
+                  <TaxonomyCell label="Danh mục cha">{categories.find((parent) => parent.id === item.parentId)?.name ?? "—"}</TaxonomyCell>
+                  <TaxonomyCell label="Sản phẩm" className="numeric">{products.filter((product) => product.categoryId === item.id).length}</TaxonomyCell>
+                  <TaxonomyCell label="Trạng thái"><StatusBadge value={item.active ? "ACTIVE" : "HIDDEN"} /></TaxonomyCell>
+                  <TaxonomyCell label="Thao tác">
+                    <div className="admin-row-actions">
+                      <button className="admin-icon-button" title="Sửa" aria-label={`Sửa ${item.name}`} onClick={() => openEditor(item)}><AdminIcon name="edit" /></button>
+                      <button className="admin-icon-button" title={item.active ? "Ẩn" : "Hiện"} aria-label={item.active ? `Ẩn ${item.name}` : `Hiện ${item.name}`} onClick={() => setConfirm(item)}><AdminIcon name="eye" /></button>
+                    </div>
+                  </TaxonomyCell>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {visible.length === 0 && <EmptyState title="Không tìm thấy danh mục" description="Thử thay đổi từ khóa hoặc bộ lọc." />}
+        </div>
+      </div>
+      {editing && (
+        <Modal title={isNew ? "Thêm danh mục" : "Sửa danh mục"} onClose={() => setEditing(null)}>
+          <form className="admin-form" onSubmit={submit}>
+            <label className="admin-field full">
+              <span>Tên danh mục *</span>
+              <input required value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value, slug: autoSlug ? taxonomySlug(event.target.value) : editing.slug })} />
+            </label>
+            <label className="admin-field">
+              <span>Loại sản phẩm *</span>
+              <select value={editing.kind} onChange={(event) => setEditing({ ...editing, kind: event.target.value as AdminProductKind, parentId: null })}>
+                <option value="BIKE">Xe đạp</option><option value="ACCESSORY">Phụ kiện</option>
+              </select>
+            </label>
+            <label className="admin-field">
+              <span>Danh mục cha</span>
+              <select value={editing.parentId ?? ""} onChange={(event) => setEditing({ ...editing, parentId: event.target.value || null })}>
+                <option value="">Không có</option>
+                {categoryParentOptions(categories, editing).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+            <label className="admin-field"><span>Ảnh đại diện (URL)</span><input value={editing.image} onChange={(event) => setEditing({ ...editing, image: event.target.value })} placeholder="/catalog/photos/..." /></label>
+            <label className="admin-field"><span>Thứ tự hiển thị</span><input type="number" min="0" step="1" value={editing.sortOrder} onChange={(event) => setEditing({ ...editing, sortOrder: Number(event.target.value) })} /></label>
+            {isNew && <label className="admin-check full"><input type="checkbox" checked={editing.active} onChange={(event) => setEditing({ ...editing, active: event.target.checked })} /> Hiển thị danh mục</label>}
+            <label className="admin-field full"><span>Mô tả</span><textarea rows={3} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label>
+            <TaxonomySlugOptions slug={editing.slug} open={slugOptionsOpen} onToggle={() => setSlugOptionsOpen(!slugOptionsOpen)} onChange={(slug) => { setAutoSlug(false); setEditing({ ...editing, slug }); }} />
+            {error && <p className="admin-form-error" role="alert">{error}</p>}
+            <div className="admin-modal-actions"><button type="button" className="admin-button" onClick={() => setEditing(null)}>Hủy</button><button type="submit" className="admin-button primary">Lưu danh mục</button></div>
+          </form>
+        </Modal>
+      )}
+      {confirm && <ConfirmModal title={confirm.active ? "Ẩn danh mục?" : "Hiện danh mục?"} message={confirm.active ? `Danh mục “${confirm.name}” sẽ không còn xuất hiện cho lựa chọn mới. Các sản phẩm cũ vẫn được giữ nguyên.` : `Danh mục “${confirm.name}” sẽ được hiển thị lại.`} onClose={() => setConfirm(null)} onConfirm={() => { toggleCategory(confirm.id); setConfirm(null); }} confirmLabel={confirm.active ? "Ẩn danh mục" : "Hiện danh mục"} danger={confirm.active} />}
+    </>
+  );
 }
 
-export function BrandsPage() {
+function BrandsPanel() {
   const { brands, saveBrand, toggleBrand, products } = useAdminStore();
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<AdminBrand | null>(null);
   const [confirm, setConfirm] = useState<AdminBrand | null>(null);
   const [error, setError] = useState("");
-  const visible = brands.filter((brand) => `${brand.name} ${brand.country} ${brand.slug}`.toLowerCase().includes(query.toLowerCase()));
-  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (!editing) return; if (brands.some((brand) => brand.id !== editing.id && brand.slug === editing.slug)) { setError("Slug thương hiệu đã tồn tại."); return; } saveBrand(editing); setEditing(null); }
-  function openNew() { setEditing({ id: crypto.randomUUID(), name: "", slug: "", country: "", description: "", logo: "", active: true }); setError(""); }
-  return <>
-    <PageHeader title="Thương hiệu" description="Quản lý thương hiệu và thông tin xuất xứ của sản phẩm." action={<button className="admin-button primary" onClick={openNew}><AdminIcon name="plus" /> Thêm thương hiệu</button>} />
-    <div className="admin-card admin-list-card"><div className="admin-toolbar"><SearchBox value={query} onChange={setQuery} placeholder="Tìm tên hoặc quốc gia..." /><span className="admin-result-count">{visible.length} thương hiệu</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Thương hiệu</th><th>Quốc gia</th><th>Sản phẩm</th><th>Trạng thái</th><th className="align-right">Thao tác</th></tr></thead><tbody>{visible.map((brand) => <tr key={brand.id}><td><div className="admin-item-cell">{brand.logo ? <img src={brand.logo} alt="" /> : <span className="admin-brand-initial">{brand.name.slice(0, 1).toUpperCase()}</span>}<div><strong>{brand.name}</strong><small>/{brand.slug}</small></div></div></td><td>{brand.country || "Chưa cập nhật"}</td><td>{products.filter((product) => product.brandId === brand.id).length}</td><td><StatusBadge value={brand.active ? "ACTIVE" : "HIDDEN"} /></td><td><div className="admin-row-actions"><button className="admin-icon-button" aria-label={`Sửa ${brand.name}`} onClick={() => { setEditing({ ...brand }); setError(""); }}><AdminIcon name="edit" /></button><button className="admin-icon-button" aria-label={brand.active ? `Ẩn ${brand.name}` : `Hiện ${brand.name}`} onClick={() => setConfirm(brand)}><AdminIcon name="eye" /></button></div></td></tr>)}</tbody></table>{visible.length === 0 && <EmptyState title="Không tìm thấy thương hiệu" description="Thử từ khóa khác hoặc thêm thương hiệu mới." />}</div></div>
-    {editing && <Modal title={brands.some((brand) => brand.id === editing.id) ? "Sửa thương hiệu" : "Thêm thương hiệu"} onClose={() => setEditing(null)}><form className="admin-form" onSubmit={submit}><label className="admin-field"><span>Tên thương hiệu *</span><input required value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value, slug: slugify(event.target.value) })} /></label><label className="admin-field"><span>Slug *</span><input required value={editing.slug} onChange={(event) => setEditing({ ...editing, slug: slugify(event.target.value) })} /></label><label className="admin-field"><span>Quốc gia</span><input value={editing.country} onChange={(event) => setEditing({ ...editing, country: event.target.value })} placeholder="Ví dụ: Việt Nam" /></label><label className="admin-field"><span>Logo (URL)</span><input value={editing.logo} onChange={(event) => setEditing({ ...editing, logo: event.target.value })} placeholder="https://..." /></label><label className="admin-field full"><span>Mô tả</span><textarea rows={3} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label>{error && <p className="admin-form-error" role="alert">{error}</p>}<div className="admin-modal-actions"><button type="button" className="admin-button" onClick={() => setEditing(null)}>Hủy</button><button className="admin-button primary">Lưu thương hiệu</button></div></form></Modal>}
-    {confirm && <ConfirmModal title={confirm.active ? "Ẩn thương hiệu?" : "Hiện thương hiệu?"} message={confirm.active ? `Thương hiệu “${confirm.name}” sẽ được ẩn khỏi các lựa chọn mới. Sản phẩm hiện tại không bị xóa.` : `Thương hiệu “${confirm.name}” sẽ được hiển thị lại.`} onClose={() => setConfirm(null)} onConfirm={() => { toggleBrand(confirm.id); setConfirm(null); }} confirmLabel={confirm.active ? "Ẩn thương hiệu" : "Hiện thương hiệu"} danger={confirm.active} />}
-  </>;
+  const [slugOptionsOpen, setSlugOptionsOpen] = useState(false);
+  const [autoSlug, setAutoSlug] = useState(false);
+  const isNew = editing !== null && !brands.some((item) => item.id === editing.id);
+  const visible = brands.filter((brand) => `${brand.name} ${brand.country}`.toLowerCase().includes(query.trim().toLowerCase()));
+
+  function openEditor(brand?: AdminBrand) {
+    setEditing(brand ? { ...brand } : {
+      id: crypto.randomUUID(), name: "", slug: "", country: "", description: "", logo: "", active: true,
+    });
+    setError("");
+    setSlugOptionsOpen(false);
+    setAutoSlug(!brand);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editing) return;
+    const draft = { ...editing, name: editing.name.trim() };
+    if (!draft.name) { setError("Vui lòng nhập tên thương hiệu."); return; }
+    const slugError = validateTaxonomySlug(brands, draft);
+    if (slugError) { setError(slugError); setSlugOptionsOpen(true); return; }
+    saveBrand(draft);
+    setEditing(null);
+  }
+
+  return (
+    <>
+      <div className="admin-card admin-list-card">
+        <div className="admin-toolbar admin-taxonomy-toolbar">
+          <SearchBox value={query} onChange={setQuery} placeholder="Tìm tên hoặc quốc gia..." />
+          <span className="admin-result-count">{visible.length} thương hiệu</span>
+          <button className="admin-button primary" onClick={() => openEditor()}><AdminIcon name="plus" /> Thêm thương hiệu</button>
+        </div>
+        <div className="admin-table-wrap">
+          <table className="admin-table admin-taxonomy-table" role="table" aria-label="Danh sách thương hiệu">
+            <thead role="rowgroup"><tr role="row">
+              {["Thương hiệu", "Quốc gia", "Sản phẩm", "Trạng thái", "Thao tác"].map((label) => (
+                <th key={label} role="columnheader" scope="col" className={label === "Thao tác" ? "align-right" : label === "Sản phẩm" ? "numeric" : undefined}>{label}</th>
+              ))}
+            </tr></thead>
+            <tbody role="rowgroup">
+              {visible.map((brand) => (
+                <tr key={brand.id} role="row">
+                  <td role="cell" className="admin-taxonomy-name">
+                    <div className="admin-item-cell">
+                      {brand.logo ? <img src={brand.logo} alt="" /> : <span className="admin-brand-initial">{brand.name.slice(0, 1).toUpperCase()}</span>}
+                      <strong>{brand.name}</strong>
+                    </div>
+                  </td>
+                  <TaxonomyCell label="Quốc gia">{brand.country || "Chưa cập nhật"}</TaxonomyCell>
+                  <TaxonomyCell label="Sản phẩm" className="numeric">{products.filter((product) => product.brandId === brand.id).length}</TaxonomyCell>
+                  <TaxonomyCell label="Trạng thái"><StatusBadge value={brand.active ? "ACTIVE" : "HIDDEN"} /></TaxonomyCell>
+                  <TaxonomyCell label="Thao tác">
+                    <div className="admin-row-actions">
+                      <button className="admin-icon-button" title="Sửa" aria-label={`Sửa ${brand.name}`} onClick={() => openEditor(brand)}><AdminIcon name="edit" /></button>
+                      <button className="admin-icon-button" title={brand.active ? "Ẩn" : "Hiện"} aria-label={brand.active ? `Ẩn ${brand.name}` : `Hiện ${brand.name}`} onClick={() => setConfirm(brand)}><AdminIcon name="eye" /></button>
+                    </div>
+                  </TaxonomyCell>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {visible.length === 0 && <EmptyState title="Không tìm thấy thương hiệu" description="Thử từ khóa khác hoặc thêm thương hiệu mới." />}
+        </div>
+      </div>
+      {editing && (
+        <Modal title={isNew ? "Thêm thương hiệu" : "Sửa thương hiệu"} onClose={() => setEditing(null)}>
+          <form className="admin-form" onSubmit={submit}>
+            <label className="admin-field full"><span>Tên thương hiệu *</span><input required value={editing.name} onChange={(event) => setEditing({ ...editing, name: event.target.value, slug: autoSlug ? taxonomySlug(event.target.value) : editing.slug })} /></label>
+            <label className="admin-field"><span>Quốc gia</span><input value={editing.country} onChange={(event) => setEditing({ ...editing, country: event.target.value })} placeholder="Ví dụ: Việt Nam" /></label>
+            <label className="admin-field"><span>Logo (URL)</span><input value={editing.logo} onChange={(event) => setEditing({ ...editing, logo: event.target.value })} placeholder="https://..." /></label>
+            <label className="admin-field full"><span>Mô tả</span><textarea rows={3} value={editing.description} onChange={(event) => setEditing({ ...editing, description: event.target.value })} /></label>
+            <TaxonomySlugOptions slug={editing.slug} open={slugOptionsOpen} onToggle={() => setSlugOptionsOpen(!slugOptionsOpen)} onChange={(slug) => { setAutoSlug(false); setEditing({ ...editing, slug }); }} />
+            {error && <p className="admin-form-error" role="alert">{error}</p>}
+            <div className="admin-modal-actions"><button type="button" className="admin-button" onClick={() => setEditing(null)}>Hủy</button><button type="submit" className="admin-button primary">Lưu thương hiệu</button></div>
+          </form>
+        </Modal>
+      )}
+      {confirm && <ConfirmModal title={confirm.active ? "Ẩn thương hiệu?" : "Hiện thương hiệu?"} message={confirm.active ? `Thương hiệu “${confirm.name}” sẽ được ẩn khỏi các lựa chọn mới. Sản phẩm hiện tại không bị xóa.` : `Thương hiệu “${confirm.name}” sẽ được hiển thị lại.`} onClose={() => setConfirm(null)} onConfirm={() => { toggleBrand(confirm.id); setConfirm(null); }} confirmLabel={confirm.active ? "Ẩn thương hiệu" : "Hiện thương hiệu"} danger={confirm.active} />}
+    </>
+  );
 }
 
 interface PriceEdit { product: AdminProduct; sku: AdminSku }

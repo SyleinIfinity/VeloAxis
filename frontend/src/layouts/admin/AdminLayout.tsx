@@ -7,8 +7,7 @@ import { AdminIcon } from "../../features/admin/components/AdminUI";
 const sessionKey = "veloaxis.admin.preview.session";
 const navItems = [
   { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
-  { to: "/admin/categories", label: "Danh mục", icon: "layers" },
-  { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
+  { to: "/admin/catalog", label: "Danh mục & Thương hiệu", icon: "layers" },
   { to: "/admin/products", label: "Sản phẩm", icon: "bike" },
   { to: "/admin/orders", label: "Đơn hàng", icon: "shopping" },
   { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },

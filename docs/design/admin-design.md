@@ -6,13 +6,13 @@
 
 Dùng chung ứng dụng React và `/login` với cửa hàng. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-Sidebar gồm **Tổng quan · Danh mục · Thương hiệu · Sản phẩm · Đơn hàng · Trợ lý AI**. Topbar có tiêu đề, đường quay lại danh sách khi xem chi tiết, tài khoản và đăng xuất. Xem [Design System](design-system.md) về bố cục, bảng và tương tác.
+Sidebar gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩm · Đơn hàng · Trợ lý AI** (Mission 02 của An). Topbar có tiêu đề, đường quay lại danh sách khi xem chi tiết, tài khoản và đăng xuất. Xem [Design System](design-system.md) về bố cục, bảng và tương tác.
 
 | Đường dẫn giao diện | Mục đích | Yêu cầu |
 |---|---|---|
 | `/admin` | Tổng quan, chọn kỳ và mở đơn hoặc SKU cần xử lý | FR-B03 |
-| `/admin/categories` | Danh mục xe, phụ kiện và ảnh đại diện | FR-C01, C04 |
-| `/admin/brands` | Thương hiệu và logo | FR-C01, C04 |
+| `/admin/catalog?tab=categories` | Danh mục xe, phụ kiện và ảnh đại diện | FR-C01, C04 |
+| `/admin/catalog?tab=brands` | Thương hiệu và logo | FR-C01, C04 |
 | `/admin/products` | Danh sách mẫu, tìm SKU, chỉnh giá nhanh | FR-C01–05 |
 | `/admin/products/new` | Tạo mẫu và lưu nháp | FR-C01, C05 |
 | `/admin/products/:id` | Sửa mẫu, ảnh, SKU, giá, kho và trạng thái bán | FR-C01–05 |
@@ -22,12 +22,12 @@ Sidebar gồm **Tổng quan · Danh mục · Thương hiệu · Sản phẩm · 
 
 ## 2. Danh mục và thương hiệu
 
-Dùng bảng có tìm kiếm, lọc trạng thái, phân trang khi cần và form thêm/sửa trong ngăn bên. Giữ bộ lọc sau khi lưu. Báo slug trùng tại trường nhập. Xác nhận khi ẩn và nêu ảnh hưởng đã biết.
+Gộp danh mục và thương hiệu vào `/admin/catalog` với hai tab đồng bộ tham số URL; mặc định Danh mục. Đường dẫn cũ `/admin/categories` và `/admin/brands` chuyển hướng vào tab tương ứng. Dùng bảng có tìm kiếm, lọc loại danh mục, lọc trạng thái và phân trang khi cần; trên mobile trình bày từng dòng dưới dạng thẻ. Form thêm/sửa trong ngăn bên hoặc hộp thoại. Giữ bộ lọc sau khi lưu. Slug tự sinh từ tên lúc tạo, chỉ chỉnh trong Tùy chọn đường dẫn; giữ slug cũ khi sửa tên và báo lỗi nếu slug trùng hoặc không hợp lệ. Xác nhận khi ẩn/hiện và nêu ảnh hưởng đã biết.
 
 | Màn hình | Cột chính | Form |
 |---|---|---|
-| Danh mục | Ảnh, tên, loại, danh mục cha, hiển thị | Tên, slug, loại, cha cùng loại, mô tả, ảnh, thứ tự, hiển thị. Loại chính nó và các danh mục con khỏi danh sách chọn cha. |
-| Thương hiệu | Logo, tên, quốc gia, hiển thị | Tên, slug, logo, quốc gia, mô tả, hiển thị. Cho phép sản phẩm không có hãng. |
+| Danh mục | Ảnh, tên, loại, danh mục cha, số sản phẩm, hiển thị, thao tác | Tên, slug, loại, cha cùng loại, mô tả, ảnh, thứ tự, hiển thị. Loại chính nó và các danh mục con khỏi danh sách chọn cha. |
+| Thương hiệu | Logo, tên, quốc gia, số sản phẩm, hiển thị, thao tác | Tên, slug, logo, quốc gia, mô tả, hiển thị. Cho phép sản phẩm không có hãng. |
 
 Ẩn danh mục ảnh hưởng đến sản phẩm thuộc nhánh đó. Chính sách ẩn thương hiệu còn chờ duyệt, không tự ẩn sản phẩm theo hãng.
 

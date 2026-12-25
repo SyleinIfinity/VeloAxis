@@ -1,10 +1,9 @@
-import { Route, Routes } from "react-router";
+import { Navigate, Route, Routes } from "react-router";
 import { AdminProvider } from "../features/admin/store/AdminStore";
 import { AdminLayout } from "../layouts/admin/AdminLayout";
 import {
   AssistantPage,
-  BrandsPage,
-  CategoriesPage,
+  CatalogManagementPage,
   DashboardPage,
   OrderDetailPage,
   OrdersPage,
@@ -19,8 +18,9 @@ export default function AdminRoutes() {
       <Routes>
         <Route element={<AdminLayout />}>
           <Route index element={<DashboardPage />} />
-          <Route path="categories" element={<CategoriesPage />} />
-          <Route path="brands" element={<BrandsPage />} />
+          <Route path="catalog" element={<CatalogManagementPage />} />
+          <Route path="categories" element={<Navigate to="/admin/catalog?tab=categories" replace />} />
+          <Route path="brands" element={<Navigate to="/admin/catalog?tab=brands" replace />} />
           <Route path="products" element={<ProductsPage />} />
           <Route path="products/new" element={<ProductFormPage />} />
           <Route path="products/:id" element={<ProductFormPage />} />
