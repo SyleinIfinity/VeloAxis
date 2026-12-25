@@ -7,14 +7,14 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { initialBrands, initialCategories, initialOrders, initialProducts } from "../fixtures/adminData";
+import { initialBrands, initialCategories, initialOrders, initialProducts, sampleCodOrders } from "../fixtures/adminData";
 import type { OrderStatus } from "../../orders/model";
+import { advancePreviewOrder, cancelPreviewOrder, isAllocatedPayment, reconcilePreviewOrder, retryPreviewOrderEmail } from "../model/orders";
 import type {
   AdminBrand,
   AdminCategory,
   AdminOrder,
   AdminProduct,
-  EmailLog,
   PaymentAttempt,
   ProductStatus,
 } from "../model/admin";
@@ -39,7 +39,11 @@ function readSnapshot(): AdminSnapshot {
     if (
       stored && Array.isArray(stored.products) && Array.isArray(stored.categories) &&
       Array.isArray(stored.brands) && Array.isArray(stored.orders)
-    ) return stored as AdminSnapshot;
+    ) return {
+      ...stored,
+      // Bổ sung ví dụ COD mới mà không đặt lại dữ liệu Task 01–03 trong tab hiện tại.
+      orders: [...stored.orders, ...sampleCodOrders.filter((sample) => !stored.orders!.some((order) => order.id === sample.id))],
+    } as AdminSnapshot;
   } catch {
     // Dữ liệu demo hỏng hoặc storage bị chặn: dùng fixture ban đầu.
   }
@@ -58,7 +62,7 @@ interface AdminStoreValue extends AdminSnapshot {
   advanceOrder: (id: string, status: OrderStatus) => void;
   cancelOrder: (id: string, reason: string) => void;
   requestReconciliation: (id: string) => void;
-  appendEmail: (orderId: string, email: EmailLog) => void;
+  retryOrderEmail: (orderId: string, sourceId: string) => void;
   addPaymentAttempt: (orderId: string, payment: PaymentAttempt) => void;
   resetDemo: () => void;
 }
@@ -138,43 +142,30 @@ export function AdminProvider({ children }: { children: ReactNode }) {
     const now = new Date().toISOString();
     setSnapshot((current) => ({
       ...current,
-      orders: current.orders.map((order) => order.id !== id ? order : {
-        ...order,
-        status,
-        history: [...order.history, { status, at: now, actor: "Quản trị viên" }],
-      }),
+      orders: current.orders.map((order) => order.id === id ? advancePreviewOrder(order, status, now) : order),
     }));
   }, []);
   const cancelOrder = useCallback((id: string, reason: string) => {
     const now = new Date().toISOString();
     setSnapshot((current) => ({
       ...current,
-      orders: current.orders.map((order) => order.id !== id ? order : {
-        ...order,
-        cancelReason: reason,
-        cancel_eligible: false,
-        checkout_eligible: false,
-        cancel_pending: order.payment_status === "PROCESSING" || order.payment_status === "REVIEW_REQUIRED",
-        status: order.payment_status === "PROCESSING" || order.payment_status === "REVIEW_REQUIRED" ? order.status : "CANCELLED",
-        payment_status: order.payment_status === "PROCESSING" || order.payment_status === "REVIEW_REQUIRED" ? "REVIEW_REQUIRED" : order.payment_status === "PENDING" ? "CANCELLED" : order.payment_status,
-        reconciliationRequested: order.payment_status === "PROCESSING" || order.payment_status === "REVIEW_REQUIRED",
-        history: order.payment_status === "PROCESSING" || order.payment_status === "REVIEW_REQUIRED" ? order.history : [...order.history, { status: "CANCELLED", at: now, actor: "Quản trị viên", reason }],
-      }),
+      orders: current.orders.map((order) => order.id === id ? cancelPreviewOrder(order, reason, now) : order),
     }));
   }, []);
   const requestReconciliation = useCallback((id: string) => {
+    const now = new Date().toISOString();
     setSnapshot((current) => ({
       ...current,
-      orders: current.orders.map((order) => order.id !== id ? order : {
-        ...order,
-        reconciliationRequested: true,
-        payment_status: "REVIEW_REQUIRED",
-        payments: order.payments.map((payment) => payment.status === "PROCESSING" ? { ...payment, status: "REVIEW_REQUIRED" } : payment),
-      }),
+      orders: current.orders.map((order) => order.id === id ? reconcilePreviewOrder(order, now) : order),
     }));
   }, []);
-  const appendEmail = useCallback((orderId: string, email: EmailLog) => {
-    setSnapshot((current) => ({ ...current, orders: current.orders.map((order) => order.id === orderId ? { ...order, emails: [...order.emails, email] } : order) }));
+  const retryOrderEmail = useCallback((orderId: string, sourceId: string) => {
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+    setSnapshot((current) => ({
+      ...current,
+      orders: current.orders.map((order) => order.id === orderId ? retryPreviewOrderEmail(order, sourceId, id, now) : order),
+    }));
   }, []);
   const addPaymentAttempt = useCallback((orderId: string, payment: PaymentAttempt) => {
     setSnapshot((current) => ({ ...current, orders: current.orders.map((order) => order.id === orderId ? { ...order, payments: [...order.payments, payment] } : order) }));
@@ -184,8 +175,8 @@ export function AdminProvider({ children }: { children: ReactNode }) {
   const value = useMemo<AdminStoreValue>(() => ({
     ...snapshot, saveProduct, updateProductStatus, updateSkuPrice, adjustStock,
     saveCategory, toggleCategory, saveBrand, toggleBrand, advanceOrder, cancelOrder,
-    requestReconciliation, appendEmail, addPaymentAttempt, resetDemo,
-  }), [snapshot, saveProduct, updateProductStatus, updateSkuPrice, adjustStock, saveCategory, toggleCategory, saveBrand, toggleBrand, advanceOrder, cancelOrder, requestReconciliation, appendEmail, addPaymentAttempt, resetDemo]);
+    requestReconciliation, retryOrderEmail, addPaymentAttempt, resetDemo,
+  }), [snapshot, saveProduct, updateProductStatus, updateSkuPrice, adjustStock, saveCategory, toggleCategory, saveBrand, toggleBrand, advanceOrder, cancelOrder, requestReconciliation, retryOrderEmail, addPaymentAttempt, resetDemo]);
 
   return <AdminStoreContext.Provider value={value}>{children}</AdminStoreContext.Provider>;
 }
@@ -199,16 +190,5 @@ export function useAdminStore() {
 export { availableStock, effectiveSkuPrice } from "../model/products";
 
 export function getPaidRevenue(orders: AdminOrder[]) {
-  return orders.reduce((sum, order) => {
-    const allocated = order.payment_status === "SUCCEEDED" &&
-      Boolean(order.paid_at) && order.status !== "CANCELLED" && order.status !== "EXPIRED";
-    return sum + (allocated ? order.total : 0);
-  }, 0);
-}
-
-export function nextOrderStatus(status: OrderStatus): OrderStatus | null {
-  const next: Partial<Record<OrderStatus, OrderStatus>> = {
-    CONFIRMED: "PREPARING", PREPARING: "SHIPPING", SHIPPING: "COMPLETED",
-  };
-  return next[status] ?? null;
+  return orders.reduce((sum, order) => sum + (isAllocatedPayment(order) ? order.total : 0), 0);
 }

@@ -5,10 +5,9 @@ import {
   AssistantPage,
   CatalogManagementPage,
   DashboardPage,
-  OrderDetailPage,
-  OrdersPage,
 } from "../pages/admin/AdminPages";
 import { AdminNotFound } from "../pages/admin/AdminNotFound";
+import { OrdersPage } from "../pages/admin/OrderManagementPage";
 import { ProductsPage } from "../pages/admin/ProductManagementPage";
 
 export default function AdminRoutes() {
@@ -21,8 +20,7 @@ export default function AdminRoutes() {
           <Route path="categories" element={<Navigate to="/admin/catalog?tab=categories" replace />} />
           <Route path="brands" element={<Navigate to="/admin/catalog?tab=brands" replace />} />
           <Route path="products/*" element={<ProductsPage />} />
-          <Route path="orders" element={<OrdersPage />} />
-          <Route path="orders/:id" element={<OrderDetailPage />} />
+          <Route path="orders/*" element={<OrdersPage />} />
           <Route path="assistant" element={<AssistantPage />} />
           <Route path="*" element={<AdminNotFound />} />
         </Route>

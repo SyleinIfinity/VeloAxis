@@ -74,7 +74,7 @@ export const initialProducts: AdminProduct[] = catalogProducts.map((product) => 
   };
 });
 
-export const initialOrders: AdminOrder[] = sampleOrders.map((order, index) => {
+const stripeOrders: AdminOrder[] = sampleOrders.map((order, index) => {
   const paymentAttempts = order.payment_status === "SUCCEEDED"
     ? [
         ...(index === 5 ? [{ id: `${order.id}-pay-1`, createdAt: new Date(Date.parse(order.created_at) + 2 * 60_000).toISOString(), amount: order.total, status: "FAILED" as const, reference: `PAY-${index + 1}-01` }] : []),
@@ -91,6 +91,7 @@ export const initialOrders: AdminOrder[] = sampleOrders.map((order, index) => {
   const emailStatuses = index === 6 ? ["FAILED", "QUEUED"] as const : [sampleEmailStatuses[index]];
   return {
     ...order,
+    payment_method: "stripe",
     history: order.history.map((entry) => ({ ...entry, actor: "Hệ thống" })),
     payments: paymentAttempts,
     emails: emailStatuses.map((status, attemptIndex) => ({
@@ -103,6 +104,27 @@ export const initialOrders: AdminOrder[] = sampleOrders.map((order, index) => {
     reconciliationRequested: order.payment_status === "REVIEW_REQUIRED",
   };
 });
+
+// COD samples are Admin-only; the customer checkout fixture/repository is unchanged.
+// New checkout already creates COD orders in CONFIRMED, with payment PENDING.
+export const sampleCodOrders: AdminOrder[] = (["CONFIRMED", "PREPARING", "SHIPPING"] as const).map((status, index) => {
+  const base = sampleOrders[4 + index];
+  const id = `admin-cod-${index + 1}`;
+  const createdAt = new Date(Date.now() - (index + 1) * 3_600_000).toISOString();
+  const history = (["CONFIRMED", "PREPARING", "SHIPPING"] as const).slice(0, index + 1).map((step, stepIndex) => ({
+    status: step, at: new Date(Date.parse(createdAt) + stepIndex * 600_000).toISOString(),
+    actor: stepIndex === 0 ? "Hệ thống" : "Quản trị viên",
+  }));
+  return {
+    ...base, id, number: `VA-COD0${index + 1}`, created_at: createdAt, status,
+    payment_method: "cod", payment_status: "PENDING", payment_deadline: "", paid_at: undefined,
+    recipient: { full_name: "Trần Minh (mẫu)", phone: "0900000000" }, email: "cod@example.com",
+    history, checkout_eligible: false, cancel_eligible: status === "CONFIRMED",
+    payments: [], emails: [], reconciliationRequested: false,
+  };
+});
+
+export const initialOrders: AdminOrder[] = [...stripeOrders, ...sampleCodOrders];
 
 export const emptyProduct = (): AdminProduct => ({
   id: crypto.randomUUID(),

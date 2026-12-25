@@ -103,6 +103,8 @@ export interface AdminOrder extends Order {
   emails: EmailLog[];
   reconciliationRequested?: boolean;
   cancelReason?: string;
+  cancelRequestedAt?: string;
+  reconciliationRequestedAt?: string;
 }
 
 export type OrderStatusLabel = Record<OrderStatus, string>;

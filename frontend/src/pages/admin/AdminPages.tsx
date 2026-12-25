@@ -1,7 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router";
-import { useAdminStore, availableStock, effectiveSkuPrice, getPaidRevenue, nextOrderStatus } from "../../features/admin/store/AdminStore";
+import { Link, Navigate, useSearchParams } from "react-router";
+import { useAdminStore, availableStock, effectiveSkuPrice, getPaidRevenue } from "../../features/admin/store/AdminStore";
 import type { AdminBrand, AdminCategory, AdminProductKind } from "../../features/admin/model/admin";
+import { adminPaymentStatusLabels, isAllocatedPayment, needsOrderReconciliation } from "../../features/admin/model/orders";
 import { catalogTabs, categoryHierarchy, categoryParentOptions, resolveCatalogTab, taxonomySlug, validateCategoryParent, validateTaxonomySlug, type CatalogTab } from "../../features/admin/model/taxonomy";
 import { AdminIcon, EmptyState, formatDate, formatDateOnly, formatVnd, Modal, PageHeader, StatusBadge } from "../../features/admin/components/AdminUI";
 
@@ -35,7 +36,7 @@ export function DashboardPage() {
     return time >= start.getTime() && time <= end.getTime();
   });
   const paidOrders = orders.filter((order) => {
-    if (order.payment_status !== "SUCCEEDED" || !order.paid_at || ["CANCELLED", "EXPIRED"].includes(order.status)) return false;
+    if (!isAllocatedPayment(order) || !order.paid_at) return false;
     const paidAt = Date.parse(order.paid_at);
     return paidAt >= start.getTime() && paidAt <= end.getTime();
   });
@@ -394,47 +395,6 @@ function BrandsPanel() {
   );
 }
 
-const orderStatusLabels: Record<string, string> = {
-  PENDING_PAYMENT: "Chờ thanh toán", CONFIRMED: "Đã xác nhận", PREPARING: "Đang chuẩn bị", SHIPPING: "Đang giao", COMPLETED: "Hoàn thành", CANCELLED: "Đã hủy", EXPIRED: "Hết hạn",
-};
-const paymentStatusLabels: Record<string, string> = {
-  CREATING: "Đang tạo phiên", PENDING: "Chờ thanh toán", PROCESSING: "Đang xử lý", SUCCEEDED: "Đã thu", FAILED: "Thất bại", EXPIRED: "Hết hạn", CANCELLED: "Đã hủy", REVIEW_REQUIRED: "Cần đối soát",
-};
-export function OrdersPage() {
-  const { orders } = useAdminStore();
-  const [query, setQuery] = useState(""); const [status, setStatus] = useState("all"); const [payment, setPayment] = useState("all"); const [from, setFrom] = useState(""); const [to, setTo] = useState("");
-  const visible = [...orders].filter((order) => `${order.number} ${order.recipient.full_name} ${order.email}`.toLowerCase().includes(query.toLowerCase()) && (status === "all" || order.status === status) && (payment === "all" || order.payment_status === payment) && (!from || order.created_at.slice(0, 10) >= from) && (!to || order.created_at.slice(0, 10) <= to)).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-  return <>
-    <PageHeader title="Đơn hàng" description="Theo dõi tiến trình xử lý, khoản thu và thông báo email." />
-    <div className="admin-card admin-list-card"><div className="admin-toolbar order-filters"><SearchBox value={query} onChange={setQuery} placeholder="Tìm mã đơn hoặc khách hàng..." /><SelectFilter label="Trạng thái đơn" value={status} onChange={setStatus}><option value="all">Tất cả đơn</option>{Object.entries(orderStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SelectFilter><SelectFilter label="Thanh toán" value={payment} onChange={setPayment}><option value="all">Tất cả thanh toán</option>{Object.entries(paymentStatusLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</SelectFilter><span className="admin-filter-dates"><label>Từ <input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>Đến <input type="date" min={from || undefined} value={to} onChange={(event) => setTo(event.target.value)} /></label></span><span className="admin-result-count">{visible.length} đơn hàng</span></div><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Mã đơn / Ngày đặt</th><th>Khách hàng</th><th className="numeric">Tổng tiền</th><th>Trạng thái đơn</th><th>Thanh toán</th><th>Cảnh báo</th><th className="align-right">Chi tiết</th></tr></thead><tbody>{visible.map((order) => <tr key={order.id}><td><Link className="admin-code-link" to={`/admin/orders/${order.id}`}>{order.number}</Link><small>{formatDate(order.created_at)}</small></td><td><strong>{order.recipient.full_name}</strong><small>{order.email}</small></td><td className="numeric"><strong>{formatVnd(order.total)}</strong></td><td><StatusBadge value={order.status} /></td><td><StatusBadge value={order.payment_status} /></td><td>{order.payment_status === "REVIEW_REQUIRED" || order.reconciliationRequested ? <span className="admin-warning-text"><AdminIcon name="alert" size={14} /> Cần đối soát</span> : order.emails.some((email) => email.status === "FAILED") ? <span className="admin-muted-text">Email lỗi</span> : "—"}</td><td className="align-right"><Link className="admin-button small" to={`/admin/orders/${order.id}`}>Xem đơn <AdminIcon name="chevron" size={14} /></Link></td></tr>)}</tbody></table>{visible.length === 0 && <EmptyState title="Không tìm thấy đơn hàng" description="Thử thay đổi từ khóa, ngày đặt hoặc trạng thái." />}</div></div>
-  </>;
-}
-
-export function OrderDetailPage() {
-  const { id = "" } = useParams();
-  const { orders, advanceOrder, cancelOrder, requestReconciliation, appendEmail } = useAdminStore();
-  const order = orders.find((item) => item.id === id);
-  const [cancelOpen, setCancelOpen] = useState(false); const [reason, setReason] = useState(""); const [error, setError] = useState("");
-  if (!order) return <div className="admin-empty"><h2>Không tìm thấy đơn hàng</h2><p>Đơn hàng không tồn tại trong dữ liệu mẫu.</p><Link to="/admin/orders" className="admin-button primary">Quay lại đơn hàng</Link></div>;
-  const orderId = order.id;
-  const next = nextOrderStatus(order.status);
-  const canCancel = order.status === "PENDING_PAYMENT" && order.cancel_eligible && order.payment_status !== "SUCCEEDED" && order.payment_status !== "CANCELLED" && order.payment_status !== "EXPIRED" && !order.cancel_pending;
-  const canReconcile = order.payment_status === "REVIEW_REQUIRED" || order.payment_status === "PROCESSING" || order.reconciliationRequested;
-  const canAdvance = Boolean(next) && order.payment_status === "SUCCEEDED" && !order.cancel_pending;
-  function submitCancel(event: FormEvent) { event.preventDefault(); if (!reason.trim()) { setError("Vui lòng nhập lý do yêu cầu hủy."); return; } cancelOrder(orderId, reason.trim()); setCancelOpen(false); }
-  return <>
-    <PageHeader eyebrow="ĐƠN HÀNG / CHI TIẾT" title={order.number} description={`Đặt lúc ${formatDate(order.created_at)} · ${order.recipient.full_name}`} action={<Link className="admin-button" to="/admin/orders"><AdminIcon name="back" size={16} /> Danh sách đơn</Link>} />
-    <div className="admin-order-summary"><div><span>Trạng thái đơn</span><StatusBadge value={order.status} /></div><div><span>Thanh toán</span><StatusBadge value={order.payment_status} /></div><div><span>Tổng tiền tại thời điểm đặt</span><strong className="admin-order-total">{formatVnd(order.total)}</strong></div><div className="admin-order-actions">{canAdvance && next && <button className="admin-button primary" onClick={() => { if (window.confirm(`Chuyển đơn sang trạng thái “${orderStatusLabels[next]}”?`)) advanceOrder(order.id, next); }}>{next === "PREPARING" ? "Bắt đầu chuẩn bị" : next === "SHIPPING" ? "Bắt đầu giao hàng" : "Xác nhận hoàn thành"}</button>}{canCancel && <button className="admin-button danger-outline" onClick={() => { setCancelOpen(true); setReason(""); }}>Yêu cầu hủy đơn</button>}{canReconcile && !order.reconciliationRequested && <button className="admin-button" onClick={() => requestReconciliation(order.id)}>Gửi yêu cầu đối soát</button>}</div></div>
-    {order.cancel_pending && <div className="admin-callout warning"><AdminIcon name="clock" /> Yêu cầu hủy đang chờ đối soát. Chưa thể xác nhận đơn đã hủy.</div>}
-    <div className="admin-order-grid"><div className="admin-order-main"><section className="admin-card"><div className="admin-card-heading"><div><h2>Sản phẩm trong đơn</h2><p>Ảnh, SKU và đơn giá được chụp tại thời điểm đặt hàng.</p></div></div><div className="admin-order-lines">{order.items.map((item) => <div className="admin-order-line" key={item.variant_id}><img src={item.image} alt="" /><div className="admin-order-product"><strong>{item.product_name}</strong><small>{item.sku} · {[item.color, item.size].filter(Boolean).join(" / ") || "Phiên bản mặc định"}</small><small>Số lượng: {item.quantity}</small></div><div className="admin-order-line-price"><strong>{formatVnd(item.unit_price)}</strong><small>Thành tiền: {formatVnd(item.line_total)}</small></div></div>)}</div><div className="admin-order-totals"><div><span>Tạm tính</span><strong>{formatVnd(order.subtotal)}</strong></div><div><span>Phí giao hàng</span><strong>{formatVnd(order.shipping_fee)}</strong></div><div className="grand"><span>Tổng cộng</span><strong>{formatVnd(order.total)}</strong></div></div></section>
-      <section className="admin-card"><div className="admin-card-heading"><div><h2>Lịch sử xử lý</h2><p>Thời điểm hiển thị theo múi giờ Việt Nam.</p></div></div><div className="admin-timeline">{order.history.map((entry, index) => <div className="admin-timeline-item" key={`${entry.status}-${index}`}><span className="admin-timeline-dot" /><div><strong>{orderStatusLabels[entry.status] ?? entry.status}</strong><small>{formatDate(entry.at)} · {entry.actor ?? "Chưa rõ người thực hiện"}</small>{entry.reason && <p>Lý do: {entry.reason}</p>}</div></div>)}</div></section>
-      <section className="admin-card"><div className="admin-card-heading"><div><h2>Lịch sử thanh toán</h2><p>Mỗi lần thử được hiển thị riêng; không tự đánh dấu đã thu.</p></div><span className="admin-count-pill">{order.payments.length} lần thử</span></div><div className="admin-table-wrap"><table className="admin-table compact"><thead><tr><th>Mã giao dịch</th><th>Thời điểm</th><th className="numeric">Số tiền</th><th>Kết quả</th></tr></thead><tbody>{order.payments.map((payment) => <tr key={payment.id}><td><strong>{payment.reference}</strong></td><td>{formatDate(payment.createdAt)}</td><td className="numeric">{formatVnd(payment.amount)}</td><td><StatusBadge value={payment.status} /></td></tr>)}</tbody></table></div>{canReconcile && <div className="admin-callout warning"><AdminIcon name="alert" /> Có giao dịch cần kiểm tra. Yêu cầu đối soát không đồng nghĩa với xác nhận đã thu.</div>}</section>
-      </div><aside className="admin-order-side"><section className="admin-card"><div className="admin-card-heading"><div><h2>Thông tin nhận hàng</h2></div></div><dl className="admin-detail-list"><div><dt>Người nhận</dt><dd>{order.recipient.full_name}</dd></div><div><dt>Điện thoại</dt><dd>{order.recipient.phone}</dd></div><div><dt>Email</dt><dd>{order.email}</dd></div><div><dt>Địa chỉ</dt><dd>{[order.shipping_address.street_address, order.shipping_address.ward, order.shipping_address.province].filter(Boolean).join(", ")}</dd></div><div><dt>Ghi chú</dt><dd>{order.shipping_address.note || "Không có"}</dd></div></dl></section>
-      <section className="admin-card"><div className="admin-card-heading"><div><h2>Email thông báo</h2><p>Nhà cung cấp tiếp nhận không đồng nghĩa thư đã đến hộp thư.</p></div><span className="admin-count-pill">{order.emails.length} lần gửi</span></div><div className="admin-email-list">{order.emails.map((email) => <div className="admin-email-entry" key={email.id}><span className={`admin-email-icon ${email.status === "FAILED" ? "failed" : ""}`}><AdminIcon name="message" size={17} /></span><div><strong>{email.recipient}</strong><small>{formatDate(email.createdAt)} · {email.provider}</small><StatusBadge value={email.status} />{(email.status === "FAILED" || email.status === "UNKNOWN") && <button className="admin-inline-action" onClick={() => appendEmail(order.id, { id: crypto.randomUUID(), recipient: order.email, createdAt: new Date().toISOString(), status: "QUEUED", provider: "Mailtrap Sandbox" })}>Ghi nhận gửi lại</button>}</div></div>)}</div></section></aside></div>
-    {cancelOpen && <Modal title="Yêu cầu hủy đơn" description="Không thể hủy đơn đã thu thành công. Trường hợp đang xử lý thanh toán sẽ chuyển sang chờ đối soát." onClose={() => setCancelOpen(false)}><form className="admin-form" onSubmit={submitCancel}><label className="admin-field full"><span>Lý do hủy *</span><textarea rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Nhập lý do yêu cầu hủy đơn..." /></label>{error && <p className="admin-form-error" role="alert">{error}</p>}<div className="admin-modal-actions"><button type="button" className="admin-button" onClick={() => setCancelOpen(false)}>Quay lại</button><button className="admin-button danger">Gửi yêu cầu hủy</button></div></form></Modal>}
-  </>;
-}
-
 interface ChatRow { cells: string[] }
 interface ChatMessage { id: string; role: "assistant" | "user"; text: string; columns?: string[]; rows?: ChatRow[]; timestamp: string; error?: boolean }
 export function AssistantPage() {
@@ -445,8 +405,8 @@ export function AssistantPage() {
     const lower = question.toLowerCase();
     if (lower.includes("mô phỏng lỗi") || lower.includes("timeout")) return { text: "Dịch vụ tra cứu mẫu đang phản hồi chậm. Dữ liệu chưa được xác nhận, vui lòng thử lại.", error: true };
     if (lower.includes("đối soát") || lower.includes("bất thường")) {
-      const flagged = orders.filter((order) => order.payment_status === "REVIEW_REQUIRED" || order.reconciliationRequested);
-      return { text: flagged.length ? `Có ${flagged.length} đơn cần đối soát. Đây là trạng thái cần kiểm tra, không phải khoản thu đã xác nhận.` : "Hiện không có đơn nào được đánh dấu cần đối soát.", columns: ["Mã đơn", "Trạng thái", "Số tiền"], rows: flagged.map((order) => ({ cells: [order.number, paymentStatusLabels[order.payment_status], formatVnd(order.total)] })) };
+      const flagged = orders.filter((order) => needsOrderReconciliation(order));
+      return { text: flagged.length ? `Có ${flagged.length} đơn cần đối soát. Đây là trạng thái cần kiểm tra, không phải khoản thu đã xác nhận.` : "Hiện không có đơn nào được đánh dấu cần đối soát.", columns: ["Mã đơn", "Trạng thái", "Số tiền"], rows: flagged.map((order) => ({ cells: [order.number, adminPaymentStatusLabels[order.payment_status], formatVnd(order.total)] })) };
     }
     if (lower.includes("tồn") || lower.includes("kho") || lower.includes("sắp hết")) {
       const stockRows = products.flatMap((product) => product.variants.map((sku) => ({ product, sku, available: availableStock(sku) }))).filter((item) => item.available <= 3);
@@ -459,7 +419,7 @@ export function AssistantPage() {
       if (lower.includes("hôm nay")) { periodStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()); periodLabel = "hôm nay"; }
       else if (lower.includes("tuần này")) { periodStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7); periodLabel = "tuần này"; }
       else if (lower.includes("tháng này")) periodLabel = "tháng này";
-      const paid = orders.filter((order) => order.payment_status === "SUCCEEDED" && Boolean(order.paid_at) && !["CANCELLED", "EXPIRED"].includes(order.status) && Date.parse(order.paid_at ?? "") >= periodStart.getTime() && Date.parse(order.paid_at ?? "") <= now.getTime());
+      const paid = orders.filter((order) => isAllocatedPayment(order) && Date.parse(order.paid_at ?? "") >= periodStart.getTime() && Date.parse(order.paid_at ?? "") <= now.getTime());
       return { text: `Trong ${periodLabel}, có ${paid.length} đơn đã thu hợp lệ, tổng thu ${formatVnd(getPaidRevenue(paid))}. Mỗi đơn chỉ được tính một lần dù có nhiều lần thử thanh toán.`, columns: ["Mã đơn", "Thời điểm thu", "Tổng tiền"], rows: paid.slice(0, 8).map((order) => ({ cells: [order.number, order.paid_at ? formatDate(order.paid_at) : "—", formatVnd(order.total)] })) };
     }
     if (lower.includes("danh mục")) return { text: `Hiện có ${categories.filter((item) => item.active).length} danh mục đang hiển thị.`, columns: ["Danh mục", "Loại", "Trạng thái"], rows: categories.map((item) => ({ cells: [item.name, kindLabel(item.kind), item.active ? "Đang hiển thị" : "Đang ẩn"] })) };

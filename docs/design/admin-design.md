@@ -52,25 +52,25 @@ Gộp danh mục và thương hiệu vào `/admin/catalog` với hai tab đồng
 
 ## 4. Đơn hàng
 
-**Danh sách** · Tìm mã đơn, lọc khoảng ngày, trạng thái đơn và thanh toán. Hiện mã, ngày tạo, khách, tổng tiền, hai trạng thái riêng và cảnh báo cần đối soát. Giữ bộ lọc và trang khi quay lại từ chi tiết.
+**Danh sách và chi tiết (Mission 04)** · Dùng chung khung Master–Detail của trang Sản phẩm: danh sách sidebar 320–360px ở desktop, chuyển qua lại danh sách/chi tiết ở màn hình hẹp. Tìm mã đơn, tên, SĐT hoặc email; lọc nhanh Tất cả, Chờ thanh toán, Cần xử lý (đã xác nhận/đang chuẩn bị), Đang giao, Hoàn tất, Đã hủy, Hết hạn. Giữ thêm lọc phương thức, trạng thái thanh toán và khoảng ngày theo giờ Việt Nam. Hiện mã đọc được, thời gian, khách, tổng tiền, phương thức Stripe/COD, trạng thái đơn/thanh toán và cảnh báo cần đối soát. Giữ bộ lọc khi chọn/xử lý đơn; chọn đơn cập nhật URL `/admin/orders/:id`, tải lại mở đúng đơn.
 
-**Chi tiết** · Đầu trang có mã, ngày tạo, trạng thái và hành động tiếp theo. Hiện người nhận, địa chỉ, ghi chú, ảnh nếu có, SKU, cấu hình, số lượng, đơn giá, tiền hàng, phí giao và tổng theo dữ liệu đã chốt khi đặt. Sửa catalog hoặc hồ sơ không làm thay đổi đơn cũ.
+**Chi tiết** · Header tách trạng thái đơn, trạng thái thanh toán, phương thức, tổng tiền và thao tác hợp lệ. Hiện người nhận, điện thoại, địa chỉ, email snapshot (thiếu thì ghi rõ), ghi chú, ảnh và dòng sản phẩm, màu/cỡ, số lượng, đơn giá, thành tiền, phí giao và tổng đã chốt khi đặt. Không hiện UUID, slug hoặc mã provider thô trên giao diện chính. Sửa catalog hoặc hồ sơ không làm thay đổi đơn cũ.
 
 | Trạng thái đơn | Thao tác |
 |---|---|
-| Chờ thanh toán | Xem giao dịch, yêu cầu hủy khi đủ điều kiện. Nếu đang kiểm tra, chưa báo hủy thành công. |
-| Đã xác nhận | Bắt đầu chuẩn bị hàng |
-| Đang chuẩn bị | Bắt đầu giao hàng |
-| Đang giao | Xác nhận hoàn thành |
-| Hoàn thành, đã hủy, hết hạn | Xem lịch sử |
+| Chờ thanh toán (Stripe) | Hệ thống xác nhận khi khoản thu hợp lệ; xem giao dịch, yêu cầu hủy khi đủ điều kiện. Nếu giao dịch chưa rõ, ghi yêu cầu đối soát, chưa báo hủy thành công. |
+| Đã xác nhận | Chuẩn bị hàng; COD chưa thu có thể hủy nếu đủ điều kiện. |
+| Đang chuẩn bị | Bắt đầu giao |
+| Đang giao | Xác nhận giao hàng; COD chưa thu phải xác nhận giao và thu đủ tiền cùng lúc. |
+| Hoàn thành, đã hủy, hết hạn | Không chuyển tiếp hoặc quay lại trạng thái trước; xem lịch sử/đối soát nếu cần. |
 
-Chỉ hiện hành động được phép. Hỏi xác nhận, yêu cầu lý do khi cần và cập nhật cả danh sách lẫn chi tiết. Hệ thống xác nhận khoản thu và hết hạn đơn. Admin không tự đánh dấu đã thu, sửa giá đã chốt hoặc hoàn tiền P0.
+Checkout COD hiện tạo đơn ở trạng thái CONFIRMED, tiền PENDING; không thêm trạng thái mới hoặc nút tự xác nhận đã thu Stripe. Chỉ cho giao Stripe khi khoản thu đã phân bổ hợp lệ; COD đi qua các bước khi chưa thu và ghi khoản thu đúng một lần khi hoàn tất. Khóa xử lý nếu đang chờ đối soát/hủy, không tự mở lại đơn đã đóng hoặc hoàn tiền. Hỏi xác nhận, hủy yêu cầu lý do, cập nhật cả danh sách lẫn chi tiết. Các thao tác COD/hủy/đối soát ở AdminStore hiện chỉ mô phỏng trên dữ liệu mẫu, không thay nghiệp vụ thực của Backend.
 
 ### Lịch sử, thanh toán và email
 
-- **Tiến trình** · Hiện các mốc thực tế, thời điểm, người thực hiện và lý do. Đơn hủy/hết hạn kết thúc ở mốc tương ứng.
-- **Thanh toán** · Mỗi lần thử có số tiền, thời điểm và trạng thái tạo phiên, chờ, xử lý, thành công, thất bại, hủy, hết hạn hoặc cần đối soát. Khi bất thường, hiện cảnh báo và **Yêu cầu đối soát** nếu được phép. Phân biệt kết quả của một lần thử với kết quả toàn đơn.
-- **Email** · Hiện người nhận, số lần gửi, thời điểm và trạng thái chờ gửi, đang gửi, nhà cung cấp đã tiếp nhận, lỗi hoặc chưa rõ kết quả. Tiếp nhận chưa chứng minh thư đã đến khách. Lỗi email không thay đổi kết quả thanh toán. Chưa có thao tác gửi lại thủ công.
+- **Tiến trình** · Mới nhất trước, thời điểm giờ Việt Nam, tác nhân và lý do nếu có. Mỗi lần chuyển trạng thái hợp lệ ghi một mốc; yêu cầu hủy đang chờ đối soát không tạo mốc đã hủy.
+- **Thanh toán** · Thẻ mỗi lần thử gồm thời điểm, số tiền và kết quả; tách với trạng thái thanh toán toàn đơn, không ghi đè bằng chứng đã thu khi yêu cầu đối soát. Không tính COD chưa thu hoặc khoản thu chưa phân bổ vào doanh thu.
+- **Email** · Thẻ nhật ký gồm người nhận, thời điểm, nhà cung cấp, trạng thái. Ghi nhận gửi lại mẫu khi lần mới nhất lỗi/chưa rõ, không tạo lặp khi đang chờ/gửi. Chỉ thêm log, không gửi thật, không đổi thanh toán. Tiếp nhận chưa chứng minh thư đã đến khách.
 
 ## 5. Tổng quan và trợ lý AI
 
