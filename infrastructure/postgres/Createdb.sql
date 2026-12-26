@@ -1,4 +1,4 @@
--- VeloAxis Lab (source-test) · PostgreSQL · Alembic 0006
+-- VeloAxis Lab · PostgreSQL · Alembic 0007
 -- Dùng một lần cho database UTF-8 trống, có sẵn schema public.
 -- Trong DBeaver, chọn đúng database và chạy toàn bộ tệp bằng Execute SQL Script.
 -- Tài khoản cần USAGE và CREATE trên schema public. Dừng và ROLLBACK nếu có lỗi.
@@ -118,13 +118,32 @@ CREATE TABLE public.media_assets (
 CREATE TABLE public.brands (
     id text NOT NULL,
     name text NOT NULL,
-    logo_asset_id uuid
+    logo_asset_id uuid,
+    slug character varying(180) NOT NULL,
+    description text,
+    country character varying(100),
+    is_active boolean DEFAULT true NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT brands_version_check CHECK ((version >= 1))
 );
 
 CREATE TABLE public.categories (
     id text NOT NULL,
     name text NOT NULL,
-    cover uuid
+    cover uuid,
+    parent_id text,
+    kind character varying(20) DEFAULT 'BIKE'::character varying NOT NULL,
+    slug character varying(180) NOT NULL,
+    description text,
+    sort_order integer DEFAULT 0 NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT categories_kind_check CHECK (((kind)::text = ANY ((ARRAY['BIKE'::character varying, 'ACCESSORY'::character varying])::text[]))),
+    CONSTRAINT categories_version_check CHECK ((version >= 1))
 );
 
 CREATE TABLE public.products (
@@ -133,7 +152,24 @@ CREATE TABLE public.products (
     category text NOT NULL,
     description text NOT NULL,
     specs jsonb NOT NULL,
-    brand text
+    brand text,
+    kind character varying(20) DEFAULT 'BIKE'::character varying NOT NULL,
+    slug character varying(220) NOT NULL,
+    model_name character varying(120),
+    model_year smallint,
+    short_description character varying(500),
+    source_info jsonb,
+    warranty_months integer,
+    status character varying(20) DEFAULT 'DRAFT'::character varying NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_by uuid,
+    updated_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT products_kind_check CHECK (((kind)::text = ANY ((ARRAY['BIKE'::character varying, 'ACCESSORY'::character varying])::text[]))),
+    CONSTRAINT products_status_check CHECK (((status)::text = ANY ((ARRAY['DRAFT'::character varying, 'ACTIVE'::character varying, 'HIDDEN'::character varying, 'DISCONTINUED'::character varying])::text[]))),
+    CONSTRAINT products_version_check CHECK ((version >= 1)),
+    CONSTRAINT products_warranty_months_check CHECK (((warranty_months IS NULL) OR (warranty_months >= 0)))
 );
 
 CREATE TABLE public.product_variants (
@@ -145,8 +181,20 @@ CREATE TABLE public.product_variants (
     price bigint NOT NULL,
     original bigint NOT NULL,
     image_asset_id uuid,
+    sku character varying(80) NOT NULL,
+    option_values jsonb DEFAULT '{}'::jsonb NOT NULL,
+    option_key character varying(255) NOT NULL,
+    specs jsonb DEFAULT '{}'::jsonb NOT NULL,
+    list_price bigint NOT NULL,
+    status character varying(20) DEFAULT 'ACTIVE'::character varying NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT product_variants_check CHECK ((original >= price)),
-    CONSTRAINT product_variants_price_check CHECK ((price > 0))
+    CONSTRAINT product_variants_list_price_check CHECK ((list_price > 0)),
+    CONSTRAINT product_variants_price_check CHECK ((price > 0)),
+    CONSTRAINT product_variants_status_check CHECK (((status)::text = ANY ((ARRAY['ACTIVE'::character varying, 'HIDDEN'::character varying, 'DISCONTINUED'::character varying])::text[]))),
+    CONSTRAINT product_variants_version_check CHECK ((version >= 1))
 );
 
 CREATE TABLE public.product_images (
@@ -170,7 +218,12 @@ CREATE TABLE public.favorites (
 CREATE TABLE public.inventories (
     id text NOT NULL,
     stock integer NOT NULL,
-    CONSTRAINT inventories_stock_check CHECK ((stock >= 0))
+    reserved integer DEFAULT 0 NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT inventories_reserved_check CHECK (((reserved >= 0) AND (reserved <= stock))),
+    CONSTRAINT inventories_stock_check CHECK ((stock >= 0)),
+    CONSTRAINT inventories_version_check CHECK ((version >= 1))
 );
 
 CREATE TABLE public.inventory_reservations (
@@ -214,6 +267,13 @@ CREATE TABLE public.orders (
     request_id uuid NOT NULL,
     payment_method text DEFAULT 'stripe'::text NOT NULL,
     stripe_mode text DEFAULT 'mock'::text,
+    subtotal_amount bigint NOT NULL,
+    discount_amount bigint DEFAULT 0 NOT NULL,
+    shipping_fee bigint DEFAULT 0 NOT NULL,
+    voucher_snapshot jsonb,
+    customer_email character varying(254),
+    assigned_staff_id uuid,
+    version integer DEFAULT 1 NOT NULL,
     CONSTRAINT order_payment_flow CHECK (
         (((payment_method = 'stripe'::text)
             AND (stripe_mode IS NOT NULL)
@@ -225,7 +285,12 @@ CREATE TABLE public.orders (
             AND (expires IS NULL)
             AND (state = ANY (ARRAY['confirmed'::text, 'shipping'::text, 'completed'::text, 'cancelled'::text]))))
     ),
-    CONSTRAINT orders_total_check CHECK ((total > 0))
+    CONSTRAINT orders_amounts_check CHECK (((discount_amount <= subtotal_amount) AND (total = ((subtotal_amount - discount_amount) + shipping_fee)))),
+    CONSTRAINT orders_discount_amount_check CHECK ((discount_amount >= 0)),
+    CONSTRAINT orders_shipping_fee_check CHECK ((shipping_fee >= 0)),
+    CONSTRAINT orders_subtotal_amount_check CHECK ((subtotal_amount > 0)),
+    CONSTRAINT orders_total_check CHECK ((total > 0)),
+    CONSTRAINT orders_version_check CHECK ((version >= 1))
 );
 
 ALTER TABLE public.orders ALTER COLUMN code ADD GENERATED ALWAYS AS IDENTITY (
@@ -285,16 +350,117 @@ CREATE TABLE public.payment_events (
     created timestamp with time zone DEFAULT now() NOT NULL
 );
 
+-- Khuyến mãi (Voucher v0.3)
+
+CREATE TABLE public.voucher_programs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    name character varying(160) NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    discount_type character varying(20) NOT NULL,
+    discount_value bigint NOT NULL,
+    max_discount_amount bigint,
+    min_spend_amount bigint DEFAULT 0 NOT NULL,
+    scope_type character varying(20) DEFAULT 'ALL'::character varying NOT NULL,
+    scope_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    version integer DEFAULT 1 NOT NULL,
+    archived_at timestamp with time zone,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT voucher_programs_discount_rule_check CHECK ((((discount_type)::text = 'FIXED'::text) AND (max_discount_amount IS NULL)) OR (((discount_type)::text = 'PERCENT'::text) AND (discount_value <= 100) AND (max_discount_amount IS NOT NULL) AND (max_discount_amount > 0))),
+    CONSTRAINT voucher_programs_discount_type_check CHECK (((discount_type)::text = ANY ((ARRAY['FIXED'::character varying, 'PERCENT'::character varying])::text[]))),
+    CONSTRAINT voucher_programs_discount_value_check CHECK ((discount_value > 0)),
+    CONSTRAINT voucher_programs_min_spend_check CHECK ((min_spend_amount >= 0)),
+    CONSTRAINT voucher_programs_scope_type_check CHECK (((scope_type)::text = ANY ((ARRAY['ALL'::character varying, 'CATEGORY'::character varying, 'PRODUCT'::character varying, 'VARIANT'::character varying])::text[]))),
+    CONSTRAINT voucher_programs_version_check CHECK ((version >= 1))
+);
+
+CREATE TABLE public.voucher_releases (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    program_id uuid NOT NULL,
+    code character varying(64),
+    title character varying(160) NOT NULL,
+    rule_snapshot jsonb NOT NULL,
+    scope_snapshot jsonb NOT NULL,
+    channel character varying(20) NOT NULL,
+    starts_at timestamp with time zone NOT NULL,
+    ends_at timestamp with time zone NOT NULL,
+    quota integer NOT NULL,
+    issued_count integer DEFAULT 0 NOT NULL,
+    audience_filter jsonb,
+    status character varying(20) DEFAULT 'DRAFT'::character varying NOT NULL,
+    assigned_staff_id uuid,
+    published_by uuid,
+    published_at timestamp with time zone,
+    paused_reason text,
+    ended_reason text,
+    version integer DEFAULT 1 NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT voucher_releases_channel_check CHECK (((channel)::text = ANY ((ARRAY['PUBLIC'::character varying, 'TARGETED'::character varying])::text[]))),
+    CONSTRAINT voucher_releases_quota_check CHECK (((quota > 0) AND (issued_count >= 0) AND (issued_count <= quota))),
+    CONSTRAINT voucher_releases_status_check CHECK (((status)::text = ANY ((ARRAY['DRAFT'::character varying, 'SCHEDULED'::character varying, 'ACTIVE'::character varying, 'PAUSED'::character varying, 'ENDED'::character varying])::text[]))),
+    CONSTRAINT voucher_releases_version_check CHECK ((version >= 1)),
+    CONSTRAINT voucher_releases_window_check CHECK ((starts_at < ends_at))
+);
+
+CREATE TABLE public.voucher_recipients (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    release_id uuid NOT NULL,
+    customer_id uuid NOT NULL,
+    selected_by uuid,
+    selected_at timestamp with time zone DEFAULT now() NOT NULL,
+    status character varying(20) DEFAULT 'SELECTED'::character varying NOT NULL,
+    reason text,
+    CONSTRAINT voucher_recipients_status_check CHECK (((status)::text = ANY ((ARRAY['SELECTED'::character varying, 'GRANTED'::character varying, 'SKIPPED'::character varying, 'FAILED'::character varying])::text[])))
+);
+
+CREATE TABLE public.user_vouchers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    release_id uuid NOT NULL,
+    customer_id uuid NOT NULL,
+    issued_at timestamp with time zone DEFAULT now() NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    status character varying(20) DEFAULT 'AVAILABLE'::character varying NOT NULL,
+    CONSTRAINT user_vouchers_expiry_check CHECK ((expires_at > issued_at)),
+    CONSTRAINT user_vouchers_status_check CHECK (((status)::text = ANY ((ARRAY['AVAILABLE'::character varying, 'HELD'::character varying, 'USED'::character varying, 'EXPIRED'::character varying])::text[])))
+);
+
+CREATE TABLE public.voucher_redemptions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    voucher_id uuid NOT NULL,
+    order_id uuid NOT NULL,
+    amount bigint NOT NULL,
+    state character varying(20) DEFAULT 'HELD'::character varying NOT NULL,
+    held_at timestamp with time zone DEFAULT now() NOT NULL,
+    released_at timestamp with time zone,
+    used_at timestamp with time zone,
+    CONSTRAINT voucher_redemptions_amount_check CHECK ((amount >= 0)),
+    CONSTRAINT voucher_redemptions_state_check CHECK (((state)::text = ANY ((ARRAY['HELD'::character varying, 'USED'::character varying, 'RELEASED'::character varying])::text[]))),
+    CONSTRAINT voucher_redemptions_terminal_check CHECK ((NOT ((released_at IS NOT NULL) AND (used_at IS NOT NULL))))
+);
+
 -- Email và hội thoại
 
 CREATE TABLE public.email_outbox (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    order_id uuid NOT NULL,
+    order_id uuid,
     recipient text NOT NULL,
     status text DEFAULT 'pending'::text NOT NULL,
     attempts integer DEFAULT 0 NOT NULL,
     available_at timestamp with time zone DEFAULT now() NOT NULL,
-    lease_until timestamp with time zone
+    lease_until timestamp with time zone,
+    event_type character varying(40) DEFAULT 'ORDER_CONFIRMED'::character varying NOT NULL,
+    dedup_key character varying(160),
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    voucher_id uuid,
+    environment character varying(20) DEFAULT 'dev'::character varying NOT NULL,
+    mail_mode character varying(20) DEFAULT 'LIVE'::character varying NOT NULL,
+    provider_message_id character varying(255),
+    accepted_at timestamp with time zone,
+    last_error_code character varying(80),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
 );
 
 CREATE TABLE public.email_attempts (
@@ -351,8 +517,14 @@ ALTER TABLE ONLY public.brands
 ALTER TABLE ONLY public.brands
     ADD CONSTRAINT brands_pkey PRIMARY KEY (id);
 
+ALTER TABLE ONLY public.brands
+    ADD CONSTRAINT brands_slug_key UNIQUE (slug);
+
 ALTER TABLE ONLY public.categories
     ADD CONSTRAINT categories_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.categories
+    ADD CONSTRAINT categories_slug_key UNIQUE (slug);
 
 ALTER TABLE ONLY public.chat_messages
     ADD CONSTRAINT chat_messages_pkey PRIMARY KEY (id);
@@ -423,8 +595,41 @@ ALTER TABLE ONLY public.product_variants
 ALTER TABLE ONLY public.product_variants
     ADD CONSTRAINT product_variants_product_color_size_key UNIQUE (product, color, size);
 
+ALTER TABLE ONLY public.product_variants
+    ADD CONSTRAINT product_variants_product_option_key_key UNIQUE (product, option_key);
+
+ALTER TABLE ONLY public.product_variants
+    ADD CONSTRAINT product_variants_sku_key UNIQUE (sku);
+
 ALTER TABLE ONLY public.products
     ADD CONSTRAINT products_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.products
+    ADD CONSTRAINT products_slug_key UNIQUE (slug);
+
+ALTER TABLE ONLY public.voucher_programs
+    ADD CONSTRAINT voucher_programs_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.voucher_releases
+    ADD CONSTRAINT voucher_releases_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.voucher_recipients
+    ADD CONSTRAINT voucher_recipients_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.voucher_recipients
+    ADD CONSTRAINT voucher_recipients_release_customer_key UNIQUE (release_id, customer_id);
+
+ALTER TABLE ONLY public.user_vouchers
+    ADD CONSTRAINT user_vouchers_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.user_vouchers
+    ADD CONSTRAINT user_vouchers_release_customer_key UNIQUE (release_id, customer_id);
+
+ALTER TABLE ONLY public.voucher_redemptions
+    ADD CONSTRAINT voucher_redemptions_pkey PRIMARY KEY (id);
+
+ALTER TABLE ONLY public.voucher_redemptions
+    ADD CONSTRAINT voucher_redemptions_order_id_key UNIQUE (order_id);
 
 ALTER TABLE ONLY public.social_identities
     ADD CONSTRAINT social_identities_pkey PRIMARY KEY (id);
@@ -465,6 +670,21 @@ CREATE UNIQUE INDEX one_default_address ON public.user_addresses USING btree (ow
 CREATE INDEX outbox_due ON public.email_outbox USING btree (status, available_at);
 
 CREATE INDEX user_orders ON public.orders USING btree (owner, created DESC);
+CREATE INDEX orders_assigned_staff_idx ON public.orders USING btree (assigned_staff_id) WHERE (assigned_staff_id IS NOT NULL);
+CREATE INDEX categories_parent_idx ON public.categories USING btree (parent_id);
+CREATE INDEX products_kind_status_idx ON public.products USING btree (kind, status);
+CREATE INDEX products_category_status_idx ON public.products USING btree (category, status);
+CREATE INDEX products_brand_idx ON public.products USING btree (brand);
+CREATE INDEX product_variants_product_status_idx ON public.product_variants USING btree (product, status);
+CREATE INDEX product_variants_list_price_idx ON public.product_variants USING btree (list_price);
+CREATE UNIQUE INDEX voucher_releases_code_key ON public.voucher_releases USING btree (code) WHERE (code IS NOT NULL);
+CREATE INDEX voucher_releases_channel_status_window_idx ON public.voucher_releases USING btree (channel, status, starts_at, ends_at);
+CREATE INDEX voucher_releases_program_idx ON public.voucher_releases USING btree (program_id);
+CREATE INDEX voucher_releases_staff_idx ON public.voucher_releases USING btree (assigned_staff_id) WHERE (assigned_staff_id IS NOT NULL);
+CREATE INDEX user_vouchers_customer_status_idx ON public.user_vouchers USING btree (customer_id, status, expires_at);
+CREATE INDEX user_vouchers_release_status_idx ON public.user_vouchers USING btree (release_id, status);
+CREATE UNIQUE INDEX voucher_redemptions_one_active_per_voucher_idx ON public.voucher_redemptions USING btree (voucher_id) WHERE ((state)::text = ANY ((ARRAY['HELD'::character varying, 'USED'::character varying])::text[]));
+CREATE UNIQUE INDEX email_outbox_dedup_key_idx ON public.email_outbox USING btree (dedup_key) WHERE (dedup_key IS NOT NULL);
 
 -- Khóa ngoại
 
@@ -573,6 +793,54 @@ ALTER TABLE ONLY public.user_addresses
 ALTER TABLE ONLY public.users
     ADD CONSTRAINT users_avatar_fkey FOREIGN KEY (avatar) REFERENCES public.media_assets(id);
 
+ALTER TABLE ONLY public.categories
+    ADD CONSTRAINT categories_parent_id_fkey FOREIGN KEY (parent_id) REFERENCES public.categories(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.products
+    ADD CONSTRAINT products_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.products
+    ADD CONSTRAINT products_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.orders
+    ADD CONSTRAINT orders_assigned_staff_id_fkey FOREIGN KEY (assigned_staff_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.email_outbox
+    ADD CONSTRAINT email_outbox_voucher_id_fkey FOREIGN KEY (voucher_id) REFERENCES public.user_vouchers(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_programs
+    ADD CONSTRAINT voucher_programs_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_releases
+    ADD CONSTRAINT voucher_releases_program_id_fkey FOREIGN KEY (program_id) REFERENCES public.voucher_programs(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_releases
+    ADD CONSTRAINT voucher_releases_assigned_staff_id_fkey FOREIGN KEY (assigned_staff_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_releases
+    ADD CONSTRAINT voucher_releases_published_by_fkey FOREIGN KEY (published_by) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_recipients
+    ADD CONSTRAINT voucher_recipients_release_id_fkey FOREIGN KEY (release_id) REFERENCES public.voucher_releases(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_recipients
+    ADD CONSTRAINT voucher_recipients_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_recipients
+    ADD CONSTRAINT voucher_recipients_selected_by_fkey FOREIGN KEY (selected_by) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.user_vouchers
+    ADD CONSTRAINT user_vouchers_release_id_fkey FOREIGN KEY (release_id) REFERENCES public.voucher_releases(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.user_vouchers
+    ADD CONSTRAINT user_vouchers_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.users(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_redemptions
+    ADD CONSTRAINT voucher_redemptions_voucher_id_fkey FOREIGN KEY (voucher_id) REFERENCES public.user_vouchers(id) ON DELETE RESTRICT;
+
+ALTER TABLE ONLY public.voucher_redemptions
+    ADD CONSTRAINT voucher_redemptions_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT;
+
 -- View tra cứu đơn hàng và biến thể sản phẩm
 
 CREATE VIEW public.order_details AS
@@ -607,6 +875,6 @@ CREATE VIEW public.variants AS
      JOIN public.inventories i USING (id));
 
 -- Đánh dấu phiên bản sau khi tất cả đối tượng đã được tạo thành công.
-INSERT INTO public.alembic_version (version_num) VALUES ('0006');
+INSERT INTO public.alembic_version (version_num) VALUES ('0007');
 
 COMMIT;
