@@ -6,11 +6,11 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 
 ## 1. Quy ước
 
-- Public/customer/admin dùng prefix /api/v1; internal prefix /internal/v1, không proxy từ frontend.
-- UUID cho resource ID; slug public product; VND integer, UTC ISO 8601; enum uppercase theo database-design. Pagination page=1, page_size=20 (max 100), sort allowlist.
+- Public/customer/staff/admin dùng prefix /api/v1; internal prefix /internal/v1, không proxy từ frontend.
+- ID là chuỗi opaque với client, giữ ID catalog dạng text hiện có, UUID cho tài nguyên mới phù hợp; slug public product; VND integer, UTC ISO 8601; enum uppercase theo database-design. Pagination page=1, page_size=20 (max 100), sort allowlist.
 - Response resource trực tiếp; list {items, page, page_size, total}. 204 không body.
 - Error {code, message, details?, request_id}; 400 request không hợp lệ, 401 chưa xác thực, 403 thiếu quyền, 404 resource không thấy/không thuộc quyền, 409 trạng thái/giá/tồn conflict, 422 validation, 429 rate limit, 503 phụ thuộc lỗi. Không trả lỗi provider thô.
-- Customer/Admin session cookie HttpOnly/Secure/SameSite phù hợp OAuth; CSRF cho mutation, kiểm tra origin. GET /me lấy quyền từ server. Callback OAuth và webhook có cơ chế xác thực riêng. Internal service auth tách user session.
+- Customer/Staff/Admin session cookie HttpOnly/Secure/SameSite phù hợp OAuth; CSRF cho mutation, kiểm tra origin. GET /me lấy quyền từ server. Session là điều kiện chung, áp dụng thêm [ma trận quyền](../requirements/roles-and-vouchers.md) theo nghiệp vụ. Callback OAuth và webhook có cơ chế xác thực riêng. Internal service auth tách user session.
 
 ## 2. Account/auth/media
 
@@ -26,7 +26,7 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 | GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký, đăng nhập hoặc liên kết](integration-design.md#1-auth-googlefacebook). Liên kết thành công về `/account?linked={provider}`, danh tính đã thuộc tài khoản khác trả 409 |
 | POST /auth/logout | Session | revoke → 204 |
 | GET /me | Session | → UserMe |
-| PATCH /me | Session + CSRF | full_name, phone, email → UserMe. Đổi email hủy xác minh và các mã gắn với email cũ. |
+| PATCH /me | Session + CSRF | full_name, phone, email → UserMe. Staff không đổi email công việc tại đây. Đổi email hủy xác minh và các mã gắn với email cũ. |
 | POST /me/email/verification | Session + CSRF | Gửi mã đến email hiện tại chưa xác minh. |
 | POST /me/email/verify | Session + CSRF | otp_code → UserMe đã xác minh email. |
 | DELETE /me/social/{provider} | Session + CSRF | → UserMe. Từ chối gỡ cách đăng nhập cuối cùng (400). |
@@ -60,19 +60,60 @@ AddressDTO gồm `id,address_line,province_code,province_name,ward_code,ward_nam
 
 Theo schema `Createdb.sql` hiện có, tên tỉnh/phường được giữ trong nhãn địa chỉ đầy đủ; favorites lấy giá hiện hành và chỉ công khai `in_stock` (stock trừ giữ hàng `held`), không trả tồn chính xác. Trường image dùng đường dẫn ảnh hiện có; GCS asset-only cần nối dịch vụ media đã xác thực khi tích hợp.
 
+Các thao tác địa chỉ và yêu thích ở trên chỉ dành cho Customer. Giá `unit_price` hiển thị ở yêu thích bằng `list_price` cho catalog mới. Quyền hưởng voucher được tính khi báo giá.
+
+### Tài khoản nhân viên và quyền vận hành
+
+`UserMe.role` đích nhận `CUSTOMER`, `STAFF`, `ADMIN`. Xem [ma trận và quy trình](../requirements/roles-and-vouchers.md). FastAPI áp dụng dependency theo tác vụ và kiểm tra người được phân công ở service. Thiếu phiên trả 401, sai quyền 403, tài nguyên ngoài phạm vi 404. Không nhận role qua đăng ký hoặc sửa hồ sơ.
+
+| Method + path | Quyền | Hợp đồng đích |
+|---|---|---|
+| GET /admin/staff, GET /admin/staff/{id} | Admin | StaffDTO gồm id, tên, username, email, status, version, hạn mời, tình trạng gửi. Danh sách lọc q, status, phân trang |
+| POST /admin/staff | Admin | full_name, username, email, Idempotency-Key → 201 StaffDTO ở INVITED và outbox. Trùng tài khoản khác trả 409 |
+| POST /admin/staff/{id}/invitations | Admin | Gửi lại khi còn chờ, hủy mã cũ, 202 hoặc 429 |
+| POST /auth/staff/activate | Người có lời mời | token, password, confirm_password → 204. Kiểm tra và tiêu thụ một lần, không tạo thêm user |
+| PATCH /admin/staff/{id} | Admin | status, reason, version → StaffDTO theo BP-15, từ chối thay vai trò |
+| GET /admin/issues, PATCH /admin/issues/{id} | Admin | Xem yêu cầu về đơn hoặc kho, ghi kết quả xử lý và đóng. Việc thay đổi đơn, tồn vẫn qua API nghiệp vụ |
+| GET /staff/orders, GET /staff/orders/{id} | Staff | Chỉ đơn được giao, dữ liệu giao hàng cần thiết, trạng thái thu, không trả chi tiết giao dịch |
+| POST /staff/orders/{id}/transitions | Staff | to_status, version, reason → bước hợp lệ, kiểm tra lại phân công |
+| POST /staff/orders/{id}/issues | Staff | reason → ghi yêu cầu hỗ trợ cho Admin |
+| GET /staff/inventory, POST /staff/inventory/{variant_id}/issues | Staff | Tra SKU và số tồn, báo chênh lệch kèm lý do, không cập nhật tồn |
+| PATCH /admin/orders/{id}/assignment | Admin | staff_id hoặc null, version → phân công lại và ghi lịch sử |
+
+### Voucher
+
+| Method + path | Quyền | Hợp đồng đích |
+|---|---|---|
+| GET /promotions, GET /promotions/{id} | Public | Chỉ đợt PUBLIC đang mở cấp. Trả điều kiện, phạm vi, hạn và liên kết tới SKU phù hợp. Không trả người nhận |
+| POST /promotions/{id}/claim | Customer | Nhận vào ví theo session. Trả 201 khi cấp mới, 200 khi đã nhận, 409 hết lượt/không còn hiệu lực |
+| GET /me/vouchers | Customer | Ví của mình, lọc trạng thái, hạn và điều kiện, gồm cả lượt tặng riêng |
+| GET/POST /admin/voucher-programs, GET/PATCH /admin/voucher-programs/{id} | Admin | Xem, soạn, sửa quy tắc hoặc lưu trữ chương trình |
+| POST /admin/voucher-programs/{id}/releases | Admin | Tạo đợt DRAFT mới, channel, starts_at, ends_at, quota, scope, staff_id? |
+| GET /admin/voucher-releases, GET/PATCH /admin/voucher-releases/{id} | Admin | Danh sách, chi tiết, sửa nháp kèm version. Khi đã phát hành chỉ cho đổi phân công qua endpoint assignment |
+| PATCH /admin/voucher-releases/{id}/assignment | Admin | staff_id hoặc null, version. Kiểm tra Staff đang hoạt động |
+| POST /admin/voucher-releases/{id}/audience-preview | Admin | TARGETED. Khoảng thời gian, ngưỡng số đơn/tổng chi → danh sách chọn, tổng số và cảnh báo vượt quota. Không gửi thư |
+| POST /admin/voucher-releases/{id}/publish | Admin | version, danh sách customer_ids đã duyệt nếu TARGETED, Idempotency-Key. Chốt điều kiện và lịch, từ chối vượt quota hoặc sai kênh |
+| POST /admin/voucher-releases/{id}/resume, POST /admin/voucher-releases/{id}/end | Admin | version, reason. Không mở lại đợt đã kết thúc |
+| GET /operations/voucher-releases, GET /operations/voucher-releases/{id} | Admin, Staff được giao | Theo dõi cấp/giữ/dùng và lỗi gửi. Staff chỉ xem thông tin đã che |
+| POST /operations/voucher-releases/{id}/pause | Admin, Staff được giao | version, reason. Chỉ dừng cấp mới |
+| POST /operations/voucher-releases/{id}/deliveries/{delivery_id}/retry | Admin, Staff được giao | Chỉ khi xác định lỗi và còn điều kiện gửi. Không nhận email đích mới, không tạo voucher mới |
+
+Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client gửi `voucher_id` khi checkout. Trạng thái ví và quyền sở hữu do máy chủ xác định. Các thao tác phát hành, cấp, gửi và chuyển bước có khóa chống lặp cùng kiểm soát phiên bản khi cập nhật.
+
 ## 3. Catalog
 
 | Method + path | Quyền | Input/Output |
 |---|---|---|
 | GET /categories | Public | Cây active, cover |
 | GET /brands | Public | Hãng active |
-| GET /products | Public | q, kind, category_id, brand_id, price_min/max, sale_only, in_stock, color,size, sort,page → ProductSummary[] |
-| GET /products/{slug} | Public | → ProductDetail |
+| GET /products | Public | q, kind (BIKE/ACCESSORY), category_id, brand_id, price_min/max, has_voucher, release_id, in_stock, color, size, sort, page, page_size → trang ProductSummary |
+| GET /variants | Public | Tham số variant_id lặp cho giỏ, yêu thích, mua lại. Chỉ trả SKU công khai cùng mẫu, ảnh, giá và còn/hết. ID bị thiếu coi là không còn bán |
+| GET /products/{slug} | Public | → ProductDetail và danh sách SKU hiển thị. Ẩn hoặc không tồn tại trả 404 |
 | GET/POST /admin/categories | Admin | List/create |
 | PATCH /admin/categories/{id} | Admin | Tên, slug, parent, cover, active |
 | GET/POST /admin/brands | Admin | List/create |
 | PATCH /admin/brands/{id} | Admin | Tên, logo, active |
-| GET/POST /admin/products | Admin | List/create draft |
+| GET/POST /admin/products | Admin | GET lọc q (tên/SKU), kind, status, category_id, brand_id, page, page_size. POST kind, name, thông tin tùy chọn → 201 nháp có id, version |
 | GET/PATCH /admin/products/{id} | Admin | Detail/update, version bắt buộc |
 | POST /admin/products/{id}/variants | Admin | SKU, option, specs, giá |
 | PATCH /admin/variants/{id} | Admin | Giá/thuộc tính/trạng thái |
@@ -82,27 +123,32 @@ Theo schema `Createdb.sql` hiện có, tên tỉnh/phường được giữ tron
 | POST /admin/products/{id}/discontinue | Admin | → ProductDetail |
 | POST /admin/variants/{id}/stock-adjustments | Admin | delta_on_hand, reason, idempotency key → InventoryDTO |
 
-ProductSummary: id,slug,name,kind,brand,primary_image, price_min/max của SKU khớp bộ lọc, sale flag, in_stock, matched_variant_ids. ProductDetail thêm description, spec theo loại, images, variants [{id,sku,color,size,options,specs,list_price,effective_price,is_on_sale,in_stock}]. Admin DTO thêm inventory on_hand/reserved/available, status, sale dates, version. Không trả tồn chính xác, giá nhập hoặc SKU ẩn cho public.
+`ProductSummary` gồm id, slug, name, kind, brand, primary_image, price_min/max theo giá niêm yết các SKU khớp, in_stock, matched_variant_ids, has_voucher. `ProductDetail` thêm description, specs, images và variants [{id,sku,color,size,options,specs,list_price,in_stock,public_release_ids}]. Chỉ đợt công khai đang nhận mới ảnh hưởng bộ lọc voucher. Giá, màu, size, tồn và voucher phải khớp cùng SKU. Admin DTO thêm tồn on_hand/reserved/available, nguồn, status, version. Public không lộ tồn chính xác, SKU ẩn, thông tin nội bộ hoặc lượt tặng riêng.
+
+- Các thao tác tạo trả 201 kèm ID. Cập nhật trả 200 kèm dữ liệu mới. Cập nhật danh mục, hãng, mẫu, SKU, ảnh và trạng thái có version. Xung đột `409 VERSION_CONFLICT`, trùng SKU hoặc cấu hình trả 409, sai dữ liệu 422 kèm trường. Không xóa cứng SKU đã tham chiếu. Dùng PATCH trạng thái hoặc thao tác ngừng bán.
+- Giá SKU chỉ nhận `list_price` nguyên dương. Từ chối trường giảm trực tiếp. Lọc và sắp xếp giá theo niêm yết. Nối `has_voucher` và `release_id` qua service voucher. Nếu chưa triển khai, không quảng bá ưu đãi hoặc lọc ngầm theo giá cũ.
 
 ## 4. Checkout/order/payment
 
 | Method + path | Quyền | Input/Output |
 |---|---|---|
-| POST /checkout/quote | Customer | items [{variant_id,quantity}], shipping_address → quote, giá/tồn, tổng |
-| POST /orders | Customer | Idempotency-Key header; items, expected_unit_price mỗi dòng, recipient/address → OrderDTO |
+| POST /checkout/quote | Customer | items [{variant_id,quantity}], shipping_address, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được |
+| POST /orders | Customer | Idempotency-Key, items và expected_unit_price từng dòng, recipient, shipping_address, voucher_id?, expected_discount_amount, expected_total, payment_method=stripe → 201 OrderDTO |
 | GET /orders | Customer | Danh sách của mình |
 | GET /orders/{id} | Customer | Chi tiết và history |
-| POST /orders/{id}/checkout | Customer | → payment_id, status, checkout_url?, expires_at? |
+| POST /orders/{id}/checkout | Customer | Idempotency-Key → payment_id, status, checkout_url?, expires_at?, 202 khi cần đối soát, dùng lại phiên còn mở |
 | POST /orders/{id}/cancel | Customer | Yêu cầu hủy → trạng thái hiện hành hoặc 202 đang đối soát |
 | GET /admin/orders | Admin | Filter status,date,page |
 | GET /admin/orders/{id} | Admin | Order + attempts, mail summary |
-| POST /admin/orders/{id}/transitions | Admin | to_status, reason → OrderDTO |
+| POST /admin/orders/{id}/transitions | Admin | to_status, version, reason → OrderDTO |
 | POST /admin/orders/{id}/cancel | Admin | Hủy an toàn |
 | POST /admin/payments/{id}/reconcile | Admin | Đối soát nguồn provider, không tự đặt SUCCEEDED |
 
-Quote không giữ tồn. Order create chốt snapshot server; key lặp cùng payload trả cùng đơn; cùng key khác payload 409. Giá đổi: PRICE_CHANGED + quote mới; tồn thiếu OUT_OF_STOCK; ẩn PRODUCT_UNAVAILABLE. OrderDTO gồm id,number,status,items snapshot, totals, currency, recipient/address, payment_deadline, payment_status, paid_at?, history,cancel/checkout eligibility. Không cho đổi giá/địa chỉ sau tạo. Payment DTO không trả secrets; UI poll GET order.
+Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lại, cùng khóa và nội dung trả lại đơn cũ, khác nội dung trả 409. Giá đổi, hết tồn, hàng ẩn, voucher không hợp lệ hoặc đang giữ trả 409 với mã PRICE_CHANGED, OUT_OF_STOCK, PRODUCT_UNAVAILABLE, VOUCHER_UNAVAILABLE hoặc VOUCHER_HELD. Trả báo giá mới khi tính được, không tự loại voucher. Tổng ngoài giới hạn thanh toán trả 422. OrderDTO lưu snapshot dòng, người nhận, địa chỉ, email, tiền hàng, giảm, phí, tổng, thông tin voucher nếu có, phương thức, hạn, history và eligibility. Không cho sửa sau khi đặt. UI đọc lại đơn theo chủ sau redirect.
 
-Hiện thực đọc/hủy của Mission 03 dùng schema local `Createdb.sql`, không thêm migration:
+### Tương thích với nhiệm vụ 03 của Định
+
+Các ghi chú sau mô tả mã tại `32b114d`. Thiết kế đích bên trên tách PREPARING khỏi CONFIRMED, lưu email và voucher theo snapshot, bổ sung đối soát trước hủy và hỗ trợ nhiều lần thử.
 
 - `GET /orders`: `status`, `q` (mã hoặc tên sản phẩm, không phân biệt dấu/hoa thường), `page>=1`, `page_size=20` (1–100); trả `{items,page,page_size,total}` mới nhất trước. `CONFIRMED`/`PREPARING` lọc `paid,confirmed`; `CANCELLED` gồm `cancelled,expired` để dùng 6 tab UI. Tất cả truy vấn giới hạn owner theo session; chi tiết/hủy khác chủ trả 404.
 - State DB `pending,paid,confirmed,shipping,completed,cancelled,expired` ánh xạ `PENDING_PAYMENT,CONFIRMED,CONFIRMED,SHIPPING,COMPLETED,CANCELLED,EXPIRED`. History mới nhất trước. DTO bổ sung `payment_method` (`stripe|cod`), `stripe_mode` (`mock|test|null`), `paid_at` nullable; deadline COD là chuỗi rỗng.

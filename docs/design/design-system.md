@@ -41,7 +41,7 @@ Thương hiệu xe đạp hiện đại, thể thao, cao cấp. Storefront ưu t
 | Auth | Hình thương hiệu bên trái, form bên phải; mobile chỉ ưu tiên form |
 | Account | Menu tài khoản và nội dung |
 | Checkout | Form và tóm tắt đơn |
-| Admin | Sidebar, topbar, vùng nội dung |
+| Staff và Admin | Sidebar theo quyền, topbar hiện vai trò, vùng nội dung |
 
 Mobile dưới 640px: lưới 1–2 cột, form 1 cột, bộ lọc dạng drawer. Tablet 640–1023px: lưới 2 cột. Desktop từ 1024px: lưới catalog 3 cột, sidebar. Admin thu gọn menu, cuộn ngang bảng có kiểm soát; chatbot toàn màn hình trên mobile.
 
@@ -49,7 +49,7 @@ Mobile dưới 640px: lưới 1–2 cột, form 1 cột, bộ lọc dạng drawe
 
 - Desktop có thể dùng sidebar tối rộng 240–260px, nền phụ sáng và vùng dữ liệu trắng. Nhóm menu theo công việc, đánh dấu mục hiện tại. Trên màn nhỏ, chuyển sidebar thành ngăn đóng/mở được.
 - Đặt tiêu đề và hành động chính ở đầu trang, bộ lọc ngay trên bảng. Căn phải số tiền và số lượng. Tách trạng thái bán với tồn kho, trạng thái đơn với thanh toán và email. Mỗi nhãn có chữ dễ đọc.
-- Form ngắn dùng ngăn bên hoặc hộp thoại. [Form sản phẩm](admin-design.md#3-sản-phẩm-và-sku) dùng trang riêng. Khi đổi tab, giữ nội dung chưa lưu và đánh dấu tab có lỗi.
+- Form ngắn dùng ngăn bên hoặc hộp thoại. [Form sản phẩm](admin-design.md#3-sản-phẩm-và-sku) dùng danh sách và chi tiết, giữ nội dung chưa lưu và đánh dấu nhóm có lỗi. Voucher dùng cùng bố cục, phân biệt rõ lưu nháp và phát hành.
 - Với bảng rộng, ưu tiên mã, tên, trạng thái và thao tác trên mobile. Giới hạn cuộn ngang trong bảng. Hộp thoại nhận focus khi mở và trả focus về nút gọi khi đóng.
 
 ## 4. Component dùng chung

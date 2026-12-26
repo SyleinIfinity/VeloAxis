@@ -1,4 +1,4 @@
-# Business Processes — v0.2
+# Business Processes — v0.3
 
 Các luồng tuân thủ [Business Rules](business-rules.md), mức ưu tiên theo [Project Scope](project-scope.md). Phần đăng ký thường đã được giao trong [FR-A05](functional-requirements.md#1-tài-khoản-và-phân-quyền). Giỏ, reset mật khẩu, hoàn tiền và chức năng AI nâng cao chỉ áp dụng nếu P1 được duyệt.
 
@@ -6,20 +6,24 @@ Các luồng tuân thủ [Business Rules](business-rules.md), mức ưu tiên th
 
 | ID | Quy trình | Tác nhân | FR |
 |---|---|---|---|
-| BP-01 | Xác thực | Visitor, Customer, Admin | FR-A01, FR-A02, FR-A04, FR-A05 |
-| BP-02 | Hồ sơ | Customer | FR-A03 |
+| BP-01 | Xác thực | Visitor, Customer, Staff, Admin | FR-A01, FR-A02, FR-A04, FR-A05 |
+| BP-02 | Hồ sơ | Customer, Staff, Admin theo quyền | FR-A03 |
 | BP-03 | Catalog | Admin | FR-C01, FR-C02, FR-C05 |
-| BP-04 | Hình ảnh | Customer, Admin | FR-A03, FR-C04 |
-| BP-05 | Giá/khuyến mãi | Admin | FR-C02 |
-| BP-06 | Tồn kho | Admin, hệ thống | FR-C03, FR-O01, FR-O04 |
-| BP-07 | Khám phá sản phẩm | Visitor, Customer | FR-S01, FR-S02, FR-S04 |
+| BP-04 | Hình ảnh | Chủ avatar, Admin catalog | FR-A03, FR-C04 |
+| BP-05 | Giá và phát hành voucher | Admin, Staff | FR-C02, FR-V01–03 |
+| BP-06 | Tồn kho | Admin, Staff tra cứu/báo lệch, hệ thống | FR-C03, FR-O01, FR-O04 |
+| BP-07 | Khám phá sản phẩm | Công khai | FR-S01, FR-S02, FR-S04, FR-S05 |
 | BP-08 | Mua ngay/giỏ | Customer | FR-O01, FR-S03 |
-| BP-09 | Checkout | Customer, hệ thống | FR-O01, FR-O05 |
+| BP-09 | Checkout | Customer, hệ thống | FR-O01, FR-O05, FR-V04 |
 | BP-10 | Thanh toán | Customer, Stripe, hệ thống | FR-P01, FR-P02, FR-P03, FR-P04 |
-| BP-11 | Xử lý đơn | Customer, Admin | FR-O02, FR-O03, FR-O04 |
-| BP-12 | Email | Hệ thống, Mailtrap | FR-M01, FR-M02, FR-M03, FR-M04 |
-| BP-13 | User Chatbot | Visitor, Customer | FR-B01, FR-B02, FR-B04, FR-B05 |
+| BP-11 | Xử lý đơn | Customer, Staff, Admin | FR-O02, FR-O03, FR-O04 |
+| BP-12 | Email | Hệ thống, Mailtrap | FR-M01, FR-M02, FR-M03, FR-M04, FR-M05 |
+| BP-13 | User Chatbot | Công khai | FR-B01, FR-B02, FR-B04, FR-B05 |
 | BP-14 | Báo cáo/Admin Chatbot | Admin | FR-B03, FR-B04, FR-B06 |
+| BP-15 | Mời, kích hoạt và quản lý Staff | Admin, Staff | FR-A06–07, FR-M05 |
+| BP-16 | Thu thập hoặc nhận riêng, áp voucher | Customer, Admin, Staff | FR-V01–04, FR-M05 |
+
+Chi tiết [BP-05, BP-15, BP-16 và các điểm nối checkout](roles-and-vouchers.md).
 
 ## 2. Tài khoản và hồ sơ — BP-01, BP-02
 
@@ -51,7 +55,7 @@ flowchart TD
     F -->|Có| H[Xuất bản]
 ```
 
-- Admin cập nhật giá/giảm, nhập/điều chỉnh tồn, ẩn hoặc ngừng bán; Storefront và chatbot dùng dữ liệu mới.
+- Admin cập nhật giá niêm yết, nhập/điều chỉnh tồn, ẩn hoặc ngừng bán; Storefront và chatbot dùng dữ liệu mới.
 - Media: kiểm tra quyền/file → upload → xác minh → liên kết → dọn ảnh không còn tham chiếu. Lỗi giữ ảnh cũ.
 - SKU trùng, giá sai, tồn nhỏ hơn lượng giữ hoặc thiếu dữ liệu bắt buộc: từ chối thao tác tương ứng. Đơn đã chốt không đổi.
 
@@ -65,16 +69,16 @@ flowchart TD
     C --> E[Checkout]
     D --> E
     E --> F[Thông tin tài khoản và nhận hàng]
-    F --> G[Kiểm tra giá và tồn]
+    F --> G[Kiểm tra giá, tồn và voucher]
     G --> H{Hợp lệ và đã xác nhận?}
     H -->|Không| I[Thông báo và điều chỉnh]
     I --> G
-    H -->|Có| J[Tạo đơn và giữ tồn]
+    H -->|Có| J[Tạo đơn, giữ tồn và voucher nếu có]
 ```
 
 - Tìm kiếm theo catalog công khai; SKU hết hàng xem được nhưng không mua. Chưa login thì xác thực; thiếu email/địa chỉ thì bổ sung trước khi tạo đơn.
 - Giá đổi cần xác nhận lại; thiếu tồn hoặc SKU bị ẩn thì từ chối. Không tạo đơn một phần hoặc giữ tồn lặp.
-- Kết quả: đơn PENDING_PAYMENT, giá/snapshot đã chốt, hàng được giữ; chuyển BP-10. Giỏ P1 dùng cùng luồng (chọn mặt hàng trước Checkout).
+- Kết quả: đơn PENDING_PAYMENT, giá/snapshot đã chốt, hàng và voucher đã chọn được giữ; chuyển BP-10. Giỏ P1 dùng cùng luồng (chọn mặt hàng trước Checkout).
 
 ## 5. Thanh toán — BP-10
 
@@ -83,7 +87,7 @@ flowchart TD
     A[Đơn chờ, đã giữ tồn] --> B[Stripe Checkout]
     B --> C[Đối soát kết quả]
     C --> D{Kết quả}
-    D -->|Khoản thu hợp lệ| E[Xác nhận đơn và tiêu thụ giữ tồn]
+    D -->|Khoản thu hợp lệ| E[Xác nhận đơn và ghi dùng voucher và trừ tồn]
     E --> F[Tạo yêu cầu email cùng nghiệp vụ]
     D -->|Chưa kết thúc| G[Tiếp tục chờ]
     D -->|Đóng đơn an toàn| H[Hủy hoặc hết hạn và giải phóng giữ]
@@ -103,7 +107,7 @@ Chỉ mở phiên mới khi phiên cũ không thể thu và đơn còn hiệu l�
 
 ## 6. Xử lý đơn — BP-11
 
-Đơn CONFIRMED → PREPARING → SHIPPING → COMPLETED. Admin cập nhật đúng vòng đời, Customer xem đơn của mình. Giao/hoàn tất không trừ tồn thêm.
+Đơn CONFIRMED → PREPARING → SHIPPING → COMPLETED. Admin hoặc Staff được giao cập nhật đúng vòng đời, Customer xem đơn của mình. Giao/hoàn tất không trừ tồn thêm.
 
 Hủy hoặc hết hạn đơn chưa thu liên kết BP-10 để xác minh rồi BP-06 để giải phóng. Đổi trả, hoàn tiền sau thu không thuộc luồng P0.
 
@@ -139,37 +143,34 @@ Yêu cầu Admin → kiểm tra quyền → truy xuất catalog, tồn, đơn v�
 |---|---|---|
 | BP-01, BP-02 | BP-09 | Người mua và thông tin nhận hàng |
 | BP-01 | BP-12 | Xác minh/reset (theo phạm vi) |
+| BP-15 | BP-12, BP-01 | Mời nhân viên, kích hoạt, đăng nhập hoặc thu hồi phiên |
+| BP-05 | BP-16, BP-12 | Nhận công khai hoặc cấp riêng và gửi thông báo qua Gmail |
+| BP-16 | BP-09, BP-10 | Kiểm tra quyền dùng, giữ, ghi dùng hoặc trả lượt |
 | BP-02, BP-03 | BP-04 | Avatar/ảnh catalog |
 | BP-03 | BP-05, BP-06 | SKU |
-| BP-03, BP-05, BP-06 | BP-07, BP-09, BP-13 | Catalog, giá hiệu lực, tồn |
+| BP-03, BP-05, BP-06 | BP-07, BP-09, BP-13 | Catalog, giá niêm yết, voucher công khai, tồn |
 | BP-07, BP-13 | BP-08 | SKU đã chọn |
 | BP-08 | BP-09 | Danh sách mua |
-| BP-09 | BP-06, BP-10 | Giữ tồn, đơn cần thu |
+| BP-09 | BP-06, BP-10 | Giữ tồn và voucher, đơn cần thu |
 | BP-10 | BP-06, BP-11, BP-12 | Khoản thu hợp lệ, xác nhận đơn, yêu cầu mail |
 | BP-11 | BP-10, BP-06 | Đóng đơn chưa thu an toàn, giải phóng |
 | BP-03, BP-06, BP-10, BP-11, BP-12 | BP-14 | Số liệu quản trị theo quyền/phạm vi |
 
-## 11. Fixture nghiệm thu chatbot
+## 11. Fixture kiểm thử cô lập cho chatbot
 
-Giá giả lập VND, mỗi dòng một SKU, các mức giảm đang hiệu lực, tồn khả dụng dương.
+Bộ dưới đây chỉ dùng trong test tự động để kiểm tra cận giá. Khi nghiệm thu cửa hàng dùng [sản phẩm thật có nguồn](../development/catalog-data.md), không nhập fixture vào catalog dùng chung. A–E là xe, F là phụ kiện. Tất cả còn hàng. B, D, F và G thuộc các đợt công khai độc lập đang nhận, G bị ẩn. Mỗi ca bắt đầu từ bộ gốc.
 
-| SKU | Loại | Giá gốc | Giá giảm | Công khai |
-|---|---|---:|---:|---|
-| A | City | 10.000.000 | — | Có |
-| B | MTB | 22.000.000 | 18.000.000 | Có |
-| C | Road | 20.000.000 | — | Có |
-| D | Folding | 12.000.000 | 9.999.999 | Có |
-| E | Road | 20.000.001 | — | Có |
-| F | Mũ bảo hiểm | 600.000 | 450.000 | Có |
-| G | City | 19.000.000 | 15.000.000 | Không |
+| SKU | A | B | C | D | E | F | G |
+|---|---|---|---|---|---|---|---|
+| Giá niêm yết VND | 10.000.000 | 18.000.000 | 20.000.000 | 9.999.999 | 20.000.001 | 600.000 | 15.000.000 |
 
 | ID | Ca kiểm thử | Kết quả |
 |---|---|---|
-| AT-01 | Hàng đang giảm | B, D, F |
+| AT-01 | Hàng đang giảm qua voucher | B, D, F kèm điều kiện thu thập |
 | AT-02 | Xe từ 10–20 triệu | A, B, C |
-| AT-03 | Xe giảm giá từ 10–20 triệu | B |
-| AT-04 | B bỏ giảm, lặp AT-01/02 | D, F / A, C |
-| AT-05 | D hết giảm | D giá 12M, thuộc khoảng 10–20M, không còn giảm |
+| AT-03 | Xe có voucher trong 10–20 triệu | B |
+| AT-04 | Đợt của B kết thúc, lặp AT-01/02 | D, F / A, B, C |
+| AT-05 | D chỉ còn voucher riêng | Giá vẫn 9.999.999, không còn trong lọc voucher công khai |
 | AT-06 | SKU đỏ 9M, xanh 11M cùng mẫu; tìm đỏ 10–20M | Không ghép điều kiện giữa SKU |
 | AT-07 | SKU hết tồn vẫn công khai | Xem được; không mua; lọc còn hàng loại |
 | AT-08 | Hỏi tiếp “chiếc thứ hai” | Đúng SKU đã hiển thị, tra lại giá |
@@ -201,17 +202,27 @@ Trước khi tích hợp, dùng [ca thử Admin local](../design/admin-design.md
 | AT-25 | Gửi lặp yêu cầu đặt hàng | Không tạo thêm đơn/giữ ngoài ý muốn |
 | AT-26 | Social thiếu email đáng tin cậy | Bổ sung/xác minh test trước checkout; không tự gộp |
 | AT-27 | Profile đổi sau tạo đơn | Snapshot địa chỉ/liên hệ không đổi |
+| AT-28 | Admin mời Staff, gửi lại rồi kích hoạt | Một tài khoản, chỉ link mới dùng được một lần. Khóa hoặc thu hồi chấm dứt phiên |
+| AT-29 | User, Staff chưa được giao và Staff được giao gọi API vận hành | Đúng phạm vi cả danh sách và chi tiết. Staff không thể sửa giá, cấp tài khoản, phát voucher hoặc xem tổng thu |
+| AT-30 | Lưu nháp, lên lịch, phát hành hai đợt cùng chương trình | Nháp không lộ, không gửi sớm. Hạn mức và lịch sử độc lập |
+| AT-31 | Hai khách tranh lượt cuối, một khách bấm nhận lặp | Không vượt hạn mức, mỗi người tối đa một lượt trong đợt |
+| AT-32 | Tặng khách thân thiết qua Gmail, thư lỗi rồi gửi lại, chuyển tiếp liên kết | Một lượt đúng chủ, không lộ ở tab công khai, không cấp lại khi gửi lại |
+| AT-33 | Hai đơn cùng voucher, webhook lặp, hủy hoặc thu muộn | Chỉ một lượt giữ. Ghi dùng hoặc trả một lần cùng tồn. Chưa rõ thì chờ đối soát |
+| AT-34 | Giỏ gồm dòng hợp lệ và không hợp lệ, có trần giảm, tổng ngoài hạn mức | Tính đúng trên dòng đủ điều kiện, không tạo phiên sai tổng, báo giá lại khi cần |
+| AT-35 | Admin nhập xe và phụ kiện thật, sửa giá rồi mở ở trình duyệt khác | Đọc từ API, đúng SKU và giá, không dùng fixture. Phụ kiện giá thấp mua được qua Stripe test |
+| AT-36 | Staff tạm dừng cấp, Admin tiếp tục hoặc kết thúc | Dừng nhận mới, voucher đã cấp còn hạn vẫn dùng khi tạm dừng. Kết thúc không đổi đơn đã giữ |
+| AT-37 | Khách trở về từ Stripe trước webhook, khách khác cũng đang đăng nhập ở trình duyệt riêng | Chỉ đọc đơn của đúng chủ, một khoản phân bổ mỗi đơn, đúng giá sau voucher trên email và báo cáo |
 
 ## 13. Truy vết nghiệm thu giảng viên
 
 | YC | Ca cần chứng minh |
 |---|---|
-| YC01 | AT-10 |
+| YC01 | AT-10, AT-35 |
 | YC02 | AT-11, AT-12, AT-13 |
 | YC03 | AT-09, login thường/logout |
 | YC04 | AT-09, Google và Facebook |
 | YC05 | AT-18 |
-| YC06 | AT-13, AT-14 |
+| YC06 | AT-13, AT-14, AT-33–35, AT-37 |
 | YC07 | AT-01, AT-02, AT-04 |
 
-Nguồn fixture: PHAN_TICH_YEU_CAU_CUOI_KY.md. Ca nghiệm thu chưa được chạy. AT-01–AT-24 giữ ý nghĩa từ v0.1; AT-25–AT-27 bổ sung tình huống giao nhau.
+Đây là tiêu chí cần chạy. AT-28–37 bổ sung cho phạm vi nhóm, không thay đổi đề bài của giảng viên.

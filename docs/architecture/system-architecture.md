@@ -1,14 +1,14 @@
 # VeloAxis — System Architecture
 
-**Phiên bản:** 0.1 · Thiết kế đề xuất trên Requirements v0.2. Chưa triển khai. Các chính sách còn mở giữ nguyên trạng thái chờ duyệt.
+**Phiên bản 0.3** · Thiết kế đích theo [phạm vi](../requirements/project-scope.md). Trạng thái triển khai từng phần xem [báo cáo nhiệm vụ](../team/report/README.md).
 
 ## 1. Kiến trúc
 
-Modular Monolith + Serverless trong một monorepo. FastAPI sở hữu nghiệp vụ và PostgreSQL; serverless chỉ thực hiện tích hợp bên ngoài. React là một ứng dụng cho khách và quản trị.
+Modular Monolith + Serverless trong một monorepo. FastAPI sở hữu nghiệp vụ và PostgreSQL; serverless chỉ thực hiện tích hợp bên ngoài. React là một ứng dụng cho khách, nhân viên và quản trị.
 
 ```mermaid
 flowchart TD
-    U["Browser: Customer/Admin"] --> W["Cloud Run: React + Nginx"]
+    U["Browser: Customer/Staff/Admin"] --> W["Cloud Run: React + Nginx"]
     W -->|"HTTPS / VPC"| B["GCE: Nginx + FastAPI"]
     B --> D[("PostgreSQL")]
     B --> G["Cloud Storage"]
@@ -48,7 +48,7 @@ veloaxis/
 ├── backend/                 # FastAPI + Alembic
 │   ├── .env.example
 │   └── .env.test.example    # PostgreSQL test qua Docker Compose
-├── frontend/                # React chung Admin/User
+├── frontend/                # React chung Customer/Staff/Admin
 │   └── .env.example
 ├── functions/
 │   ├── payment/             # Checkout / Webhook deploy độc lập
@@ -87,7 +87,7 @@ Chuẩn hóa tên root backend/frontend thay cho apps/api, apps/web của V2. M�
 
 | Thành phần | Trách nhiệm | Không làm |
 |---|---|---|
-| Backend | Auth, catalog, giá/tồn, checkout, order, đối soát, media, báo cáo, điều phối chatbot | Không gửi thẻ hoặc secret sang browser |
+| Backend | Auth, nhân sự, catalog, giá/tồn, voucher, checkout, order, đối soát, media, báo cáo, điều phối chatbot | Không gửi thẻ hoặc secret sang browser |
 | Frontend | UI, phiên, điều hướng, gọi API | Không chốt giá, quyền hay trạng thái thanh toán |
 | Checkout Function | Tạo/đọc/đóng phiên Stripe theo yêu cầu xác thực | Không truy cập DB hoặc xác nhận đơn |
 | Webhook Function | Nhận và xác thực sự kiện Stripe, chuyển thông tin đến Backend | Không sửa DB |
@@ -101,10 +101,13 @@ Backend module owners và ranh giới tại [backend-architecture.md](backend-ar
 
 | Luồng | Thành phần sử dụng chung |
 |---|---|
+| Admin → Staff → Auth | Tạo nhân viên chờ kích hoạt, gửi lời mời tới Gmail qua Mail Function, kích hoạt một lần, kiểm tra quyền trên mỗi yêu cầu |
+| Admin → Staff → Customer | Admin phát hành voucher, Staff vận hành đợt được giao, khách nhận qua Khuyến mãi hoặc được tặng riêng qua Gmail |
+| Voucher → Checkout | Kiểm tra ví, điều kiện và tổng sau giảm ở FastAPI. Giữ lượt cùng tồn, ghi dùng hoặc trả theo kết quả đối soát |
 | Auth → Checkout | Session, user, email xác minh |
 | Catalog → Storefront/Chatbot | Catalog query, pricing, inventory |
-| Checkout → Payment | Snapshot order + giữ tồn + attempt |
-| Payment → Order/Inventory/Email | Một transaction nghiệp vụ; outbox gửi sau commit |
+| Checkout → Payment | Snapshot sau giảm, giữ tồn và voucher, tạo attempt |
+| Payment → Order/Inventory/Voucher/Email | Một transaction nghiệp vụ; outbox gửi sau commit |
 | Avatar/Catalog → GCS | Media lifecycle dùng chung |
 | [Dashboard và trợ lý Admin](../design/admin-design.md#5-tổng-quan-và-trợ-lý-ai) | Dùng chung truy vấn báo cáo, kỳ thống kê và quy tắc tính khoản thu |
 
@@ -121,3 +124,15 @@ Backend module owners và ranh giới tại [backend-architecture.md](backend-ar
 | [infrastructure-design.md](infrastructure-design.md) | Môi trường, deploy, IAM, CI/CD |
 
 Trước bootstrap: xác nhận tên thư mục, baseline SKU/giữ tồn (đề xuất deadline 35 phút, gồm 5 phút khởi tạo và ít nhất 30 phút cho Session)/phí giao/Buy Now, session cookie, quyền ảnh. Trước tích hợp: kiểm chứng provider và hạn phiên, OAuth callback, thiết bị/hạ tầng, quota. Trước phân công: chốt schema, API/contract và migration ownership. Không coi mô hình thiết kế là kết quả kiểm thử.
+
+## 7. Phạm vi tích hợp 26/12/2026
+
+Áp dụng [ma trận quyền và voucher](../requirements/roles-and-vouchers.md) cho cùng một SPA và FastAPI. Nguồn sản phẩm, giá niêm yết, SKU và tồn dùng chung cho Admin, cửa hàng và chatbot.
+
+| Phạm vi | Bàn giao |
+|---|---|
+| Catalog và quản trị | [Dũng 04](../team/mission/04-huynh-minh-dung.md) cung cấp API sản phẩm quản trị lẫn đọc công khai, nối Storefront và các màn hình quản trị |
+| Khuyến mãi (Voucher) | [Khánh 04](../team/mission/04-phan-van-khanh.md) chuẩn hóa DB; [Định 04](../team/mission/04-vo-hoang-dinh.md) triển khai đầy đủ API voucher, thiết kế lại trang Khuyến mãi và nối API |
+| Storefront và dữ liệu | Người nhận riêng nối API đọc, kiểm chứng và [nhập catalog thực](../development/catalog-data.md). Không thêm một bộ API sản phẩm khác |
+| Checkout và thanh toán | FastAPI điều phối báo giá, giữ tồn, voucher, phiên Stripe, webhook, đối soát và email theo [thiết kế tích hợp](integration-design.md). Kế thừa API đơn cá nhân của Định và các Function đã triển khai |
+| Nhân sự và voucher | Cùng cơ chế xác thực, phân công, nhật ký và Mail Function. Tách quyền phát hành khỏi quyền vận hành |

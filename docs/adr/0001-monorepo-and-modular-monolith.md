@@ -23,3 +23,5 @@ Nhóm nhỏ, thời gian phát triển ngắn. Các chức năng dùng chung d�
 - Cần giữ ranh giới module và CI theo phạm vi; monorepo không đồng nghĩa mọi thành phần deploy cùng lúc.
 
 **Thiết kế:** [System Architecture](../architecture/system-architecture.md).
+
+[ADR-0007](0007-staff-and-vouchers.md) mở rộng cùng ứng dụng React cho Staff. Quyết định monorepo và modular monolith giữ nguyên.

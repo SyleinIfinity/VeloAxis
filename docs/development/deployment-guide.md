@@ -19,7 +19,7 @@ Cloud SQL dev, bucket GCS dev và bốn [service account dev](../architecture/in
 
 ## 2. Release Backend (VPS)
 
-Trên VM chạy API công khai (`https://veloaxis-api.liems.io.vn`), dùng [deploy/](../../deploy/README.md) để đồng bộ systemd, Nginx, Certbot và phát hành riêng backend. Cấu hình này chỉ proxy `/api/v1/`. Quy trình nhiều dịch vụ bên dưới áp dụng cho kiến trúc chung.
+Trên VM API (`https://veloaxis-api.liems.io.vn`), đối chiếu cấu hình systemd và Nginx thực tế trước khi phát hành. Cấu hình cũ chỉ mô tả `/api/v1/`. Để nhận sự kiện từ [Webhook Function của Khánh 03](../team/report/03-phan-van-khanh-rp.md), định tuyến riêng `POST /internal/v1/payment-events` tới FastAPI trên host API và xác thực danh tính dịch vụ theo [thiết kế tích hợp](../architecture/integration-design.md#7-quyền-và-contract-checks). Không mở toàn bộ prefix nội bộ hoặc proxy qua SPA.
 
 Backend chỉ gửi CORS allow-origin cho hai frontend: `https://veloaxis-web-375864115023.asia-southeast1.run.app` và `https://veloaxis.liems.io.vn` (origin không gồm dấu `/` cuối). CORS giới hạn trình duyệt, không thay thế xác thực API.
 
@@ -78,7 +78,12 @@ Ollama dev đã triển khai trên Cloud Run. Xem [thông tin kết nối, trigg
 
 Lỗi: dừng rollout, giữ log/request ID và trạng thái; rollback code về release SHA/Cloud Run revision trước nếu schema/contract tương thích. Nếu schema không tương thích, dừng và thực hiện forward-fix hoặc phương án restore đã kiểm chứng; không downgrade mù. Không xóa DB, bucket, payment event để sửa lỗi.
 
-Trước demo: kiểm tra đủ YC01–YC07, AT theo Requirements, tài khoản OAuth test, Stripe test, Mailtrap Sandbox, dữ liệu giả lập. Không dùng tiền thật, secrets thật trên màn hình demo.
+Trước demo, kiểm tra YC01–YC07, các ca AT, tài khoản OAuth thử, Stripe test và Mailtrap Sandbox riêng. Dùng [catalog thật đã xác minh](catalog-data.md) với danh tính và giao dịch thử tách biệt. Không dùng tiền thật, secrets thật trên màn hình demo.
+
+### Điều kiện tích hợp Staff, voucher và Stripe
+
+- Đối chiếu [hợp đồng tích hợp](../architecture/integration-design.md) và revision đang nhận traffic. Triển khai hỗ trợ `STAFF_INVITED` và `VOUCHER_GRANTED` ở Function trước khi bật gửi từ FastAPI. Theo [báo cáo Khánh 02](../team/report/02-phan-van-khanh-rp.md), Mail Function dev dùng Live, có thể gửi thư thật cả khi Stripe đang test. Tách kiểm tra bằng hộp Gmail được phép khỏi bộ test tự động.
+- Kiểm tra cấu hình URL Function và danh tính gọi, đường nhận sự kiện `/internal/v1/payment-events`, worker xử lý sự kiện, hết hạn đơn, phát voucher và gửi thư. Kiểm tra trùng sự kiện, hoàn trả lượt và tồn, trạng thái chờ đối soát và trường hợp worker khởi động lại. Không bật phát hành hoặc thanh toán nếu các bước tương ứng chưa qua nghiệm thu.
 
 ### Workflow backend thủ công
 

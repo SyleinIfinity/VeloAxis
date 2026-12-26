@@ -5,7 +5,14 @@
 - PostgreSQL là nguồn dữ liệu chuẩn. Một SQLAlchemy registry và một lịch sử Alembic tại backend/alembic/versions/.
 - Không dùng create_all cho shared/dev/demo, không tạo/sửa bảng trực tiếp bằng DBeaver/SQL tay ngoài migration có review.
 - Shared dev một database và GCS dùng chung, mỗi thành viên có quyền riêng. Runtime role không có quyền DDL; migrator chỉ cấp cho người phụ trách. Test/local có DB riêng.
-- PK/FK UUID, VND BIGINT, timestamp TIMESTAMPTZ, enum thống nhất theo database-design.md. Không phát sinh cột mới chỉ để đáp ứng một màn hình.
+- Khóa mới ưu tiên UUID, FK giữ đúng kiểu của bảng đích kể cả mã SKU text, VND BIGINT, timestamp TIMESTAMPTZ, enum thống nhất theo database-design.md. Không phát sinh cột mới chỉ để đáp ứng một màn hình.
+
+### Đối chiếu trước thay đổi đầu tiên
+
+- Tại `32b114d`, SQL chính ghi 0006 nhưng chưa có chuỗi Alembic trong repo. Bản imports cùng số có khác biệt. So cấu trúc được phép đọc trên bản sao với [SQL chính](../../infrastructure/postgres/README.md). Chốt baseline tái tạo được, không tự stamp theo số hoặc chạy lại Createdb.sql trên DB có dữ liệu.
+- Roles PostgreSQL tách khỏi vai trò ứng dụng. Kiểm tra bảng roles thực tế, nếu có thì đối chiếu khóa và giá trị trước khi ánh xạ. Chuyển cờ admin sang một nguồn vai trò duy nhất, bảo toàn Admin, ánh xạ người dùng thường sang CUSTOMER, không tự suy ra Staff.
+- Giữ tương thích khóa product/variant text mà yêu thích và đơn đã tham chiếu. Đối chiếu cặp price/original, xác minh giá niêm yết thực trước khi chuyển sang list_price. Không tự biến giá cũ thành voucher hoặc viết lại đơn lịch sử.
+- Tách trạng thái chuẩn bị hàng, snapshot địa chỉ/email và giảm giá. Chuyển từ unique payment mỗi order sang nhiều lần thử với tối đa một lần chưa kết thúc và một phân bổ. Cập nhật đồng thời truy vấn đọc/hủy. Chuyển khóa outbox sang theo sự kiện và nguồn, bổ sung lời mời, ví và ràng buộc giữ lượt. Kiểm tra lịch sử cũ sau nâng cấp.
 
 ## 2. Quy trình thay schema
 
@@ -45,7 +52,7 @@ Không sửa/xóa migration lịch sử đã áp dụng. Không downgrade mù đ
 ## 4. Seed và dữ liệu mẫu
 
 - Seed theo ID/mã ổn định; chạy lặp không nhân đôi dữ liệu. Phân tách fixture test và seed demo.
-- Dùng dữ liệu giả lập: Customer/Admin demo, danh mục/brand, xe/phụ kiện, SKU, ảnh GCS hợp lệ, giá và tồn.
+- Tài khoản kiểm thử tách khỏi dữ liệu khách thật. Catalog dùng cho cửa hàng và demo phải theo [hướng dẫn nhập sản phẩm thật](catalog-data.md). Chỉ dùng fixture sản phẩm giả trong test cô lập.
 - Fixture kiểm thử giá A–G theo AT-01–AT-08 trong business-processes.md; không hardcode fixture thành logic chatbot.
 - Seed account lấy mật khẩu từ secret/cấu hình riêng, không commit mật khẩu thật. Không ghi đè giao dịch/tồn hoặc tài khoản do thành viên đã tạo khi seed lại.
 - Backup trước migrate shared/demo; thử restore sang DB khác, không ghi đè môi trường đang chạy.

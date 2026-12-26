@@ -10,6 +10,7 @@ ADR ghi lý do lựa chọn kiến trúc, phương án thay thế và hệ quả
 | [0004](0004-session-based-authentication.md) | Session-based Authentication | Proposed |
 | [0005](0005-serverless-integrations.md) | Stripe và Mailtrap qua Serverless | Accepted |
 | [0006](0006-shared-ai-inference.md) | Hai chatbot dùng chung AI inference | Accepted |
+| [0007](0007-staff-and-vouchers.md) | Vai trò Staff và voucher theo đợt | Accepted |
 
 ## Quy ước
 
