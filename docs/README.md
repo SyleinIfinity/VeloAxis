@@ -2,6 +2,10 @@
 
 Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng Hai Bánh.
 
+## Thiết kế ngày 26/12/2026
+
+Phạm vi triển khai tiếp theo gồm [quyền User, Staff, Admin và voucher](requirements/roles-and-vouchers.md), [chuẩn hóa DB & voucher của Khánh](team/mission/04-phan-van-khanh.md), [API & trang Khuyến mãi của Định](team/mission/04-vo-hoang-dinh.md), [API Sản phẩm & nối FE của Dũng](team/mission/04-huynh-minh-dung.md), [Storefront và dữ liệu thật](development/catalog-data.md) cùng [thanh toán FastAPI và Stripe](architecture/integration-design.md#4-stripe-checkout). Đây là thiết kế đích. Các nhiệm vụ, báo cáo và mockup cũ phản ánh từng thời điểm.
+
 ## 1. Course
 
 | Tài liệu | Nội dung |
@@ -16,6 +20,7 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 |---|---|
 | [project-scope.md](requirements/project-scope.md) | Phạm vi dự án |
 | [functional-requirements.md](requirements/functional-requirements.md) | Yêu cầu chức năng |
+| [roles-and-vouchers.md](requirements/roles-and-vouchers.md) | Ma trận quyền, mời nhân viên, chương trình, phát hành và giữ lượt voucher |
 | [business-rules.md](requirements/business-rules.md) | Quy tắc nghiệp vụ |
 | [business-processes.md](requirements/business-processes.md) | Quy trình nghiệp vụ |
 | [non-functional-requirements.md](requirements/non-functional-requirements.md) | Yêu cầu phi chức năng |
@@ -44,6 +49,7 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 | [0004-session-based-authentication.md](adr/0004-session-based-authentication.md) | Chiến lược xác thực và quản lý phiên |
 | [0005-serverless-integrations.md](adr/0005-serverless-integrations.md) | Stripe và Mailtrap Serverless |
 | [0006-shared-ai-inference.md](adr/0006-shared-ai-inference.md) | AI inference dùng chung cho hai chatbot |
+| [0007-staff-and-vouchers.md](adr/0007-staff-and-vouchers.md) | Vai trò Staff và voucher theo đợt |
 
 ## 5. Design
 
@@ -52,7 +58,7 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 | [README.md](design/README.md) | Phạm vi UI/UX, trạng thái đề xuất và quy ước triển khai |
 | [design-system.md](design/design-system.md) | Nhận diện, màu sắc, typography, component và responsive |
 | [storefront-design.md](design/storefront-design.md) | Màn hình cửa hàng, tài khoản, checkout và User Chatbot |
-| [admin-design.md](design/admin-design.md) | 9 đường dẫn Admin, form sản phẩm, giá và kho theo SKU, xử lý đơn, Dashboard, trợ lý AI và ca thử local |
+| [admin-design.md](design/admin-design.md) | Admin và Staff, nhân viên, phân công đơn, SKU, kho và vận hành voucher |
 | [Danh mục mockup](design/README.md#2-danh-mục-mockup) | Bốn mẫu bố cục gồm Trang chủ, Xe đạp, Chi tiết xe đạp và Đăng nhập |
 
 ## 6. Development
@@ -63,6 +69,7 @@ Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng H
 | [coding-standards.md](development/coding-standards.md) | Quy chuẩn lập trình |
 | [git-workflow.md](development/git-workflow.md) | Quy trình làm việc với Git |
 | [database-migration.md](development/database-migration.md) | Quản lý migration và dữ liệu |
+| [catalog-data.md](development/catalog-data.md) | Bàn giao Storefront, nhập sản phẩm thật và thử Stripe Sandbox |
 | [deployment-guide.md](development/deployment-guide.md) | Quy trình triển khai hệ thống |
 
 ## 7. Other Documentation
@@ -73,14 +80,14 @@ Bổ sung theo tiến độ dự án.
 |---|---|
 | `testing/` | Kế hoạch, kịch bản và kết quả kiểm thử |
 | `team/` | Phân công frontend Storefront · [Huỳnh Minh Dũng](team/mission/01-huynh-minh-dung.md) · [Võ Hoàng Định](team/mission/01-vo-hoang-dinh.md) |
-| `team/` | Đăng nhập, đăng ký (FE + BE) và hồ sơ tài khoản · [Huỳnh Minh Dũng · 03](team/mission/03-huynh-minh-dung.md) |
-| `team/` | Hoàn thiện trang tài khoản & backend (địa chỉ, đơn hàng, yêu thích) · [Võ Hoàng Định · 03](team/mission/03-vo-hoang-dinh.md) |
+| `team/` | Đăng nhập, đăng ký (FE + BE), hồ sơ và API sản phẩm · [Huỳnh Minh Dũng · 03](team/mission/03-huynh-minh-dung.md) · [04 (API Sản phẩm & nối FE)](team/mission/04-huynh-minh-dung.md) |
+| `team/` | Tài khoản, đơn hàng và khuyến mãi · [Võ Hoàng Định · 03](team/mission/03-vo-hoang-dinh.md) · [04 (API & trang Khuyến mãi)](team/mission/04-vo-hoang-dinh.md) |
 | `team/pages/` | Ảnh chụp giao diện mẫu tham chiếu từ bản lab (`01-home.png` – `21-admin-orders.png`) |
 | `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương · 01](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, Phụ kiện, Khuyến mãi, Giỏ hàng, Checkout)](team/mission/02-tran-nguyen-thanh-duong.md) |
 | `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin · 01](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) |
 | `team/` | Cơ sở dữ liệu & Chatbot RAG · [Nguyễn Thành Mạnh · 01](team/mission/01-nguyen-thanh-manh.md) · [02 (Chatbot bán hàng & Admin RAG)](team/mission/02-nguyen-thanh-manh.md) |
-| `team/` | Phân công frontend Admin · [Đỗ Thành An · 01](team/mission/01-do-thanh-an.md) · [02 (Gộp Danh mục & Thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Redesign Sản phẩm)](team/mission/03-do-thanh-an.md) · [04 (Redesign Đơn hàng)](team/mission/04-do-thanh-an.md) |
-| `team/` | Phân công Ollama và chatbot P0 · [Phan Văn Khánh](team/mission/01-phan-van-khanh.md) |
+| `team/` | Phân công Admin · [Đỗ Thành An · 01](team/mission/01-do-thanh-an.md) · [02 (Gộp Danh mục & Thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Redesign Sản phẩm)](team/mission/03-do-thanh-an.md) · [04 (Redesign Đơn hàng)](team/mission/04-do-thanh-an.md) |
+| `team/` | Hạ tầng, Cloud Run & CSDL · [Phan Văn Khánh · 01](team/mission/01-phan-van-khanh.md) · [02 (Mail Function)](team/mission/02-phan-van-khanh.md) · [03 (Stripe Functions)](team/mission/03-phan-van-khanh.md) · [04 (Chuẩn hóa DB & Voucher)](team/mission/04-phan-van-khanh.md) |
 | [`team/report/`](team/report/README.md) | Báo cáo từng nhiệm vụ theo [mẫu chung](team/report/README.md) · [Báo cáo 01 của Võ Hoàng Định](team/report/01-vo-hoang-dinh-rp.md) |
 | `report/` | Báo cáo đồ án cuối kỳ |
 

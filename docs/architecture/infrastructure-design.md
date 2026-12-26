@@ -4,7 +4,7 @@
 
 | Môi trường | App | Data | Provider |
 |---|---|---|---|
-| Shared dev | Local API/Web, API dev VPS nhận callback | Cloud SQL for PostgreSQL + dev bucket | Function dev, Stripe test, Mailtrap Sandbox |
+| Shared dev | Local API/Web, API dev VPS nhận callback | Cloud SQL for PostgreSQL + dev bucket | Function dev, Stripe test, [Mailtrap Live theo báo cáo Khánh 02](../team/report/02-phan-van-khanh-rp.md). Kiểm tra chế độ trước khi gọi |
 | Test/CI | Container, test runner | PostgreSQL tạm, mock hoặc test bucket | Mock/sandbox cô lập |
 | Demo | API VPS, frontend Cloud Run | PostgreSQL veloaxis_demo + demo bucket | Function/demo credentials riêng |
 
@@ -36,7 +36,7 @@ flowchart TD
     A --> G["GCS private"]
 ```
 
-- Web Cloud Run public, Nginx serve React build + SPA fallback; proxy /api/v1 tới private API, không expose /internal/v1. Local Vite dùng /api/v1. Proxy giữ host/scheme có kiểm soát cho callback/cookie.
+- Web Cloud Run public, Nginx serve React build + SPA fallback; proxy /api/v1 tới private API, không expose /internal/v1. Trên host API, tách riêng đường nhận sự kiện thanh toán theo [hướng dẫn triển khai](../development/deployment-guide.md). Local Vite dùng /api/v1. Proxy giữ host/scheme có kiểm soát cho callback/cookie.
 - Direct VPC egress từ Web và Webhook; private DNS + TLS Nginx (CA tin cậy), firewall giới hạn source subnet/service tags và port. Web API proxy chỉ cho API public/user/admin; internal listener/route riêng, kiểm tra service identity. FastAPI bind loopback sau Nginx.
 - BASE_URL browser = origin frontend + /api/v1; local = Vite proxy. Thành viên truy cập API qua SSH/IAP được cấp quyền hoặc HTTPS API có xác thực nếu được duyệt.
 - Kết nối trực tiếp Cloud SQL dev dùng Public IP, TCP `5432`, TLS và Authorized networks theo IPv4 `/32`. Cấp tài khoản riêng cho thành viên và tách role migrator, runtime, readonly. Thao tác DBeaver được ghi trong [Local Setup](../development/local-setup.md#4-kết-nối-postgresql-dev).
@@ -135,5 +135,5 @@ GitHub Actions check PR; Cloud Build sở hữu deploy web, pipeline khác khôn
 
 - Health liveness và readiness DB; theo dõi CPU/RAM/disk, request latency, lỗi, worker backlog, payment review, mail unknown, AI latency/quota.
 - Backup DB định kỳ, đề xuất mỗi ngày + trước migration; mã hóa, bucket backup độc lập quyền, retention 7 ngày dev/14 ngày demo đề xuất; thử restore sang DB riêng.
-- Kiểm tra điều kiện Google/Facebook, Stripe Sandbox VND/expires, Mailtrap Sandbox, VPC HTTPS, provider callback và AI benchmark trước chia việc. Kiểm chứng GCS theo [Local Setup](../development/local-setup.md#5-kết-nối-gcs-dev) và [Integration Design](integration-design.md#2-gcs).
+- Kiểm tra điều kiện Google/Facebook, Stripe Sandbox VND/expires, chế độ Mailtrap theo môi trường, VPC HTTPS, provider callback và AI benchmark trước chia việc. Kiểm chứng GCS theo [Local Setup](../development/local-setup.md#5-kết-nối-gcs-dev) và [Integration Design](integration-design.md#2-gcs).
 - Xác nhận trạng thái provision/deploy, cấu hình tài nguyên, region và chi phí trên GCP.

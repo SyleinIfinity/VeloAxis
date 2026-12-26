@@ -25,7 +25,7 @@ Làm trong `backend/app/integrations/ollama/` và `backend/app/modules/chatbot/`
   - Xác thực Cloud Run bằng Google ID token (lấy từ ADC hoặc `GOOGLE_APPLICATION_CREDENTIALS` trỏ `secret/veloaxis-build-dev.json` ở local; CI/unit test dùng mock, không gọi mạng thật).
   - Bắt buộc cấu hình timeout rõ ràng và fallback trả lời theo dữ liệu truy xuất được nếu Ollama chậm/lỗi.
 - **Tầng Retrieval / Tools chỉ đọc (KHÔNG cho model tự sinh SQL):**
-  - `tools/catalog.py`: truy vấn PostgreSQL có tham số hóa cho sản phẩm đang bán theo từ khóa, loại (`BIKE`/`ACCESSORY`), khoảng giá (ví dụ **10–20 triệu**), đang giảm giá (`sale_only`), màu sắc, kích cỡ và tồn khả dụng (`on_hand - reserved`).
+  - `tools/catalog.py`: truy vấn PostgreSQL có tham số hóa cho sản phẩm đang bán theo từ khóa, loại (`BIKE`/`ACCESSORY`), khoảng giá (ví dụ **10–20 triệu**), đang giảm giá (`has_voucher` theo [YC07](../../requirements/roles-and-vouchers.md#6-yc07-và-công-khai-ưu-đãi)), màu sắc, kích cỡ và tồn khả dụng (`on_hand - reserved`).
   - `tools/reporting.py` (chỉ Admin): đọc doanh thu đã thu, tổng đơn theo trạng thái, danh sách SKU tồn kho thấp.
 - **Lớp RAG + Kiểm soát phạm vi:**
   - Bước 1: Phân tích ý định câu hỏi (tư vấn sản phẩm, tìm giảm giá, lọc ngân sách 10–20tr, hỏi thêm lựa chọn, hay câu hỏi ngoài phạm vi).
@@ -53,7 +53,7 @@ Làm trong `backend/app/integrations/ollama/` và `backend/app/modules/chatbot/`
 ## 4. Nghiệm thu
 
 - Kiểm thử trên PostgreSQL cô lập (mock Ollama trong CI):
-  - Hỏi *"tìm sản phẩm giảm giá"* → trả đúng SKU đang giảm giá trong DB, giá khớp 100%.
+  - Hỏi *"tìm sản phẩm giảm giá"* → trả đúng SKU có voucher công khai đang nhận, điều kiện và giá niêm yết khớp catalog. Không tự trừ giá hay lộ ưu đãi riêng.
   - Hỏi *"xe đạp từ 10 đến 20 triệu"* → chỉ trả xe đạp trong đúng khoảng giá.
   - Hỏi thêm lựa chọn → trả ≥ 2 sản phẩm; hỏi ngoài phạm vi → từ chối lịch sự.
   - Customer/Guest gọi endpoint Admin chatbot → bị chặn `401`/`403`.

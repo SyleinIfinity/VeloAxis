@@ -1,6 +1,6 @@
 # VeloAxis — Project Scope
 
-**Phiên bản:** 0.2 · Cấu trúc đã chốt, chính sách nghiệp vụ chờ duyệt\
+**Phiên bản 0.3 · 26/12/2026** · Thiết kế đích cho các nhiệm vụ tiếp theo. [Ma trận quyền, nhân sự và voucher](roles-and-vouchers.md) quy định phạm vi giữa các vai trò.
 **Đề tài:** Website bán xe đạp và phụ kiện\
 **Nhóm:** Băng Đảng Hai Bánh
 
@@ -24,7 +24,8 @@ Xây dựng cửa hàng trực tuyến bán xe đạp và phụ kiện, hỗ tr�
 |---|---|
 | Visitor | Xem, tìm kiếm sản phẩm, sử dụng User Chatbot |
 | Customer | Quyền Visitor, quản lý hồ sơ, đặt hàng, thanh toán, theo dõi đơn cá nhân |
-| [Admin](../design/admin-design.md) | Quản lý danh mục, hãng, mẫu, ảnh, giá và tồn theo SKU. Xử lý đơn, theo dõi thanh toán và email, tra cứu Dashboard và trợ lý AI. |
+| Staff | Xử lý đơn được giao, tra cứu kho và quản lý vận hành các đợt voucher được phân công. |
+| [Admin](../design/admin-design.md) | Quản lý nhân viên, catalog, giá niêm yết, tồn, đơn, phát hành voucher, chọn khách thân thiết, báo cáo và trợ lý quản trị. |
 | Google, Facebook | Xác thực danh tính |
 | Stripe | Xử lý thanh toán |
 | Mailtrap | Tiếp nhận email |
@@ -44,20 +45,23 @@ Xây dựng cửa hàng trực tuyến bán xe đạp và phụ kiện, hỗ tr�
 
 ## 4. Phạm vi
 
+Giữ nguyên tiêu chí giảng viên. Với YC07, nhóm dùng [ưu đãi qua voucher công khai](roles-and-vouchers.md#6-yc07-và-công-khai-ưu-đãi). COD ở bản xem trước nhiệm vụ 04 của An là luồng tương thích, đợt FastAPI này ưu tiên Stripe Sandbox.
+
 P0 là bản nghiệm thu cơ sở (YC và nền tảng VeloAxis), P1 là bổ sung sau P0, P2 là mở rộng ngoài bản cơ sở. Các mức ưu tiên là đề xuất của nhóm, không phải toàn bộ yêu cầu giảng viên.
 
 | Phân hệ | P0 | P1 |
 |---|---|---|
-| Tài khoản | Login/logout, Google/Facebook, phân quyền, hồ sơ, avatar, bổ sung email xác minh khi cần | Đăng ký thường, đổi/reset mật khẩu, liên kết tài khoản |
-| Catalog | Danh mục, hãng, Product/SKU, thông số, ảnh, giá, giảm giá, tồn, ẩn/hiện | So sánh và bộ lọc nâng cao |
+| Tài khoản | Đăng nhập, đăng xuất, đăng ký User, Google/Facebook, trạng thái phiên, hồ sơ, địa chỉ, quyền và lời mời Staff qua Gmail | Mở rộng quản lý danh tính |
+| Catalog | Danh mục, hãng, xe/phụ kiện có nguồn thật, SKU, ảnh, giá niêm yết, tồn, ẩn/hiện | So sánh và lọc nâng cao |
+| Voucher | Nháp tái sử dụng, phát hành công khai hoặc tặng qua Gmail, vận hành theo quyền, ví và áp tại checkout | Mở rộng quy tắc |
 | Mua sắm | Tìm kiếm, chi tiết, Buy Now, thông tin nhận hàng | Giỏ nhiều SKU |
 | Đơn hàng | Checkout, giữ tồn, theo dõi, hủy trước thanh toán, giao hàng | Đổi trả sau thanh toán nếu duyệt |
 | Payment | Stripe Sandbox, xác nhận và đối soát, retry | Hoàn tiền nếu duyệt |
-| Email | Mailtrap Sandbox, xác nhận đơn, xác minh email bổ sung | Email đăng ký/reset/giao hàng, Live Sending |
+| Email | Mailtrap, xác nhận đơn, xác minh, mời Staff và tặng voucher qua Gmail | Thông báo bổ sung |
 | User Chatbot | Tìm theo giá, giảm giá, tư vấn cơ bản | So sánh, bảng cỡ, tương thích |
 | Admin Chatbot | Catalog, tồn, đơn và tổng thu | Audit catalog, thống kê payment/email |
 
-Ngoài phạm vi cơ sở: marketplace, nhiều kho, COD, trả góp, voucher, tích điểm, tích hợp hãng vận chuyển, đổi trả/hoàn tiền tự động, AI tự giao dịch, RAG/pgvector khi chưa có nhu cầu thực tế.
+Ngoài phạm vi cơ sở: marketplace, nhiều kho, COD vận hành, trả góp, tích điểm, tích hợp hãng vận chuyển, đổi trả/hoàn tiền tự động, AI tự giao dịch, RAG/pgvector khi chưa có nhu cầu thực tế.
 
 ## 5. Ràng buộc công nghệ đã chọn
 
@@ -65,7 +69,7 @@ Ngoài phạm vi cơ sở: marketplace, nhiều kho, COD, trả góp, voucher, t
 |---|---|
 | Repository | Monorepo; Modular Monolith + Serverless |
 | Backend | FastAPI trên Compute Engine, systemd + Nginx |
-| Frontend | React.js, Customer và Admin chung ứng dụng; Cloud Run từ repository |
+| Frontend | React.js, Customer, Staff và Admin chung ứng dụng; Cloud Run từ repository |
 | Database | PostgreSQL; chuẩn bị DB dev cloud từ đầu |
 | Media | Google Cloud Storage; GCS dev dùng chung từ đầu |
 | Tích hợp | Stripe, Mailtrap qua Google Cloud serverless |
@@ -74,16 +78,16 @@ Ngoài phạm vi cơ sở: marketplace, nhiều kho, COD, trả góp, voucher, t
 
 ## 6. Chính sách chờ duyệt
 
-Các quy tắc ở bản 0.2 sử dụng các phương án dưới đây để nhất quán; chưa mặc định nhóm đã duyệt từng chính sách.
+Các quy tắc ở bản 0.3 sử dụng các phương án dưới đây để nhất quán; chưa mặc định nhóm đã duyệt từng chính sách.
 
 | Hạng mục | Phương án đề xuất |
 |---|---|
-| Tài khoản | Seed Customer/Admin cho P0; bổ sung email xác minh bằng Sandbox đối với tài khoản test khi cần; chưa cam kết email thật |
+| Tài khoản | Admin khởi tạo riêng, đăng ký chỉ tạo Customer, Staff do Admin mời. Test dùng danh tính cô lập |
 | Mua sắm | Buy Now P0, giỏ hàng P1, chung Checkout |
 | Catalog | Product + SKU; thuộc tính theo loại; ẩn/ngừng bán để bảo toàn lịch sử |
-| Giá | VND nguyên, một mức giảm/SKU, có thể đặt lịch |
-| Kho | Một kho, giữ tồn khi tạo đơn; mục tiêu 30 phút, kiểm chứng với Stripe trước khi chốt |
-| Chi phí | Miễn phí giao hàng trong demo, không coupon hoặc VAT tính riêng |
+| Giá | Chỉ giảm qua voucher. Đề xuất một voucher mỗi đơn và một lượt nhận mỗi khách mỗi đợt |
+| Kho | Một kho, giữ từ khi tạo đơn. Đề xuất 35 phút gồm thời gian mở phiên Stripe, luôn đối soát trước khi nhả |
+| Chi phí | Phí giao hàng demo 0, không tính riêng VAT. Kiểm tra hạn mức thanh toán sau giảm |
 | Đơn | Hủy/hết hạn an toàn trước thu; xử lý ngoại lệ thu muộn/thu trùng thủ công trong Sandbox |
 | Ảnh | GCS private; ảnh catalog đọc có kiểm soát, avatar theo quyền |
 | Email | Một yêu cầu xác nhận sau khoản thu hợp lệ; tối đa 3 lần gọi với lỗi tạm thời, không retry mù kết quả chưa rõ |

@@ -25,7 +25,7 @@ Trong [giao diện quản trị](../design/admin-design.md#5-tổng-quan-và-tr�
 
 | Scope | Tool | Input | Output |
 |---|---|---|---|
-| USER P0 | search_products | q,kind,category,brand,price_min/max,sale_only,in_stock,color,size,page,sort | SKU/mẫu công khai, giá hiệu lực, còn/hết, link |
+| USER P0 | search_products | q,kind,category,brand,price_min/max,has_voucher,in_stock,color,size,page,sort | SKU/mẫu công khai, giá niêm yết, còn/hết, link |
 | USER P0 | get_product | product_id,variant_id? | Thông số/giá/ảnh đã xác minh |
 | USER P0 | recommend_bikes | usage,terrain,budget,height?,filters | Tối đa 3 gợi ý và lý do có căn cứ |
 | USER P1 | compare_products | 2–3 variant_ids,fields | So sánh cùng đơn vị |
@@ -40,7 +40,7 @@ User chỉ thấy dữ liệu công khai và trạng thái còn/hết, Admin ở
 
 ## 3. Dữ liệu và trả lời
 
-- Filter mọi điều kiện cùng SKU, active category/product/variant, giá hiệu lực cùng BP-05. Khoảng 10–20 triệu gồm cả hai cận; hỏi xe chỉ BICYCLE; hỏi giảm giá tất cả loại.
+- Filter mọi điều kiện cùng SKU, active category/product/variant, giá niêm yết cùng BP-05. Khoảng 10–20 triệu gồm cả hai cận; hỏi xe chỉ BIKE; hỏi giảm giá tra cả hai loại theo [quy tắc voucher công khai YC07](../requirements/roles-and-vouchers.md#6-yc07-và-công-khai-ưu-đãi). Staff chỉ dùng kênh công khai. Không truy vấn ví hoặc danh sách khách thân thiết, không tự nhận hoặc áp mã.
 - Catalog cập nhật đọc lại tại mỗi lượt, không dùng text prompt/cache/vector làm nguồn giá. Context lưu bộ lọc và thứ tự SKU đã hiển thị; hỏi tiếp “chiếc thứ hai” đọc lại đúng ID.
 - Admin đếm mẫu khác SKU, đơn khác attempt; tổng thu đúng một đơn có khoản phân bổ hợp lệ, theo paid_at, kỳ Asia/Ho_Chi_Minh; tiền hàng và phí giao tách biệt.
 - DB lỗi không báo hết hàng/tổng 0; AI lỗi chỉ dùng kết quả SQL dự phòng nếu đã xác định đúng intent và quyền, nếu chưa rõ hỏi lại.

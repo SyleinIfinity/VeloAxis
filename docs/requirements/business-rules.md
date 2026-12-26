@@ -1,4 +1,4 @@
-# Business Rules — v0.2
+# Business Rules — v0.3
 
 Quy tắc áp dụng cho phạm vi và chính sách đề xuất tại [Project Scope](project-scope.md). P1 chỉ áp dụng khi chức năng tương ứng được duyệt.
 
@@ -8,7 +8,7 @@ Quy tắc áp dụng cho phạm vi và chính sách đề xuất tại [Project 
 |---|---|
 | BR-A01 | Một tài khoản hỗ trợ nhiều phương thức xác thực. Username duy nhất sau chuẩn hóa; danh tính social duy nhất theo cặp provider + định danh ổn định. |
 | BR-A02 | Không tự liên kết vì trùng email; cần chứng minh quyền sở hữu tài khoản trước khi liên kết. |
-| BR-A03 | Customer/Admin có quyền riêng; Visitor chưa đăng nhập. Không tự cấp quyền Admin. |
+| BR-A03 | [Customer, Staff, Admin](roles-and-vouchers.md) có phạm vi riêng. Visitor chưa đăng nhập. Đăng ký thường và social chỉ tạo Customer. |
 | BR-A04 | Chỉ tài khoản hoạt động được sử dụng phiên; logout chấm dứt phiên tương ứng, quyền được kiểm tra mỗi yêu cầu. |
 | BR-A05 | Customer chỉ xem/sửa hồ sơ, đơn và hội thoại của mình theo quyền được cấp. |
 | BR-A06 | Checkout yêu cầu login, email nhận thư đã xác minh và đủ tên, điện thoại, địa chỉ người nhận. Sandbox chỉ kiểm chứng luồng với tài khoản test; không chứng minh giao email thật. |
@@ -53,10 +53,10 @@ Chuẩn hóa đơn vị; thông số chưa biết phải đánh dấu chưa xác
 | ID | Quy tắc |
 |---|---|
 | BR-G01 | Giá theo SKU, nguyên VND; giá niêm yết > 0. |
-| BR-G02 | 0 < giá giảm < giá niêm yết; tối đa một mức giảm/SKU tại cùng thời điểm, không cộng dồn. |
-| BR-G03 | Giảm ngay không giới hạn hoặc lịch đủ hai mốc, bắt đầu < kết thúc; hiệu lực trong [bắt đầu, kết thúc). Ngoài thời hạn dùng giá niêm yết. |
-| BR-G04 | Storefront, giỏ, Checkout và chatbot dùng cùng giá hiệu lực. Mẫu nhiều mức giá hiển thị khoảng giá hoặc “từ”; mua dùng đúng SKU. |
-| BR-G05 | Từ A đến B gồm hai cận; dưới B loại B; tối đa B gồm B. Tỷ lệ giảm chỉ làm tròn khi hiển thị. |
+| BR-G02 | Chỉ Admin sửa giá niêm yết theo SKU có ghi lịch sử. Ưu đãi chỉ qua [chương trình và đợt voucher](roles-and-vouchers.md), không nhập giá khuyến mãi hay lịch giảm trên SKU. |
+| BR-G03 | Chỉ Admin phát hành. Lưu nháp không cấp lượt. Tách đợt công khai khỏi đợt tặng riêng và tách lịch sử giữa các lần tái sử dụng. |
+| BR-G04 | Catalog, giỏ và chatbot hiển thị giá niêm yết của SKU khớp cùng điều kiện. Tổng sau voucher chỉ do FastAPI tính khi báo giá và xác nhận đơn. |
+| BR-G05 | Khoảng giá gồm hai cận. Tính tiền, làm tròn và điều kiện dùng theo [BP-09](roles-and-vouchers.md). |
 | BR-G06 | Giá đã chốt của đơn còn hiệu lực/lịch sử không thay đổi khi sửa catalog. |
 
 ## 5. Tồn kho
@@ -77,7 +77,7 @@ Chuẩn hóa đơn vị; thông số chưa biết phải đánh dấu chưa xác
 |---|---|
 | BR-O01 | Buy Now và giỏ dùng chung Checkout; mỗi dòng có SKU, số lượng nguyên dương. |
 | BR-O02 | Kiểm tra trạng thái, giá, tồn ngay khi tạo đơn; thay đổi giá yêu cầu xác nhận lại; mặt hàng không đủ điều kiện thì từ chối. |
-| BR-O03 | Tiền hàng = Σ(số lượng × giá đơn vị đã chốt). Tổng = tiền hàng + phí giao hàng; demo đề xuất phí 0, không coupon/VAT riêng. Không tin tổng client. |
+| BR-O03 | Tiền hàng = Σ(số lượng × giá đơn vị đã chốt). Tổng = tiền hàng − giảm voucher + phí giao hàng. Demo đề xuất phí 0. Không tin tổng client. |
 | BR-O04 | Đơn thuộc một Customer, có ít nhất một dòng; lưu mã, tên/SKU/cấu hình, giá, số lượng, tổng, người nhận, địa chỉ, email và thời điểm theo snapshot. |
 | BR-O05 | Yêu cầu tạo đơn lặp không tạo đơn/giữ tồn ngoài ý muốn. Không sửa dòng hoặc giá khi đang thanh toán. |
 | BR-O06 | Chỉ khoản thu đối soát hợp lệ xác nhận đơn; Admin không tự đánh dấu đã thu. |
@@ -151,7 +151,7 @@ Khoản thu thật nhưng chưa phân bổ hợp lệ vào đơn vẫn phải đ
 |---|---|
 | BR-R01 | Phân biệt số mẫu, SKU, đơn, attempt và yêu cầu mail/lượt gửi. |
 | BR-R02 | Tổng thu tính đúng một lần mỗi đơn có khoản thu phân bổ hợp lệ theo thời điểm thu; không tính đơn chưa thu hoặc khoản bất thường chưa phân bổ. |
-| BR-R03 | Tổng thu trước hoàn tiền không phải lợi nhuận/doanh thu thuần; tách tiền hàng và phí giao. |
+| BR-R03 | Tổng thu trước hoàn tiền không phải lợi nhuận/doanh thu thuần; tách tiền hàng, giảm voucher và phí giao. |
 | BR-R04 | Múi giờ Asia/Ho_Chi_Minh, tuần bắt đầu thứ Hai; kỳ [từ, đến). Phân biệt thời điểm tạo đơn, chuyển trạng thái, thanh toán. |
 | BR-R05 | Dashboard và Admin Chatbot dùng cùng quy tắc; tách Sandbox/live, không gọi provider_accepted là delivered. |
 
@@ -159,7 +159,7 @@ Khoản thu thật nhưng chưa phân bổ hợp lệ vào đơn vẫn phải đ
 
 | ID | Quy tắc |
 |---|---|
-| BR-X01 | Tạo đơn và giữ tồn thành công cùng nhau hoặc không thực hiện cả hai. |
-| BR-X02 | Ghi nhận khoản thu phân bổ hợp lệ, xác nhận đơn, tiêu thụ giữ tồn và tạo yêu cầu email nhất quán; không ghi nhận hoàn tất xử lý webhook trước khi commit. |
+| BR-X01 | Tạo đơn, giữ tồn và giữ voucher nếu có thành công cùng nhau hoặc không thực hiện cả hai. |
+| BR-X02 | Ghi nhận khoản thu phân bổ hợp lệ, xác nhận đơn, tiêu thụ giữ tồn, ghi dùng voucher và tạo yêu cầu email nhất quán; không ghi nhận hoàn tất xử lý webhook trước khi commit. |
 | BR-X03 | Giao hàng và hoàn tất không trừ tồn lần hai. |
 | BR-X04 | Sửa sản phẩm, giá, hồ sơ hoặc địa chỉ không làm thay đổi lịch sử giao dịch. |

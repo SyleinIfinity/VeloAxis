@@ -4,7 +4,7 @@
 
 ## Context
 
-Một React SPA phục vụ Customer/Admin; cần đăng nhập thường, Google/Facebook, đăng xuất và thu hồi quyền nhất quán.
+Một React SPA phục vụ Customer, Staff và Admin. Khách có đăng nhập thường và Google/Facebook. Staff kích hoạt qua [lời mời](../requirements/roles-and-vouchers.md), sau đó dùng tài khoản làm việc. Cần đăng xuất và thu hồi quyền nhất quán.
 
 ## Decision
 

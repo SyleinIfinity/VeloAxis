@@ -17,7 +17,7 @@ Các ngưỡng đo dưới đây là mục tiêu đề xuất, chưa kiểm ch�
 | ID | Yêu cầu |
 |---|---|
 | NFR-06 | Không oversell, thu sai tiền hoặc ghi nhận trùng; kiểm thử đồng thời và yêu cầu lặp. |
-| NFR-07 | Quy tắc giá, tồn, đơn, payment và báo cáo nhất quán giữa chức năng. |
+| NFR-07 | Quy tắc giá, voucher, tồn, đơn, payment và báo cáo nhất quán giữa chức năng. |
 | NFR-08 | Lỗi tích hợp có thể đối soát/khôi phục; retry hữu hạn, trạng thái lỗi rõ. |
 
 ## 3. Hiệu năng và media
@@ -37,7 +37,7 @@ AI tham khảo: context 4096, output tối đa 512 token, tối đa 2 vòng côn
 |---|---|
 | NFR-13 | Tiếng Việt, VND, desktop/mobile; hỗ trợ bàn phím, label, focus và tương phản. |
 | NFR-14 | Loading/empty/error rõ; báo lỗi form và giá/tồn thay đổi. |
-| NFR-15 | React chung Customer/Admin, điều hướng và quyền riêng. |
+| NFR-15 | React chung Customer/Staff/Admin, điều hướng và quyền riêng. |
 
 ## 5. Bảo trì
 
@@ -67,3 +67,9 @@ AI tham khảo: context 4096, output tối đa 512 token, tối đa 2 vòng côn
 - Cloud Run AI: RAM, cold/warm latency, độ đúng tool/intent, timeout và chi phí; không giả định free tier/credit đủ.
 - Frontend: BASE_URL HTTPS truy cập được từ browser.
 - Nghiệm thu: thu bằng chứng UI, Stripe test, Mailtrap inbox và chatbot theo ca kiểm thử tại [business-processes.md](business-processes.md).
+
+### Kiểm tra bổ sung cho nhân sự và voucher
+
+- Chạy kiểm thử quyền cho mọi vai trò, gồm chi tiết không thuộc phạm vi và phiên đã bị thu hồi. Che địa chỉ email trong danh sách vận hành, lọc thông tin kích hoạt khỏi log.
+- Kiểm thử tranh chấp ở lượt nhận cuối, hai đơn cùng voucher và đối soát song song. Theo dõi sai lệch giữa số lượt cấp, giữ, dùng, trả cùng tồn kho và khoản thu.
+- Bản nghiệm thu dùng API kết nối PostgreSQL và catalog có nguồn kiểm chứng. Test CI dùng dữ liệu cô lập, không gửi ra Gmail thật.

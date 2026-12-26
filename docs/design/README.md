@@ -1,16 +1,16 @@
 # VeloAxis — UI/UX Design
 
-**Phiên bản:** 0.2 — Đề xuất thiết kế, chờ duyệt.
+**Phiên bản:** 0.3 — Thiết kế đích, xem [quyền theo vai trò](../requirements/roles-and-vouchers.md).
 
 ## 1. Phạm vi
 
-VeloAxis sử dụng một ứng dụng React cho Storefront và Admin, chung nhận diện thương hiệu nhưng tách bố cục theo vai trò.
+VeloAxis sử dụng một ứng dụng React cho Storefront, Staff và Admin, chung nhận diện thương hiệu nhưng tách bố cục theo vai trò.
 
 | Tài liệu | Nội dung |
 |---|---|
 | [design-system.md](design-system.md) | Nhận diện, design tokens, component, responsive |
 | [storefront-design.md](storefront-design.md) | Trang công khai, tài khoản, checkout, User Chatbot |
-| [admin-design.md](admin-design.md) | 9 đường dẫn Admin, form sản phẩm 5 tab, đơn hàng, Dashboard, trợ lý AI và nghiệm thu local |
+| [admin-design.md](admin-design.md) | Admin và Staff, danh sách và chi tiết, nhân sự, voucher, đơn hàng, Dashboard và trợ lý AI |
 
 ## 2. Danh mục mockup
 
@@ -26,6 +26,6 @@ Bốn ảnh trên dành cho Storefront. Với Admin, dùng [đặc tả màn hì
 ## 3. Quy ước triển khai
 
 - Mockup là tham chiếu bố cục, không phải nguồn yêu cầu hay dữ liệu thật.
-- Ưu tiên P0; không tự bổ sung wishlist, đánh giá, sổ địa chỉ, voucher hoặc hoàn tiền từ hình mẫu.
+- Ưu tiên P0; không tự bổ sung đánh giá hoặc hoàn tiền từ hình mẫu.
 - Bản local dùng dữ liệu mẫu nhất quán để thử thao tác. Khi tích hợp, lấy giá, tồn, số liệu, trạng thái và quyền từ hệ thống theo requirements. Ghi rõ phần mô phỏng trong báo cáo.
 - Khi có xung đột: [requirements](../requirements/project-scope.md) → [architecture](../architecture/frontend-architecture.md) → tài liệu design → mockup. Thay đổi nghiệp vụ phải được duyệt riêng.
