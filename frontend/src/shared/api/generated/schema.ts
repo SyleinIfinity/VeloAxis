@@ -1,6 +1,231 @@
 // Generated from contracts/openapi/openapi.json. Do not edit.
 
 export interface paths {
+    "/api/v1/admin/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Brands */
+        get: operations["admin_brands_api_v1_admin_brands_get"];
+        put?: never;
+        /** Create Brand */
+        post: operations["create_brand_api_v1_admin_brands_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/brands/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Brand */
+        patch: operations["update_brand_api_v1_admin_brands__id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Categories */
+        get: operations["admin_categories_api_v1_admin_categories_get"];
+        put?: never;
+        /** Create Category */
+        post: operations["create_category_api_v1_admin_categories_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Category */
+        patch: operations["update_category_api_v1_admin_categories__id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Products */
+        get: operations["admin_products_api_v1_admin_products_get"];
+        put?: never;
+        /** Create Product */
+        post: operations["create_product_api_v1_admin_products_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Product */
+        get: operations["admin_product_api_v1_admin_products__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Product */
+        patch: operations["update_product_api_v1_admin_products__id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}/discontinue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Discontinue */
+        post: operations["discontinue_api_v1_admin_products__id__discontinue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide */
+        post: operations["hide_api_v1_admin_products__id__hide_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}/images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace Images */
+        put: operations["replace_images_api_v1_admin_products__id__images_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish */
+        post: operations["publish_api_v1_admin_products__id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Variant */
+        post: operations["create_variant_api_v1_admin_products__id__variants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Variant */
+        patch: operations["update_variant_api_v1_admin_variants__id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/variants/{id}/stock-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adjust Stock */
+        post: operations["adjust_stock_api_v1_admin_variants__id__stock_adjustments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -146,6 +371,40 @@ export interface paths {
         };
         /** Oauth Callback */
         get: operations["oauthCallback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/brands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Brands */
+        get: operations["brands_api_v1_brands_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Categories */
+        get: operations["categories_api_v1_categories_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -396,6 +655,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/{asset_id}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog Media */
+        get: operations["catalog_media_api_v1_media__asset_id__url_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders": {
         parameters: {
             query?: never;
@@ -447,6 +723,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Products */
+        get: operations["products_api_v1_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Product */
+        get: operations["product_api_v1_products__slug__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/variants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Variants */
+        get: operations["variants_api_v1_variants_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -485,6 +812,112 @@ export interface components {
             /** Ward Code */
             ward_code: string;
         };
+        /** AdminImage */
+        AdminImage: {
+            /** Alt Text */
+            alt_text: string | null;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /** Is Primary */
+            is_primary: boolean;
+            /** Sort Order */
+            sort_order: number;
+            /** Url */
+            url: string;
+            /** Variant Id */
+            variant_id: string | null;
+        };
+        /** AdminPage */
+        AdminPage: {
+            /** Items */
+            items: components["schemas"]["AdminProduct"][];
+            /** Page */
+            page: number;
+            /** Pages */
+            pages: number;
+            /** Total */
+            total: number;
+        };
+        /** AdminProduct */
+        AdminProduct: {
+            /** Available */
+            available: number;
+            /** Brand */
+            brand: string | null;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: string;
+            /** Images */
+            images: components["schemas"]["AdminImage"][];
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Model Name */
+            model_name: string | null;
+            /** Model Year */
+            model_year: number | null;
+            /** Name */
+            name: string;
+            /** On Hand */
+            on_hand: number;
+            /** Reserved */
+            reserved: number;
+            /** Short Description */
+            short_description: string | null;
+            /** Sku Count */
+            sku_count: number;
+            /** Slug */
+            slug: string;
+            source_info: components["schemas"]["JsonValue"];
+            specs: components["schemas"]["JsonValue"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "ACTIVE" | "HIDDEN" | "DISCONTINUED";
+            /** Variants */
+            variants: components["schemas"]["AdminVariant"][];
+            /** Version */
+            version: number;
+            /** Warranty Months */
+            warranty_months: number | null;
+        };
+        /** AdminVariant */
+        AdminVariant: {
+            /** Available */
+            available: number;
+            /** Color */
+            color: string;
+            /** Id */
+            id: string;
+            /** List Price */
+            list_price: number;
+            /** On Hand */
+            on_hand: number;
+            option_values: components["schemas"]["JsonValue"];
+            /** Reserved */
+            reserved: number;
+            /** Size */
+            size: string;
+            /** Sku */
+            sku: string;
+            specs: components["schemas"]["JsonValue"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ACTIVE" | "HIDDEN" | "DISCONTINUED";
+            /** Version */
+            version: number;
+        };
         /** AuthMessage */
         AuthMessage: {
             /** Message */
@@ -496,6 +929,244 @@ export interface components {
             facebook: boolean;
             /** Google */
             google: boolean;
+        };
+        /** Brand */
+        Brand: {
+            /** Country */
+            country: string | null;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Image */
+            image: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Logo Asset Id */
+            logo_asset_id: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Version */
+            version: number;
+        };
+        /** BrandCreate */
+        BrandCreate: {
+            /** Country */
+            country?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /** Logo Asset Id */
+            logo_asset_id?: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /** BrandPatch */
+        BrandPatch: {
+            /** Country */
+            country?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Logo Asset Id */
+            logo_asset_id?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /** Version */
+            version: number;
+        };
+        /** CatalogDetail */
+        CatalogDetail: {
+            /** Brand */
+            brand: string | null;
+            /** Brand Id */
+            brand_id: string | null;
+            /** Category */
+            category: string;
+            /** Category Name */
+            category_name: string;
+            /** Description */
+            description: string;
+            /** Has Voucher */
+            has_voucher: boolean;
+            /** Id */
+            id: string;
+            /** Images */
+            images: components["schemas"]["CatalogImage"][];
+            /** In Stock */
+            in_stock: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Matched Variant Ids */
+            matched_variant_ids: string[];
+            /** Name */
+            name: string;
+            /** Price Max */
+            price_max: number;
+            /** Price Min */
+            price_min: number;
+            /** Primary Image */
+            primary_image: string;
+            /** Slug */
+            slug: string;
+            specs: components["schemas"]["JsonValue"];
+            /** Variants */
+            variants: components["schemas"]["PublicVariant"][];
+            /** Warranty Months */
+            warranty_months: number | null;
+        };
+        /** CatalogImage */
+        CatalogImage: {
+            /** Alt Text */
+            alt_text: string | null;
+            /** Is Primary */
+            is_primary: boolean;
+            /** Url */
+            url: string;
+            /** Variant Id */
+            variant_id: string | null;
+        };
+        /** CatalogItem */
+        CatalogItem: {
+            /** Brand */
+            brand: string | null;
+            /** Brand Id */
+            brand_id: string | null;
+            /** Category */
+            category: string;
+            /** Category Name */
+            category_name: string;
+            /** Has Voucher */
+            has_voucher: boolean;
+            /** Id */
+            id: string;
+            /** In Stock */
+            in_stock: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Matched Variant Ids */
+            matched_variant_ids: string[];
+            /** Name */
+            name: string;
+            /** Price Max */
+            price_max: number;
+            /** Price Min */
+            price_min: number;
+            /** Primary Image */
+            primary_image: string;
+            /** Slug */
+            slug: string;
+            /** Variants */
+            variants: components["schemas"]["PublicVariant"][];
+        };
+        /** CatalogPage */
+        CatalogPage: {
+            /** Items */
+            items: components["schemas"]["CatalogItem"][];
+            /** Page */
+            page: number;
+            /** Pages */
+            pages: number;
+            /** Total */
+            total: number;
+        };
+        /** Category */
+        Category: {
+            /** Cover */
+            cover: string | null;
+            /** Description */
+            description: string | null;
+            /** Id */
+            id: string;
+            /** Image */
+            image: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Slug */
+            slug: string;
+            /** Sort Order */
+            sort_order: number;
+            /** Version */
+            version: number;
+        };
+        /** CategoryCreate */
+        CategoryCreate: {
+            /** Cover */
+            cover?: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Slug */
+            slug: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+        };
+        /** CategoryPatch */
+        CategoryPatch: {
+            /** Cover */
+            cover?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Name */
+            name?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Version */
+            version: number;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -572,12 +1243,61 @@ export interface components {
              */
             status: "ok" | "unavailable";
         };
+        /** ImageAssignment */
+        ImageAssignment: {
+            /**
+             * Alt Text
+             * @default
+             */
+            alt_text: string;
+            /**
+             * Asset Id
+             * Format: uuid
+             */
+            asset_id: string;
+            /**
+             * Is Primary
+             * @default false
+             */
+            is_primary: boolean;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Variant Id */
+            variant_id?: string | null;
+        };
+        /** Inventory */
+        Inventory: {
+            /** Available */
+            available: number;
+            /** Id */
+            id: string;
+            /** On Hand */
+            on_hand: number;
+            /** Reserved */
+            reserved: number;
+            /** Version */
+            version: number;
+        };
+        JsonValue: unknown;
         /** LoginRequest */
         LoginRequest: {
             /** Password */
             password: string;
             /** Username */
             username: string;
+        };
+        /** MediaURL */
+        MediaURL: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Url */
+            url: string;
         };
         /** OrderDTO */
         OrderDTO: {
@@ -691,6 +1411,66 @@ export interface components {
             /** Otp Code */
             otp_code: string;
         };
+        /** ProductCreate */
+        ProductCreate: {
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Category Id */
+            category_id: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Model Name */
+            model_name?: string | null;
+            /** Model Year */
+            model_year?: number | null;
+            /** Name */
+            name: string;
+            /** Short Description */
+            short_description?: string | null;
+            /** Slug */
+            slug: string;
+            /** Specs */
+            specs?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /** Warranty Months */
+            warranty_months?: number | null;
+        };
+        /** ProductPatch */
+        ProductPatch: {
+            /** Brand Id */
+            brand_id?: string | null;
+            /** Category Id */
+            category_id?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Model Name */
+            model_name?: string | null;
+            /** Model Year */
+            model_year?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Short Description */
+            short_description?: string | null;
+            /** Slug */
+            slug?: string | null;
+            /** Specs */
+            specs?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Version */
+            version: number;
+            /** Warranty Months */
+            warranty_months?: number | null;
+        };
         /** Province */
         Province: {
             /** Code */
@@ -699,6 +1479,60 @@ export interface components {
             name: string;
             /** Wards */
             wards: components["schemas"]["Ward"][];
+        };
+        /** PublicBrand */
+        PublicBrand: {
+            /** Country */
+            country: string | null;
+            /** Id */
+            id: string;
+            /** Image */
+            image: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+        };
+        /** PublicCategory */
+        PublicCategory: {
+            /** Id */
+            id: string;
+            /** Image */
+            image: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "BIKE" | "ACCESSORY";
+            /** Name */
+            name: string;
+            /** Parent Id */
+            parent_id: string | null;
+            /** Slug */
+            slug: string;
+            /** Sort Order */
+            sort_order: number;
+        };
+        /** PublicVariant */
+        PublicVariant: {
+            /** Color */
+            color: string;
+            /** Id */
+            id: string;
+            /** Image */
+            image: string;
+            /** In Stock */
+            in_stock: boolean;
+            /** List Price */
+            list_price: number;
+            option_values: components["schemas"]["JsonValue"];
+            /** Public Release Ids */
+            public_release_ids?: string[];
+            /** Size */
+            size: string;
+            /** Sku */
+            sku: string;
+            specs: components["schemas"]["JsonValue"];
         };
         /** RecipientDTO */
         RecipientDTO: {
@@ -720,6 +1554,13 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** ReplaceImages */
+        ReplaceImages: {
+            /** Images */
+            images: components["schemas"]["ImageAssignment"][];
+            /** Version */
+            version: number;
+        };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
             /** Confirm Password */
@@ -728,6 +1569,11 @@ export interface components {
             new_password: string;
             /** Token */
             token: string;
+        };
+        /** Revision */
+        Revision: {
+            /** Version */
+            version: number;
         };
         /** ShippingAddressDTO */
         ShippingAddressDTO: {
@@ -749,6 +1595,15 @@ export interface components {
              * @default
              */
             ward: string;
+        };
+        /** StockAdjustment */
+        StockAdjustment: {
+            /** Delta On Hand */
+            delta_on_hand: number;
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Reason */
+            reason: string;
         };
         /** UpdateMeRequest */
         UpdateMeRequest: {
@@ -807,6 +1662,60 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** VariantCreate */
+        VariantCreate: {
+            /**
+             * Color
+             * @default
+             */
+            color: string;
+            /** List Price */
+            list_price: number;
+            /** Option Values */
+            option_values?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Size
+             * @default
+             */
+            size: string;
+            /** Sku */
+            sku: string;
+            /** Specs */
+            specs?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            /**
+             * Status
+             * @default ACTIVE
+             * @enum {string}
+             */
+            status: "ACTIVE" | "HIDDEN" | "DISCONTINUED";
+        };
+        /** VariantPatch */
+        VariantPatch: {
+            /** Color */
+            color?: string | null;
+            /** List Price */
+            list_price?: number | null;
+            /** Option Values */
+            option_values?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Size */
+            size?: string | null;
+            /** Sku */
+            sku?: string | null;
+            /** Specs */
+            specs?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            } | null;
+            /** Status */
+            status?: ("ACTIVE" | "HIDDEN" | "DISCONTINUED") | null;
+            /** Version */
+            version: number;
+        };
         /** Ward */
         Ward: {
             /** Code */
@@ -823,6 +1732,589 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    admin_brands_api_v1_admin_brands_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"][];
+                };
+            };
+        };
+    };
+    create_brand_api_v1_admin_brands_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_brand_api_v1_admin_brands__id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BrandPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Brand"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_categories_api_v1_admin_categories_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+        };
+    };
+    create_category_api_v1_admin_categories_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_category_api_v1_admin_categories__id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_products_api_v1_admin_products_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                kind?: ("BIKE" | "ACCESSORY") | null;
+                status?: ("DRAFT" | "ACTIVE" | "HIDDEN" | "DISCONTINUED") | null;
+                category_id?: string | null;
+                brand_id?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_product_api_v1_admin_products_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_product_api_v1_admin_products__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_product_api_v1_admin_products__id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    discontinue_api_v1_admin_products__id__discontinue_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hide_api_v1_admin_products__id__hide_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_images_api_v1_admin_products__id__images_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplaceImages"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_api_v1_admin_products__id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Revision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminProduct"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_variant_api_v1_admin_products__id__variants_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVariant"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_variant_api_v1_admin_variants__id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VariantPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminVariant"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    adjust_stock_api_v1_admin_variants__id__stock_adjustments_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockAdjustment"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inventory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1082,6 +2574,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    brands_api_v1_brands_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicBrand"][];
+                };
+            };
+        };
+    };
+    categories_api_v1_categories_get: {
+        parameters: {
+            query?: {
+                kind?: ("BIKE" | "ACCESSORY") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicCategory"][];
                 };
             };
             /** @description Validation Error */
@@ -1622,6 +3165,39 @@ export interface operations {
             };
         };
     };
+    catalog_media_api_v1_media__asset_id__url_get: {
+        parameters: {
+            query?: {
+                redirect?: boolean;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaURL"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_orders_api_v1_orders_get: {
         parameters: {
             query?: {
@@ -1707,6 +3283,112 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrderDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    products_api_v1_products_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                kind?: ("BIKE" | "ACCESSORY") | null;
+                category_id?: string | null;
+                brand_id?: string | null;
+                price_min?: number | null;
+                price_max?: number | null;
+                in_stock?: boolean | null;
+                color?: string | null;
+                size?: string | null;
+                has_voucher?: boolean | null;
+                release_id?: string | null;
+                sort?: "newest" | "price_asc" | "price_desc" | "name_asc";
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    product_api_v1_products__slug__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    variants_api_v1_variants_get: {
+        parameters: {
+            query: {
+                variant_id: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogItem"][];
                 };
             };
             /** @description Validation Error */

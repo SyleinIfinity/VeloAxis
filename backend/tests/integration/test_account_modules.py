@@ -59,15 +59,17 @@ def account_env(test_database_url: SecretStr, mailbox: dict):
                 "TRUNCATE users, products, categories, brands RESTART IDENTITY CASCADE"
             )
         )
-        conn.execute(text("INSERT INTO categories(id,name) VALUES ('bike','Xe đạp')"))
+        conn.execute(
+            text("INSERT INTO categories(id,name,slug) VALUES ('bike','Xe đạp','bike')")
+        )
         conn.execute(
             text(
-                "INSERT INTO products(id,name,category,description,specs) VALUES ('test-bike','Xe đạp Đường Phố','bike','Mẫu kiểm thử','{}')"
+                "INSERT INTO products(id,name,category,description,specs,slug,status) VALUES ('test-bike','Xe đạp Đường Phố','bike','Mẫu kiểm thử','{}','test-bike','ACTIVE')"
             )
         )
         conn.execute(
             text(
-                "INSERT INTO product_variants(id,product,color,size,image,price,original) VALUES ('test-sku','test-bike','Đen','M','/images/test.webp',100000,120000)"
+                "INSERT INTO product_variants(id,product,color,size,image,price,original,sku,option_key,list_price) VALUES ('test-sku','test-bike','Đen','M','/images/test.webp',100000,120000,'test-sku','option',120000)"
             )
         )
         conn.execute(text("INSERT INTO inventories(id,stock) VALUES ('test-sku',2)"))
@@ -129,8 +131,8 @@ def seed_order(
     order_id = str(uuid4())
     with engine.begin() as conn:
         conn.execute(
-            text("""INSERT INTO orders(id,owner,state,recipient,address,phone,total,request_id,payment_method,stripe_mode,expires)
-          VALUES (:id,:owner,:state,'Khách Kiểm Thử','54 Nguyễn Chí Thanh, Hải Châu, Đà Nẵng','0901234567',200000,:request,:method,:mode,
+            text("""INSERT INTO orders(id,owner,state,recipient,address,phone,total,subtotal_amount,request_id,payment_method,stripe_mode,expires)
+          VALUES (:id,:owner,:state,'Khách Kiểm Thử','54 Nguyễn Chí Thanh, Hải Châu, Đà Nẵng','0901234567',200000,200000,:request,:method,:mode,
           CASE WHEN :method='cod' THEN NULL ELSE now()+interval '35 minutes' END)"""),
             {
                 "id": order_id,

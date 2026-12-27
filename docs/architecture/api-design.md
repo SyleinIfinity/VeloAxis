@@ -117,7 +117,7 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 | GET/PATCH /admin/products/{id} | Admin | Detail/update, version bắt buộc |
 | POST /admin/products/{id}/variants | Admin | SKU, option, specs, giá |
 | PATCH /admin/variants/{id} | Admin | Giá/thuộc tính/trạng thái |
-| PUT /admin/products/{id}/images | Admin | asset_ids, variant_id?, sort, primary, alt; thay danh sách nguyên tử |
+| PUT /admin/products/{id}/images | Admin | `{version, images: [{asset_id, variant_id?, sort_order, is_primary, alt_text}]}` để thay danh sách nguyên tử |
 | POST /admin/products/{id}/publish | Admin | → ProductDetail |
 | POST /admin/products/{id}/hide | Admin | → ProductDetail |
 | POST /admin/products/{id}/discontinue | Admin | → ProductDetail |

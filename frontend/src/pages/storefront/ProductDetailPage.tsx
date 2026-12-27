@@ -8,7 +8,6 @@ import {
   useSearchParams,
 } from "react-router";
 import { addToCart, MAX_PER_SKU, setCartOpen } from "../../features/cart/cart";
-import { categories } from "../../features/catalog/fixtures/categories";
 import { ArrowIcon, BagIcon } from "../../shared/ui/icons";
 import { catalogRepository } from "../../features/catalog/api/repository";
 import { money, type Product } from "../../features/catalog/model/catalog";
@@ -40,11 +39,7 @@ export function ProductDetailPage() {
     );
   if (!result.data) return <NotFound />;
   return (
-    <ProductDetail
-      key={`${slug}:${variantId}`}
-      product={result.data}
-      variantId={variantId}
-    />
+    <ProductDetail key={slug} product={result.data} variantId={variantId} />
   );
 }
 function ProductDetail({
@@ -94,7 +89,7 @@ function ProductDetail({
   const categoryName =
     product.kind === "ACCESSORY"
       ? "Phụ kiện"
-      : `Xe đạp ${categories.find((c) => c.id === product.category)?.name.toLowerCase() ?? ""}`;
+      : `Xe đạp ${product.categoryName?.toLowerCase() ?? ""}`;
   const categoryLink =
     from !== "/products"
       ? from
@@ -108,6 +103,24 @@ function ProductDetail({
   useEffect(() => {
     document.title = `${product.name} | VeloAxis`;
   }, [product.name]);
+  useEffect(() => {
+    if (requested) {
+      setColor(requested.color);
+      setSize(requested.size);
+      setDefaultConfirmed(true);
+      setGalleryImage(undefined);
+    }
+  }, [requested]);
+  function setVariantOnUrl(id?: string) {
+    if ((id ?? null) === variantId) return;
+    const search = new URLSearchParams(location.search);
+    if (id) search.set("variant_id", id);
+    else search.delete("variant_id");
+    navigate(
+      { pathname: location.pathname, search: search.toString() },
+      { replace: true, state: location.state },
+    );
+  }
   function chooseColor(value: string) {
     setColor(value);
     setGalleryImage(undefined);
@@ -120,7 +133,11 @@ function ProductDetail({
     const candidates = product.variants.filter(
       (v) => v.color === value && v.inStock,
     );
-    if (candidates.length === 1) setSize(candidates[0].size);
+    if (candidates.length === 1) {
+      setSize(candidates[0].size);
+      setVariantOnUrl(candidates[0].id);
+    } else
+      setVariantOnUrl(candidates.find((variant) => variant.size === size)?.id);
   }
   return (
     <div className="container detail-page">
@@ -158,7 +175,9 @@ function ProductDetail({
               className={`detail-price ${selected && selected.price < selected.listPrice ? "on-sale" : ""}`}
               data-testid="selected-price"
             >
-              {!selected && Math.min(...prices) !== Math.max(...prices) && <small>Từ </small>}
+              {!selected && Math.min(...prices) !== Math.max(...prices) && (
+                <small>Từ </small>
+              )}
               {money(selected?.price ?? Math.min(...prices))}
             </p>
             {selected && selected.price < selected.listPrice && (
@@ -194,9 +213,7 @@ function ProductDetail({
           )}
           {sizes.length > 0 && (
             <fieldset className="variant-group">
-              <legend>
-                Kích cỡ
-              </legend>
+              <legend>Kích cỡ</legend>
               <div className="option-list">
                 {sizes.map((s) => (
                   <button
@@ -213,6 +230,12 @@ function ProductDetail({
                     }
                     onClick={() => {
                       setSize(s);
+                      setVariantOnUrl(
+                        product.variants.find(
+                          (variant) =>
+                            variant.color === color && variant.size === s,
+                        )?.id,
+                      );
                       setGalleryImage(undefined);
                     }}
                   >
@@ -239,13 +262,18 @@ function ProductDetail({
           {colors.length === 0 && sizes.length === 0 && !selected && (
             <button
               className="button subtle"
-              onClick={() => setDefaultConfirmed(true)}
+              onClick={() => {
+                setDefaultConfirmed(true);
+                setVariantOnUrl(product.variants[0]?.id);
+              }}
             >
               Chọn phiên bản tiêu chuẩn
             </button>
           )}
           <div className="quantity-row">
-            <label className="visually-hidden" htmlFor="quantity">Số lượng</label>
+            <label className="visually-hidden" htmlFor="quantity">
+              Số lượng
+            </label>
             <div className="quantity-control">
               <button
                 aria-label="Giảm số lượng"
@@ -275,7 +303,9 @@ function ProductDetail({
             </div>
             <StockBadge
               inStock={
-                selected ? selected.inStock : product.variants.some((v) => v.inStock)
+                selected
+                  ? selected.inStock
+                  : product.variants.some((v) => v.inStock)
               }
             />
           </div>
@@ -285,32 +315,34 @@ function ProductDetail({
             </p>
           )}
           <div className="purchase-actions">
-          <button
-            type="button"
-            className="button add-button"
-            disabled={!buyable}
-            onClick={() => {
-              addToCart(selected!.id, Number(quantity));
-              setCartOpen(true);
-            }}
-          >
-            <BagIcon /> Thêm vào giỏ
-          </button>
-          <button
-            className="button primary buy-button"
-            disabled={!buyable}
-            onClick={() =>
-              navigate(
-                `/checkout?${new URLSearchParams({ variant_id: selected!.id, quantity: String(Number(quantity)) })}`,
-              )
-            }
-          >
-            Mua ngay <ArrowIcon />
-          </button>
+            <button
+              type="button"
+              className="button add-button"
+              disabled={!buyable}
+              onClick={() => {
+                addToCart(selected!.id, Number(quantity));
+                setCartOpen(true);
+              }}
+            >
+              <BagIcon /> Thêm vào giỏ
+            </button>
+            <button
+              className="button primary buy-button"
+              disabled={!buyable}
+              onClick={() =>
+                navigate(
+                  `/checkout?${new URLSearchParams({ variant_id: selected!.id, quantity: String(Number(quantity)) })}`,
+                )
+              }
+            >
+              Mua ngay <ArrowIcon />
+            </button>
           </div>
           <div className="detail-meta">
             <p className="selection-hint" aria-live="polite">
-              {selected ? `SKU · ${selected.id}` : "Chọn màu sắc và kích cỡ để xem đúng phiên bản."}
+              {selected
+                ? `SKU · ${selected.id}`
+                : "Chọn màu sắc và kích cỡ để xem đúng phiên bản."}
             </p>
             <FavoriteButton variantId={selected?.id} />
           </div>

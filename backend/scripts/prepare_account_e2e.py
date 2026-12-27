@@ -47,15 +47,17 @@ def prepare() -> None:
         conn.execute(
             text("TRUNCATE users,products,categories,brands RESTART IDENTITY CASCADE")
         )
-        conn.execute(text("INSERT INTO categories(id,name) VALUES ('road','Xe đạp')"))
+        conn.execute(
+            text("INSERT INTO categories(id,name,slug) VALUES ('road','Xe đạp','road')")
+        )
         conn.execute(
             text(
-                "INSERT INTO products(id,name,category,description,specs) VALUES ('veloaxis-r1','VeloAxis R1','road','Fixture E2E','{}')"
+                "INSERT INTO products(id,name,category,description,specs,slug,status) VALUES ('veloaxis-r1','VeloAxis R1','road','Fixture E2E','{}','veloaxis-r1','ACTIVE')"
             )
         )
         conn.execute(
             text(
-                "INSERT INTO product_variants(id,product,color,size,image,price,original) VALUES ('r1-green-m','veloaxis-r1','Xanh','M','/catalog/photos/r1-green.png',20900000,21900000)"
+                "INSERT INTO product_variants(id,product,color,size,image,price,original,sku,option_key,list_price) VALUES ('r1-green-m','veloaxis-r1','Xanh','M','/catalog/photos/r1-green.png',20900000,21900000,'r1-green-m','option',21900000)"
             )
         )
         conn.execute(text("INSERT INTO inventories(id,stock) VALUES ('r1-green-m',10)"))
@@ -73,6 +75,11 @@ def prepare() -> None:
                     verified=False,
                 ),
                 User(
+                    username="catalog-admin",
+                    password=hash_password("CatalogE2e123!"),
+                    admin=True,
+                ),
+                User(
                     username="account-other",
                     password=hash_password("E2eAccount123!"),
                     name="Khách khác",
@@ -85,8 +92,8 @@ def prepare() -> None:
         )
         db.flush()
         db.execute(
-            text("""INSERT INTO orders(id,owner,recipient,address,phone,total,request_id)
-            VALUES (:id,:owner,'Khách E2E','12 Lê Lợi, Phường Ba Đình, Thành phố Hà Nội','0900000000',20900000,:id)"""),
+            text("""INSERT INTO orders(id,owner,recipient,address,phone,total,subtotal_amount,request_id)
+            VALUES (:id,:owner,'Khách E2E','12 Lê Lợi, Phường Ba Đình, Thành phố Hà Nội','0900000000',20900000,20900000,:id)"""),
             {"id": ORDER_ID, "owner": OWNER_ID},
         )
         db.execute(

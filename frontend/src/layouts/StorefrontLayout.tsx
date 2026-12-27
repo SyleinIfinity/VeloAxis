@@ -1,16 +1,16 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { CartButton, CartDrawer } from "../features/cart/CartDrawer";
-import { categories } from "../features/catalog/fixtures/categories";
+import { useQuery } from "@tanstack/react-query";
 import { BagIcon, ChevronIcon, SearchIcon, UserIcon } from "../shared/ui/icons";
 import { useAuth } from "../features/auth/AuthContext";
-import { isLocalCatalog } from "../features/catalog/api/repository";
+import { catalogRepository, isLocalCatalog } from "../features/catalog/api/repository";
 
 const shopLinks = [
   { id: "home", label: "Trang chủ", to: "/" },
   { id: "BIKE", label: "Xe đạp", to: "/products?kind=BIKE" },
   { id: "ACCESSORY", label: "Phụ kiện", to: "/products?kind=ACCESSORY" },
-  { id: "sale", label: "Khuyến mãi", to: "/products?sale_only=true" },
+  { id: "sale", label: "Khuyến mãi", to: isLocalCatalog ? "/products?sale_only=true" : "/products?has_voucher=true" },
 ];
 
 function StoreLogo() {
@@ -22,6 +22,8 @@ function StoreLogo() {
 }
 
 export function StorefrontLayout() {
+  const facets=useQuery({queryKey:["catalog-facets"],queryFn:({signal})=>catalogRepository.facets(signal)});
+  const categories=facets.data?.categories ?? [];
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -53,7 +55,7 @@ export function StorefrontLayout() {
   const activeShopLink =
     location.pathname === "/"
       ? "home"
-      : catalogParams?.get("sale_only") === "true"
+      : (catalogParams?.get("sale_only") === "true" || catalogParams?.get("has_voucher") === "true")
         ? "sale"
         : catalogParams?.get("kind");
   const displayName = user && (user.full_name || user.username);

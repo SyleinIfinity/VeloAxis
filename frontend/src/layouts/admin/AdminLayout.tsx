@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { isLocalCatalog } from "../../features/catalog/api/repository";
 import { useAuth } from "../../features/auth/AuthContext";
 import { useAdminStore } from "../../features/admin/store/AdminStore";
 import { AdminIcon } from "../../features/admin/components/AdminUI";
@@ -72,7 +73,7 @@ export function AdminLayout() {
         <nav className="admin-nav">
           {navItems.map((item) => <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `admin-nav-link${isActive ? " active" : ""}`}><AdminIcon name={item.icon} /><span>{item.label}</span>{item.to === "/admin/orders" && attentionCount > 0 && <b>{attentionCount}</b>}</NavLink>)}
         </nav>
-        <div className="admin-sidebar-bottom"><div className="admin-demo-note"><span className="admin-demo-dot" /><div><strong>Chế độ xem trước</strong><small>Dữ liệu mẫu local</small></div></div><Link to="/" className="admin-store-link"><AdminIcon name="back" size={16} /> Quay về cửa hàng</Link></div>
+        <div className="admin-sidebar-bottom"><div className="admin-demo-note"><span className="admin-demo-dot" /><div><strong>{isLocalCatalog ? "Chế độ xem trước" : "Catalog đã kết nối API"}</strong><small>{isLocalCatalog ? "Dữ liệu mẫu local" : "Đơn hàng đang dùng dữ liệu mẫu"}</small></div></div><Link to="/" className="admin-store-link"><AdminIcon name="back" size={16} /> Quay về cửa hàng</Link></div>
       </aside>
       <div className="admin-main-column">
         <header className="admin-topbar">

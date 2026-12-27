@@ -12,6 +12,6 @@ export default defineConfig({
     command: "npm --prefix frontend run dev",
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     url: "http://127.0.0.1:5173",
-    env: { VITE_CATALOG_MODE: "local", VITE_ACCOUNT_MODE: "local" },
+    env: { VITE_CATALOG_MODE: "fixture", VITE_ACCOUNT_MODE: "local" },
   },
 });

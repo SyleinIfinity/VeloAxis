@@ -1,9 +1,8 @@
+import { liveCatalog } from "./live";
 import type { CatalogFilter, Product } from "../model/catalog";
 import { parseFilter, queryProducts } from "../model/catalog";
 
-export const isLocalCatalog =
-  import.meta.env.VITE_CATALOG_MODE === "local" ||
-  (import.meta.env.DEV && !import.meta.env.VITE_CATALOG_MODE);
+export const isLocalCatalog = import.meta.env.VITE_CATALOG_MODE === "fixture";
 export interface CatalogRepository {
   list: (
     filter: CatalogFilter,
@@ -15,21 +14,25 @@ export interface CatalogRepository {
     signal: AbortSignal,
   ) => Promise<{ product: Product; variant: Product["variants"][number] }[]>;
   facets: (signal: AbortSignal) => Promise<{
-    categories: { id: string; name: string; kind: string }[];
-    brands: string[];
+    categories: { id: string; name: string; kind: string; image?: string }[];
+    brands: { id: string; name: string }[];
   }>;
 }
 async function localData(signal: AbortSignal) {
-  if (!isLocalCatalog)
-    throw new Error(
-      "Catalog chưa được kết nối API. Liên hệ nhóm phát triển để cấu hình nguồn dữ liệu.",
-    );
   const data = await import("../fixtures/products");
   signal.throwIfAborted();
-  return data;
+  return {
+    ...data,
+    products: data.products.map((product) => ({
+      ...product,
+      categoryName: data.categories.find(
+        (category) => category.id === product.category,
+      )?.name,
+    })),
+  };
 }
 // Only local/test uses this adapter. Never fall back to fixtures after an API error.
-export const catalogRepository: CatalogRepository = {
+const fixtureCatalog: CatalogRepository = {
   list: async (filter, signal) =>
     queryProducts((await localData(signal)).products, filter),
   detail: async (slug, signal) =>
@@ -44,12 +47,30 @@ export const catalogRepository: CatalogRepository = {
     const data = await localData(signal);
     return {
       categories: data.categories,
-      brands: [...new Set(data.products.map((p) => p.brand))],
+      brands: [...new Set(data.products.map((p) => p.brand))].map((name) => ({
+        id: name,
+        name,
+      })),
     };
   },
 };
 
+export const catalogRepository = isLocalCatalog ? fixtureCatalog : liveCatalog;
+
 export async function getHomeCollections(signal: AbortSignal) {
+  if (!isLocalCatalog) {
+    const [facets, products] = await Promise.all([
+      liveCatalog.facets(signal),
+      liveCatalog.list(parseFilter(new URLSearchParams()), signal),
+    ]);
+    return {
+      categories: facets.categories.map((category) => ({
+        ...category,
+        image: category.image ?? "",
+      })),
+      featured: products.items.slice(0, 3),
+    };
+  }
   const { categories, products } = await localData(signal);
   const categoryCards = categories.flatMap((category) => {
     const product = products.find(
@@ -62,5 +83,5 @@ export async function getHomeCollections(signal: AbortSignal) {
     parseFilter(new URLSearchParams({ sale_only: "true" })),
   ).items.slice(0, 3);
 
-  return { categories: categoryCards, onSale };
+  return { categories: categoryCards, featured: onSale };
 }

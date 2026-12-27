@@ -15,6 +15,6 @@ export default defineConfig({
     cwd: fileURLToPath(new URL("../..", import.meta.url)),
     url: "http://127.0.0.1:5173",
     reuseExistingServer: !process.env.CI,
-    env: { VITE_CATALOG_MODE: "local" },
+    env: { VITE_CATALOG_MODE: "fixture" },
   },
 });
