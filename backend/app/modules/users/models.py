@@ -1,6 +1,7 @@
 import uuid
+from typing import Literal
 
-from sqlalchemy import Boolean, Text, text
+from sqlalchemy import Boolean, String, Text, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,7 +26,20 @@ class User(Base):
     admin: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default="CUSTOMER",
+        server_default=text("'CUSTOMER'"),
+    )
     verified: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     avatar: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+def user_role(user: User) -> Literal["CUSTOMER", "STAFF", "ADMIN"]:
+    """Legacy admin flag remains authoritative; clients cannot supply this value."""
+    if user.admin:
+        return "ADMIN"
+    return "STAFF" if user.role == "STAFF" else "CUSTOMER"

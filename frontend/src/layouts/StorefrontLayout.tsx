@@ -4,13 +4,16 @@ import { CartButton, CartDrawer } from "../features/cart/CartDrawer";
 import { useQuery } from "@tanstack/react-query";
 import { BagIcon, ChevronIcon, SearchIcon, UserIcon } from "../shared/ui/icons";
 import { useAuth } from "../features/auth/AuthContext";
-import { catalogRepository, isLocalCatalog } from "../features/catalog/api/repository";
+import {
+  catalogRepository,
+  isLocalCatalog,
+} from "../features/catalog/api/repository";
 
 const shopLinks = [
   { id: "home", label: "Trang chủ", to: "/" },
   { id: "BIKE", label: "Xe đạp", to: "/products?kind=BIKE" },
   { id: "ACCESSORY", label: "Phụ kiện", to: "/products?kind=ACCESSORY" },
-  { id: "sale", label: "Khuyến mãi", to: isLocalCatalog ? "/products?sale_only=true" : "/products?has_voucher=true" },
+  { id: "sale", label: "Khuyến mãi", to: "/promotions" },
 ];
 
 function StoreLogo() {
@@ -22,8 +25,11 @@ function StoreLogo() {
 }
 
 export function StorefrontLayout() {
-  const facets=useQuery({queryKey:["catalog-facets"],queryFn:({signal})=>catalogRepository.facets(signal)});
-  const categories=facets.data?.categories ?? [];
+  const facets = useQuery({
+    queryKey: ["catalog-facets"],
+    queryFn: ({ signal }) => catalogRepository.facets(signal),
+  });
+  const categories = facets.data?.categories ?? [];
   const { user } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -55,12 +61,22 @@ export function StorefrontLayout() {
   const activeShopLink =
     location.pathname === "/"
       ? "home"
-      : (catalogParams?.get("sale_only") === "true" || catalogParams?.get("has_voucher") === "true")
+      : ["/promotions", "/khuyen-mai"].includes(location.pathname) ||
+          catalogParams?.get("sale_only") === "true" ||
+          catalogParams?.get("has_voucher") === "true" ||
+          catalogParams?.has("release_id")
         ? "sale"
         : catalogParams?.get("kind");
   const displayName = user && (user.full_name || user.username);
-  const onAccount = location.pathname.startsWith("/account/") ||
-    ["/account", "/login", "/register", "/forgot-password", "/reset-password"].includes(location.pathname);
+  const onAccount =
+    location.pathname.startsWith("/account/") ||
+    [
+      "/account",
+      "/login",
+      "/register",
+      "/forgot-password",
+      "/reset-password",
+    ].includes(location.pathname);
 
   return (
     <>
@@ -78,7 +94,7 @@ export function StorefrontLayout() {
                   to={to}
                   aria-current={
                     id === activeShopLink
-                      ? isCatalog || id === "home"
+                      ? isCatalog || id === "home" || id === "sale"
                         ? "page"
                         : "location"
                       : undefined
@@ -98,7 +114,10 @@ export function StorefrontLayout() {
                     {categories
                       .filter((c) => c.kind === "BIKE")
                       .map((c) => (
-                        <Link key={c.id} to={`/products?kind=BIKE&category_id=${c.id}`}>
+                        <Link
+                          key={c.id}
+                          to={`/products?kind=BIKE&category_id=${c.id}`}
+                        >
                           {c.name}
                         </Link>
                       ))}
@@ -179,7 +198,8 @@ export function StorefrontLayout() {
             <Link to="/account/orders">Đơn hàng của tôi</Link>
           </nav>
           <p className="footer-note">
-            VeloAxis{isLocalCatalog && " · Bản thử nghiệm nội bộ với dữ liệu mẫu"}
+            VeloAxis
+            {isLocalCatalog && " · Bản thử nghiệm nội bộ với dữ liệu mẫu"}
           </p>
         </div>
       </footer>

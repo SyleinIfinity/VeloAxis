@@ -9,6 +9,7 @@ from app.modules.catalog.router import router as catalog_router
 from app.modules.orders.router import router as orders_router
 from app.modules.users.account_router import router as account_router
 from app.modules.users.router import router as users_router
+from app.modules.vouchers.router import router as vouchers_router
 
 router = APIRouter()
 router.include_router(health_router)
@@ -20,3 +21,4 @@ router.include_router(account_router)
 router.include_router(orders_router)
 router.include_router(catalog_router)
 router.include_router(catalog_media_router)
+router.include_router(vouchers_router)

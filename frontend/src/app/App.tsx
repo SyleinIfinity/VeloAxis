@@ -24,6 +24,8 @@ import { CatalogPage } from "../pages/storefront/CatalogPage";
 import { HomePage } from "../pages/storefront/HomePage";
 import { ProductDetailPage } from "../pages/storefront/ProductDetailPage";
 import { NotFound } from "../shared/ui/States";
+import { PromotionsPage } from "../pages/storefront/PromotionsPage";
+import { VouchersPage } from "../pages/account/VouchersPage";
 
 const AdminRoutes = lazy(() => import("./AdminRoutes"));
 
@@ -41,6 +43,8 @@ export function App() {
               <Route index element={<HomePage />} />
               <Route path="products" element={<CatalogPage />} />
               <Route path="products/:slug" element={<ProductDetailPage />} />
+              <Route path="promotions" element={<PromotionsPage />} />
+              <Route path="khuyen-mai" element={<PromotionsPage />} />
               <Route element={<AuthLayout />}>
                 <Route path="forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="reset-password" element={<ResetPasswordPage />} />
@@ -57,6 +61,7 @@ export function App() {
                   element={<OrderTrackingPage />}
                 />
                 <Route path="favorites" element={<FavoritesPage />} />
+                <Route path="vouchers" element={<VouchersPage />} />
               </Route>
               <Route path="checkout" element={<CheckoutPage />} />
               <Route

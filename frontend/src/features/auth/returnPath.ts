@@ -1,5 +1,5 @@
 const allowedPathPattern =
-  /^\/(?:checkout|account(?:\/(?:orders|address|favorites))?|products|admin(?:\/.*)?)(?:[/?]|$)/;
+  /^\/(?:checkout|account(?:\/(?:orders|address|favorites|vouchers))?|products|promotions|khuyen-mai|admin(?:\/.*)?)(?:[/?]|$)/;
 
 export function sanitizeReturnPath(candidate: unknown): string | undefined {
   if (typeof candidate !== "string") return undefined;

@@ -11,6 +11,7 @@ export default defineConfig({
   testIgnore: [
     "**/account-live.spec.ts",
     "**/catalog-live.spec.ts",
+    "**/vouchers-live.spec.ts",
     ...(externalBaseUrl ? ["**/storefront-preview.spec.ts"] : []),
   ],
   use: {

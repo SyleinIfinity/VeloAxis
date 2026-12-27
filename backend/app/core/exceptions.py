@@ -6,12 +6,14 @@ from starlette.exceptions import HTTPException
 
 
 async def http_error(request: Request, error: HTTPException) -> JSONResponse:
+    detail = error.detail if isinstance(error.detail, dict) else {}
     return JSONResponse(
         {
-            "code": getattr(error, "code", f"HTTP_{error.status_code}"),
-            "message": error.detail
-            if isinstance(error.detail, str)
-            else "Request rejected",
+            "code": detail.get(
+                "code", getattr(error, "code", f"HTTP_{error.status_code}")
+            ),
+            "message": detail.get("message")
+            or (error.detail if isinstance(error.detail, str) else "Request rejected"),
             "request_id": request.state.request_id,
         },
         status_code=error.status_code,

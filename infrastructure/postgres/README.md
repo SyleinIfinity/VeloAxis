@@ -4,7 +4,7 @@ Use a PostgreSQL connection configured with `PGHOST`, `PGDATABASE`, `PGUSER` and
 
 `roles.sql` initializes group roles. Application privileges depend on the reviewed schema and Alembic migration.
 
-`Createdb.sql` initializes the current 26-table schema (including `alembic_version`, `media_assets` GCS metadata, `product_images` cover/gallery/variant fields, `user_addresses`, `favorites`, orders, payments, outbox, and chat) identically for local PostgreSQL and Cloud SQL (`veloaxis_lab`).
+`Createdb.sql` initializes the current **0008** schema on an empty database, including the five voucher tables from 0007 and the compatible user role foundation from 0008. Existing databases must follow the single Alembic history; do not rerun this snapshot over existing data. See [voucher migration and integration](../../docs/development/voucher-integration.md). No shared database is migrated by importing these files.
 
 ## User-provided SQL bundle
 

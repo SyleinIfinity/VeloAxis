@@ -163,6 +163,9 @@ def cancel_order(db: Session, owner: UUID, order_id: UUID) -> OrderDTO:
             409, "Tồn kho đã ghi nhận bán; cần người phụ trách kiểm tra."
         )
     repo.cancel(db, order_id)
+    from app.modules.vouchers.service import release_voucher_redemption
+
+    release_voucher_redemption(db, order_id)
     result = get_order(db, owner, order_id)
     db.commit()
     return result

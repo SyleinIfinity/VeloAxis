@@ -1,4 +1,4 @@
--- VeloAxis Lab · PostgreSQL · Alembic 0007
+-- VeloAxis Lab · PostgreSQL · Alembic 0008
 -- Dùng một lần cho database UTF-8 trống, có sẵn schema public.
 -- Trong DBeaver, chọn đúng database và chạy toàn bộ tệp bằng Execute SQL Script.
 -- Tài khoản cần USAGE và CREATE trên schema public. Dừng và ROLLBACK nếu có lỗi.
@@ -24,9 +24,11 @@ CREATE TABLE public.users (
     email text,
     phone text DEFAULT ''::text NOT NULL,
     admin boolean DEFAULT false NOT NULL,
+    role character varying(20) DEFAULT 'CUSTOMER' NOT NULL,
     verified boolean DEFAULT false NOT NULL,
     avatar uuid,
-    CONSTRAINT verified_has_email CHECK (((NOT verified) OR (email IS NOT NULL)))
+    CONSTRAINT verified_has_email CHECK (((NOT verified) OR (email IS NOT NULL))),
+    CONSTRAINT users_role_check CHECK (role IN ('CUSTOMER','STAFF','ADMIN') AND (role <> 'ADMIN' OR admin))
 );
 
 CREATE TABLE public.social_identities (
@@ -875,6 +877,6 @@ CREATE VIEW public.variants AS
      JOIN public.inventories i USING (id));
 
 -- Đánh dấu phiên bản sau khi tất cả đối tượng đã được tạo thành công.
-INSERT INTO public.alembic_version (version_num) VALUES ('0007');
+INSERT INTO public.alembic_version (version_num) VALUES ('0008');
 
 COMMIT;

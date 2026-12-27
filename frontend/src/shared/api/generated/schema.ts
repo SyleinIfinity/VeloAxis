@@ -226,6 +226,179 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/voucher-programs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Programs */
+        get: operations["programs_api_v1_admin_voucher_programs_get"];
+        put?: never;
+        /** Create Program */
+        post: operations["create_program_api_v1_admin_voucher_programs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-programs/{program_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Program */
+        get: operations["program_api_v1_admin_voucher_programs__program_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Program */
+        patch: operations["update_program_api_v1_admin_voucher_programs__program_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-programs/{program_id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Release */
+        post: operations["create_release_api_v1_admin_voucher_programs__program_id__releases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Releases */
+        get: operations["releases_api_v1_admin_voucher_releases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Release */
+        get: operations["release_api_v1_admin_voucher_releases__release_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Release */
+        patch: operations["update_release_api_v1_admin_voucher_releases__release_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}/assignment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Assignment */
+        patch: operations["assignment_api_v1_admin_voucher_releases__release_id__assignment_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}/audience-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_api_v1_admin_voucher_releases__release_id__audience_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** End */
+        post: operations["end_api_v1_admin_voucher_releases__release_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish */
+        post: operations["publish_api_v1_admin_voucher_releases__release_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume */
+        post: operations["resume_api_v1_admin_voucher_releases__release_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -655,6 +828,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/vouchers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wallet */
+        get: operations["wallet_api_v1_me_vouchers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/{asset_id}/url": {
         parameters: {
             query?: never;
@@ -666,6 +856,57 @@ export interface paths {
         get: operations["catalog_media_api_v1_media__asset_id__url_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/voucher-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operations */
+        get: operations["operations_api_v1_operations_voucher_releases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/voucher-releases/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operation */
+        get: operations["operation_api_v1_operations_voucher_releases__release_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/voucher-releases/{release_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pause */
+        post: operations["pause_api_v1_operations_voucher_releases__release_id__pause_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -757,6 +998,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Promotions */
+        get: operations["promotions_api_v1_promotions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/{release_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Promotion */
+        get: operations["promotion_api_v1_promotions__release_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/promotions/{release_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim */
+        post: operations["claim_api_v1_promotions__release_id__claim_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/variants": {
         parameters: {
             query?: never;
@@ -768,6 +1060,23 @@ export interface paths {
         get: operations["variants_api_v1_variants_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vouchers/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Validate */
+        post: operations["validate_api_v1_vouchers_validate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -918,6 +1227,63 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** AssignmentInput */
+        AssignmentInput: {
+            /** Assigned Staff Id */
+            assigned_staff_id: string | null;
+            /** Version */
+            version: number;
+        };
+        /** AudienceCustomerDTO */
+        AudienceCustomerDTO: {
+            /** Completed Orders */
+            completed_orders: number;
+            /** Email */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string | null;
+            /** Total Spent */
+            total_spent: number;
+        };
+        /** AudienceInput */
+        AudienceInput: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Min Completed Orders
+             * @default 1
+             */
+            min_completed_orders: number;
+            /**
+             * Min Total Spent
+             * @default 0
+             */
+            min_total_spent: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+        };
+        /** AudiencePreviewDTO */
+        AudiencePreviewDTO: {
+            /** Items */
+            items: components["schemas"]["AudienceCustomerDTO"][];
+            /** Over Quota */
+            over_quota: boolean;
+            /** Quota */
+            quota: number;
+            /** Total */
+            total: number;
+        };
         /** AuthMessage */
         AuthMessage: {
             /** Message */
@@ -929,6 +1295,13 @@ export interface components {
             facebook: boolean;
             /** Google */
             google: boolean;
+        };
+        /** BasketItem */
+        BasketItem: {
+            /** Quantity */
+            quantity: number;
+            /** Variant Id */
+            variant_id: string;
         };
         /** Brand */
         Brand: {
@@ -1411,6 +1784,28 @@ export interface components {
             /** Otp Code */
             otp_code: string;
         };
+        /** Page[ProgramDTO] */
+        Page_ProgramDTO_: {
+            /** Items */
+            items: components["schemas"]["ProgramDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[ReleaseDTO] */
+        Page_ReleaseDTO_: {
+            /** Items */
+            items: components["schemas"]["ReleaseDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** ProductCreate */
         ProductCreate: {
             /** Brand Id */
@@ -1470,6 +1865,148 @@ export interface components {
             version: number;
             /** Warranty Months */
             warranty_months?: number | null;
+        };
+        /** ProgramDTO */
+        ProgramDTO: {
+            /** Archived At */
+            archived_at: string | null;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Discount Type
+             * @enum {string}
+             */
+            discount_type: "FIXED" | "PERCENT";
+            /** Discount Value */
+            discount_value: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Max Discount Amount */
+            max_discount_amount?: number | null;
+            /**
+             * Min Spend Amount
+             * @default 0
+             */
+            min_spend_amount: number;
+            /** Name */
+            name: string;
+            /** Scope Ids */
+            scope_ids?: string[];
+            /**
+             * Scope Type
+             * @default ALL
+             * @enum {string}
+             */
+            scope_type: "ALL" | "CATEGORY" | "PRODUCT" | "VARIANT";
+            /** Version */
+            version: number;
+        };
+        /** ProgramInput */
+        ProgramInput: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Discount Type
+             * @enum {string}
+             */
+            discount_type: "FIXED" | "PERCENT";
+            /** Discount Value */
+            discount_value: number;
+            /** Max Discount Amount */
+            max_discount_amount?: number | null;
+            /**
+             * Min Spend Amount
+             * @default 0
+             */
+            min_spend_amount: number;
+            /** Name */
+            name: string;
+            /** Scope Ids */
+            scope_ids?: string[];
+            /**
+             * Scope Type
+             * @default ALL
+             * @enum {string}
+             */
+            scope_type: "ALL" | "CATEGORY" | "PRODUCT" | "VARIANT";
+        };
+        /** ProgramPatch */
+        ProgramPatch: {
+            /** Archived */
+            archived?: boolean | null;
+            /** Description */
+            description?: string | null;
+            /** Discount Type */
+            discount_type?: ("FIXED" | "PERCENT") | null;
+            /** Discount Value */
+            discount_value?: number | null;
+            /** Max Discount Amount */
+            max_discount_amount?: number | null;
+            /** Min Spend Amount */
+            min_spend_amount?: number | null;
+            /** Name */
+            name?: string | null;
+            /** Scope Ids */
+            scope_ids?: string[] | null;
+            /** Scope Type */
+            scope_type?: ("ALL" | "CATEGORY" | "PRODUCT" | "VARIANT") | null;
+            /** Version */
+            version: number;
+        };
+        /** PromotionDTO */
+        PromotionDTO: {
+            /** Applicable Variants */
+            applicable_variants?: components["schemas"]["ScopeItem"][];
+            /**
+             * Applicable Variants Total
+             * @default 0
+             */
+            applicable_variants_total: number;
+            /**
+             * Claimed By Me
+             * @default false
+             */
+            claimed_by_me: boolean;
+            /** Description */
+            description: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issued Count */
+            issued_count: number;
+            /** My Voucher Status */
+            my_voucher_status?: ("AVAILABLE" | "HELD" | "USED" | "EXPIRED") | null;
+            /** Program Name */
+            program_name: string;
+            /** Quota */
+            quota: number;
+            /** Remaining Quota */
+            remaining_quota: number;
+            rule: components["schemas"]["RuleDTO"];
+            scope: components["schemas"]["ScopeDTO"];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
         };
         /** Province */
         Province: {
@@ -1534,6 +2071,14 @@ export interface components {
             sku: string;
             specs: components["schemas"]["JsonValue"];
         };
+        /** PublishInput */
+        PublishInput: {
+            audience_filter?: components["schemas"]["AudienceInput"] | null;
+            /** Customer Ids */
+            customer_ids?: string[];
+            /** Version */
+            version: number;
+        };
         /** RecipientDTO */
         RecipientDTO: {
             /** Full Name */
@@ -1553,6 +2098,117 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** ReleaseDTO */
+        ReleaseDTO: {
+            /** Assigned Staff Id */
+            assigned_staff_id: string | null;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "PUBLIC" | "TARGETED";
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Expired Count
+             * @default 0
+             */
+            expired_count: number;
+            /**
+             * Held Count
+             * @default 0
+             */
+            held_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Issued Count */
+            issued_count: number;
+            /**
+             * Program Id
+             * Format: uuid
+             */
+            program_id: string;
+            /** Quota */
+            quota: number;
+            /** Recipients */
+            recipients?: {
+                [key: string]: unknown;
+            }[];
+            /** Rule Snapshot */
+            rule_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Scope Snapshot */
+            scope_snapshot: {
+                [key: string]: unknown;
+            };
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "DRAFT" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED";
+            /** Title */
+            title: string;
+            /**
+             * Used Count
+             * @default 0
+             */
+            used_count: number;
+            /** Version */
+            version: number;
+        };
+        /** ReleaseInput */
+        ReleaseInput: {
+            /** Assigned Staff Id */
+            assigned_staff_id?: string | null;
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "PUBLIC" | "TARGETED";
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Quota */
+            quota: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Title */
+            title: string;
+        };
+        /** ReleasePatch */
+        ReleasePatch: {
+            /** Assigned Staff Id */
+            assigned_staff_id?: string | null;
+            /** Channel */
+            channel?: ("PUBLIC" | "TARGETED") | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Quota */
+            quota?: number | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Version */
+            version: number;
         };
         /** ReplaceImages */
         ReplaceImages: {
@@ -1574,6 +2230,39 @@ export interface components {
         Revision: {
             /** Version */
             version: number;
+        };
+        /** RuleDTO */
+        RuleDTO: {
+            /**
+             * Discount Type
+             * @enum {string}
+             */
+            discount_type: "FIXED" | "PERCENT";
+            /** Discount Value */
+            discount_value: number;
+            /** Max Discount Amount */
+            max_discount_amount: number | null;
+            /** Min Spend Amount */
+            min_spend_amount: number;
+        };
+        /** ScopeDTO */
+        ScopeDTO: {
+            /** Items */
+            items: components["schemas"]["ScopeItem"][];
+            /** Scope Ids */
+            scope_ids: string[];
+            /**
+             * Scope Type
+             * @enum {string}
+             */
+            scope_type: "ALL" | "CATEGORY" | "PRODUCT" | "VARIANT";
+        };
+        /** ScopeItem */
+        ScopeItem: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** ShippingAddressDTO */
         ShippingAddressDTO: {
@@ -1604,6 +2293,13 @@ export interface components {
             idempotency_key: string;
             /** Reason */
             reason: string;
+        };
+        /** TransitionInput */
+        TransitionInput: {
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** UpdateMeRequest */
         UpdateMeRequest: {
@@ -1640,7 +2336,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "CUSTOMER" | "ADMIN";
+            role: "CUSTOMER" | "STAFF" | "ADMIN";
             /**
              * Status
              * @enum {string}
@@ -1648,6 +2344,33 @@ export interface components {
             status: "ACTIVE" | "SUSPENDED";
             /** Username */
             username: string;
+        };
+        /** ValidateInput */
+        ValidateInput: {
+            /** Items */
+            items: components["schemas"]["BasketItem"][];
+            /**
+             * Voucher Id
+             * Format: uuid
+             */
+            voucher_id: string;
+        };
+        /** ValidationDTO */
+        ValidationDTO: {
+            /**
+             * Discount Amount
+             * @default 0
+             */
+            discount_amount: number;
+            /** Eligible */
+            eligible: boolean;
+            /**
+             * Eligible Subtotal
+             * @default 0
+             */
+            eligible_subtotal: number;
+            /** Reason */
+            reason?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1715,6 +2438,45 @@ export interface components {
             status?: ("ACTIVE" | "HIDDEN" | "DISCONTINUED") | null;
             /** Version */
             version: number;
+        };
+        /** WalletVoucherDTO */
+        WalletVoucherDTO: {
+            /**
+             * Channel
+             * @enum {string}
+             */
+            channel: "PUBLIC" | "TARGETED";
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Id */
+            order_id?: string | null;
+            /**
+             * Release Id
+             * Format: uuid
+             */
+            release_id: string;
+            rule: components["schemas"]["RuleDTO"];
+            scope: components["schemas"]["ScopeDTO"];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "AVAILABLE" | "HELD" | "USED" | "EXPIRED";
+            /** Title */
+            title: string;
         };
         /** Ward */
         Ward: {
@@ -2302,6 +3064,469 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Inventory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    programs_api_v1_admin_voucher_programs_get: {
+        parameters: {
+            query?: {
+                archived?: boolean | null;
+                q?: string;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ProgramDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_program_api_v1_admin_voucher_programs_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    program_api_v1_admin_voucher_programs__program_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                program_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_program_api_v1_admin_voucher_programs__program_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                program_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProgramPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgramDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_release_api_v1_admin_voucher_programs__program_id__releases_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                program_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    releases_api_v1_admin_voucher_releases_get: {
+        parameters: {
+            query?: {
+                channel?: ("PUBLIC" | "TARGETED") | null;
+                status?: ("DRAFT" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED") | null;
+                program_id?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ReleaseDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    release_api_v1_admin_voucher_releases__release_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_release_api_v1_admin_voucher_releases__release_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleasePatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assignment_api_v1_admin_voucher_releases__release_id__assignment_patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignmentInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_api_v1_admin_voucher_releases__release_id__audience_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AudienceInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AudiencePreviewDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    end_api_v1_admin_voucher_releases__release_id__end_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_api_v1_admin_voucher_releases__release_id__publish_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "idempotency-key": string;
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublishInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_api_v1_admin_voucher_releases__release_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
                 };
             };
             /** @description Validation Error */
@@ -3165,6 +4390,37 @@ export interface operations {
             };
         };
     };
+    wallet_api_v1_me_vouchers_get: {
+        parameters: {
+            query?: {
+                status?: ("AVAILABLE" | "HELD" | "USED" | "EXPIRED") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletVoucherDTO"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     catalog_media_api_v1_media__asset_id__url_get: {
         parameters: {
             query?: {
@@ -3185,6 +4441,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MediaURL"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operations_api_v1_operations_voucher_releases_get: {
+        parameters: {
+            query?: {
+                channel?: ("PUBLIC" | "TARGETED") | null;
+                status?: ("DRAFT" | "SCHEDULED" | "ACTIVE" | "PAUSED" | "ENDED") | null;
+                program_id?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_ReleaseDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operation_api_v1_operations_voucher_releases__release_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_api_v1_operations_voucher_releases__release_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransitionInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReleaseDTO"];
                 };
             };
             /** @description Validation Error */
@@ -3371,6 +4730,99 @@ export interface operations {
             };
         };
     };
+    promotions_api_v1_promotions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionDTO"][];
+                };
+            };
+        };
+    };
+    promotion_api_v1_promotions__release_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    claim_api_v1_promotions__release_id__claim_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletVoucherDTO"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WalletVoucherDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     variants_api_v1_variants_get: {
         parameters: {
             query: {
@@ -3389,6 +4841,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CatalogItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_api_v1_vouchers_validate_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationDTO"];
                 };
             };
             /** @description Validation Error */

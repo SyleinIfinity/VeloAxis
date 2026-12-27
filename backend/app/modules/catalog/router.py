@@ -1,15 +1,15 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
-from app.modules.auth.dependencies import require_admin
+from app.modules.auth.dependencies import get_optional_user, require_admin
 from app.modules.catalog import repository as repo
 from app.modules.catalog import schemas as s
 from app.modules.catalog import service
-from app.modules.users.models import User
+from app.modules.users.models import User, user_role
 
 router = APIRouter(prefix="/api/v1", tags=["catalog"])
 admin = APIRouter(
@@ -31,13 +31,20 @@ def brands(db: DB) -> list[dict]:
 
 
 @router.get("/products", response_model=s.CatalogPage)
-def products(db: DB, filters: Annotated[s.CatalogQuery, Query()]) -> dict:
-    return repo.catalog(db, filters)
+def products(
+    db: DB,
+    filters: Annotated[s.CatalogQuery, Query()],
+    response: Response,
+    user: User | None = Depends(get_optional_user),
+) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    customer_id = user.id if user and user_role(user) == "CUSTOMER" else None
+    return service.public_catalog(db, filters, customer_id=customer_id)
 
 
 @router.get("/products/{slug}", response_model=s.CatalogDetail)
 def product(db: DB, slug: str) -> dict:
-    items = repo.catalog(db, s.CatalogQuery(page_size=1), slug=slug)["items"]
+    items = service.public_catalog(db, s.CatalogQuery(page_size=1), slug=slug)["items"]
     if not items:
         raise HTTPException(404, "Không tìm thấy sản phẩm.")
     return items[0]
@@ -47,7 +54,7 @@ def product(db: DB, slug: str) -> dict:
 def variants(
     db: DB, variant_id: Annotated[list[str], Query(min_length=1, max_length=100)]
 ) -> list[dict]:
-    return repo.catalog(
+    return service.public_catalog(
         db, s.CatalogQuery(page_size=len(variant_id)), variant_ids=variant_id
     )["items"]
 
