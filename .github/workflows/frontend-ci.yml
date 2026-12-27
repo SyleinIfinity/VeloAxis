@@ -78,8 +78,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VOUCHERS_E2E_DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25435/veloaxis_vouchers04_e2e_test
-      E2E_SCREENSHOT_DIR: ${{ runner.temp }}/voucher-task04-evidence
-      E2E_OUTPUT_DIR: ${{ runner.temp }}/voucher-task04-results
+      E2E_SCREENSHOT_DIR: /tmp/voucher-task04-evidence
+      E2E_OUTPUT_DIR: /tmp/voucher-task04-results
     services:
       postgres:
         image: postgres:17
@@ -113,6 +113,6 @@ jobs:
         with:
           name: voucher-task04-evidence
           path: |
-            ${{ runner.temp }}/voucher-task04-evidence
-            ${{ runner.temp }}/voucher-task04-results
+            /tmp/voucher-task04-evidence
+            /tmp/voucher-task04-results
           retention-days: 14

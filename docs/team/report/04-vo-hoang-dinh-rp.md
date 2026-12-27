@@ -1,6 +1,6 @@
 # 04 · Võ Hoàng Định — API Khuyến mãi và Ví voucher
 
-[Nhiệm vụ](../mission/04-vo-hoang-dinh.md) · Nhánh `feature/04-vo-hoang-dinh-promotions-vouchers`, tạo từ `9224e9f`, đã đồng bộ `origin/dev` tại **`a21daa7`** (PR #26 Catalog của Dũng).
+[Nhiệm vụ](../mission/04-vo-hoang-dinh.md) · [PR #27 vào dev](https://github.com/SyleinIfinity/VeloAxis/pull/27) · Nhánh `feature/04-vo-hoang-dinh-promotions-vouchers`, tạo từ `9224e9f`, đã đồng bộ `origin/dev` tại **`a21daa7`** (PR #26 Catalog của Dũng).
 
 ## Đã làm
 
