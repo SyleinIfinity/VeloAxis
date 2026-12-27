@@ -8,7 +8,7 @@ from starlette.exceptions import HTTPException
 async def http_error(request: Request, error: HTTPException) -> JSONResponse:
     return JSONResponse(
         {
-            "code": f"HTTP_{error.status_code}",
+            "code": getattr(error, "code", f"HTTP_{error.status_code}"),
             "message": error.detail
             if isinstance(error.detail, str)
             else "Request rejected",

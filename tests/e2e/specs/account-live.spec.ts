@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, username: string) {
-  await page.goto("/login");
+  await page.goto("/login?return_to=%2Faccount");
   await page.getByLabel("Tên đăng nhập").fill(username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("E2eAccount123!");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
@@ -47,7 +47,7 @@ test("real session and PostgreSQL: addresses, profile, favorite, cancellation, t
   await page.goto("/account/favorites");
   await expect(page.locator(".favorite-card")).toHaveCount(1);
   await page.reload();
-  await expect(page.locator(".favorite-card")).toContainText("20.900.000");
+  await expect(page.locator(".favorite-card")).toContainText("21.900.000");
   const orderId = "03000000-0000-0000-0000-000000000001";
   await page.goto(`/account/orders/${orderId}`);
   await page.getByRole("button", { name: "Hủy đơn", exact: true }).click();
@@ -65,6 +65,7 @@ test("real session and PostgreSQL: addresses, profile, favorite, cancellation, t
     "Chờ thanh toán",
   ]);
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(page).toHaveURL(/\/login/);
   await login(page, "account-other");
   for (const [path, text] of [
     ["orders", "Bạn chưa có đơn hàng"],

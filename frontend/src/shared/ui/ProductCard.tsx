@@ -18,7 +18,7 @@ export function ProductImage({
   className?: string;
 }) {
   const [failedSource, setFailedSource] = useState<string>();
-  return failedSource === src ? (
+  return !src || failedSource === src ? (
     <div
       className={`image-placeholder ${className}`}
       role="img"

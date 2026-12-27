@@ -15,6 +15,7 @@ export interface Product {
   name: string;
   kind: Kind;
   category: string;
+  categoryName?: string;
   brand: string;
   description: string;
   highlight?: string;
@@ -30,6 +31,9 @@ export interface CatalogFilter {
   min?: number;
   max?: number;
   sale: boolean;
+  color?: string;
+  size?: string;
+  releaseId?: string;
   stock: boolean;
   sort: string;
   page: number;
@@ -46,7 +50,10 @@ export function parseFilter(params: URLSearchParams): CatalogFilter {
     brand: params.get("brand_id") ?? "",
     min: positiveInteger(params.get("price_min")),
     max: positiveInteger(params.get("price_max")),
-    sale: params.get("sale_only") === "true",
+    sale: params.get("has_voucher") === "true" || params.get("sale_only") === "true",
+    color: params.get("color") || undefined,
+    size: params.get("size") || undefined,
+    releaseId: params.get("release_id") || undefined,
     stock: params.get("in_stock") === "true",
     sort: ["name", "price_asc", "price_desc"].includes(params.get("sort") ?? "")
       ? params.get("sort")!

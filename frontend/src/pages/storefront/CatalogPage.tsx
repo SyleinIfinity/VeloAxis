@@ -1,9 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useLocation, useSearchParams } from "react-router";
-import { catalogRepository } from "../../features/catalog/api/repository";
-import { categories as allCategories } from "../../features/catalog/fixtures/categories";
-import { parseFilter, type Product } from "../../features/catalog/model/catalog";
+import {
+  catalogRepository,
+  isLocalCatalog,
+} from "../../features/catalog/api/repository";
+import {
+  parseFilter,
+  type Product,
+} from "../../features/catalog/model/catalog";
 import { SearchIcon } from "../../shared/ui/icons";
 import { ProductCard } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
@@ -11,7 +16,7 @@ import { ErrorState, Loading } from "../../shared/ui/States";
 const cardCategory = (p: Product) =>
   p.kind === "ACCESSORY"
     ? "Phụ kiện"
-    : `Xe đạp ${allCategories.find((c) => c.id === p.category)?.name.toLowerCase() ?? ""}`;
+    : `Xe đạp ${p.categoryName?.toLowerCase() ?? ""}`;
 
 // Mức giá ghi vào URL dưới dạng price_min/price_max (bao gồm hai đầu).
 const priceRanges = [
@@ -68,7 +73,14 @@ export function CatalogPage() {
   const max = filter.max === undefined ? "" : String(filter.max);
   const range = priceRanges.findIndex((r) => r.min === min && r.max === max);
   const filtered = Boolean(
-    filter.kind || filter.q || filter.category || filter.brand || min || max || filter.sale || filter.stock,
+    filter.kind ||
+      filter.q ||
+      filter.category ||
+      filter.brand ||
+      min ||
+      max ||
+      filter.sale ||
+      filter.stock,
   );
   const reset = () => setParams({});
   const allLabel =
@@ -87,7 +99,9 @@ export function CatalogPage() {
           role="search"
           onSubmit={(e) => {
             e.preventDefault();
-            update({ q: String(new FormData(e.currentTarget).get("q") ?? "").trim() });
+            update({
+              q: String(new FormData(e.currentTarget).get("q") ?? "").trim(),
+            });
           }}
         >
           <input
@@ -111,6 +125,18 @@ export function CatalogPage() {
           {categories.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Thương hiệu"
+          value={filter.brand}
+          onChange={(e) => update({ brand_id: e.target.value })}
+        >
+          <option value="">Mọi thương hiệu</option>
+          {facets.data?.brands.map((brand) => (
+            <option key={brand.id} value={brand.id}>
+              {brand.name}
             </option>
           ))}
         </select>
@@ -148,15 +174,22 @@ export function CatalogPage() {
           <input
             type="checkbox"
             checked={filter.sale}
-            onChange={(e) => update({ sale_only: e.target.checked ? "true" : "" })}
+            onChange={(e) =>
+              update({
+                sale_only: isLocalCatalog && e.target.checked ? "true" : "",
+                has_voucher: !isLocalCatalog && e.target.checked ? "true" : "",
+              })
+            }
           />
-          Đang giảm giá
+          {isLocalCatalog ? "Đang giảm giá" : "Có voucher"}
         </label>
         <label>
           <input
             type="checkbox"
             checked={filter.stock}
-            onChange={(e) => update({ in_stock: e.target.checked ? "true" : "" })}
+            onChange={(e) =>
+              update({ in_stock: e.target.checked ? "true" : "" })
+            }
           />
           Còn hàng
         </label>
@@ -166,9 +199,9 @@ export function CatalogPage() {
           </button>
         )}
       </div>
-      {data.isPending ? (
+      {data.isPending || facets.isPending ? (
         <Loading />
-      ) : data.isError ? (
+      ) : data.isError || facets.isError ? (
         <ErrorState
           retry={() => {
             void data.refetch();

@@ -1,7 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link } from "react-router";
-import { getHomeCollections } from "../../features/catalog/api/repository";
+import {
+  getHomeCollections,
+  isLocalCatalog,
+} from "../../features/catalog/api/repository";
 import { lowestPricedVariant } from "../../features/catalog/model/catalog";
 import { ProductCard, ProductImage } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
@@ -59,7 +62,10 @@ export function HomePage() {
                     to={`/products?${new URLSearchParams({ kind: category.kind, category_id: category.id })}`}
                   >
                     <ProductImage
-                      src={categoryPhotos[category.id] ?? category.image}
+                      src={
+                        (isLocalCatalog && categoryPhotos[category.id]) ||
+                        category.image
+                      }
                       alt=""
                     />
                     <span>
@@ -74,21 +80,27 @@ export function HomePage() {
             </ul>
           </section>
         )}
-        {collections.data && collections.data.onSale.length > 0 && (
+        {collections.data && collections.data.featured.length > 0 && (
           <section aria-labelledby="home-sale">
             <div className="home-section-heading">
-              <h2 id="home-sale">Sản phẩm đang giảm giá</h2>
-              <Link to="/products?sale_only=true">
+              <h2 id="home-sale">
+                {isLocalCatalog ? "Sản phẩm đang giảm giá" : "Sản phẩm mới"}
+              </h2>
+              <Link
+                to={isLocalCatalog ? "/products?sale_only=true" : "/products"}
+              >
                 Xem tất cả <span aria-hidden="true">→</span>
               </Link>
             </div>
             <div className="product-grid home-product-grid">
-              {collections.data.onSale.map((product) => (
+              {collections.data.featured.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
                   variantId={lowestPricedVariant(product.variants)?.id}
-                  from="/products?sale_only=true"
+                  from={
+                    isLocalCatalog ? "/products?sale_only=true" : "/products"
+                  }
                 />
               ))}
             </div>

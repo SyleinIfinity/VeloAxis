@@ -100,6 +100,8 @@ URL mẫu dùng đúng giá trị trong `backend/.env.test.example`. Nếu đổ
 
 Trong terminal khác chạy `make dev-web` rồi mở `http://127.0.0.1:5173`. Vite proxy `/api/v1` đến `VELOAXIS_API_TARGET` trong `frontend/.env`, mặc định là `http://127.0.0.1:8000`. `GET /api/v1/health/live` kiểm tra tiến trình, `make db-check` kiểm tra kết nối DB qua readiness và `/docs` hiển thị OpenAPI của backend.
 
+Catalog mặc định dùng API FastAPI. Cần schema PostgreSQL `0007` và phiên Admin cho các màn hình `/admin/products`, `/admin/categories` và `/admin/brands`. Chế độ preview dùng fixture khi đặt `VITE_CATALOG_MODE=fixture` trước khi khởi động Vite.
+
 ## 7. Kiểm tra và phát triển tích hợp
 
 | Lệnh | Kết quả |

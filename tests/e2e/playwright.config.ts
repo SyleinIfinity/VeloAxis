@@ -10,6 +10,7 @@ export default defineConfig({
   // Live account tests have their own isolated database/server configuration.
   testIgnore: [
     "**/account-live.spec.ts",
+    "**/catalog-live.spec.ts",
     ...(externalBaseUrl ? ["**/storefront-preview.spec.ts"] : []),
   ],
   use: {
@@ -29,7 +30,7 @@ export default defineConfig({
           command: "make dev-web",
           cwd: repoRoot,
           url: baseURL,
-          env: { VITE_ACCOUNT_MODE: "local", VITE_CATALOG_MODE: "local" },
+          env: { VITE_ACCOUNT_MODE: "local", VITE_CATALOG_MODE: "fixture" },
         },
       ],
 });
