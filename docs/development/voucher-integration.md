@@ -12,6 +12,8 @@ Xem schema sinh từ FastAPI tại `/docs` hoặc [OpenAPI](../../contracts/open
 - Operations: `GET /operations/voucher-releases`, `GET /operations/voucher-releases/{id}`, `POST /operations/voucher-releases/{id}/pause`. Admin xem tất cả; Staff chỉ xem đợt được giao, email che. Danh sách có `total/page/page_size`; chi tiết thống kê toàn đợt và tối đa 200 bản ghi nhận/gửi.
 - Publish cần `Idempotency-Key` tối đa 160 ký tự, body `version`, `customer_ids` (TARGETED), `audience_filter` tùy chọn. Hash khóa/dấu yêu cầu lưu bền trong audit cùng transaction. Retry dùng đúng khóa/body ban đầu; cùng khóa khác body trả `IDEMPOTENCY_CONFLICT`. Quota cấp không giảm khi hoàn lượt giữ.
 
+Cookie còn trong trình duyệt nhưng phiên không hợp lệ/hết hạn/thu hồi hoặc tài khoản bị khóa không chặn trang công khai: optional auth trả guest khi gặp 401/403, bỏ cờ cá nhân và không truy cập được scope TARGETED từ ví cũ. API ví và mutation vẫn dùng auth bắt buộc; lỗi hạ tầng 503 không bị đổi thành guest. Menu Ví chỉ dành cho CUSTOMER; Admin/Staff mở URL trực tiếp thấy thông báo quyền, không gọi API ví. Audit publish cũ thiếu trường key được bỏ qua khi tìm bản ghi idempotency.
+
 ## Ghép Catalog
 
 Catalog gọi `public_catalog_vouchers(db, release_id=None, customer_id=None)` qua public service voucher để lấy ánh xạ SKU → các release được phép xem. Kết quả PUBLIC chỉ gồm đợt đang nhận được, còn lượt; áp dụng phạm vi snapshot ALL/CATEGORY/PRODUCT/VARIANT. Bộ lọc `release_id`/`has_voucher` ghép cùng các điều kiện SKU về giá, màu, cỡ, tồn trước khi đếm và phân trang; vẫn dùng list_price, không tự giảm giá.

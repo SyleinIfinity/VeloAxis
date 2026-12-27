@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
+import { user as accountUser } from "../fixtures/accountApi";
 
 test("real API: public privacy, responsive layout, login return focus, claim, wallet and logout isolation", async ({
   page,
@@ -204,14 +205,12 @@ test("applicable products use the real Catalog API for public and privately owne
   page,
 }) => {
   await page.goto("/promotions");
-  const card = page
-    .locator(".voucher-card")
-    .filter({
-      has: page.getByRole("heading", {
-        name: "Lăn bánh cùng VeloAxis",
-        exact: true,
-      }),
-    });
+  const card = page.locator(".voucher-card").filter({
+    has: page.getByRole("heading", {
+      name: "Lăn bánh cùng VeloAxis",
+      exact: true,
+    }),
+  });
   await card
     .getByRole("link", { name: "Xem sản phẩm áp dụng", exact: true })
     .click();
@@ -239,3 +238,37 @@ test("applicable products use the real Catalog API for public and privately owne
   );
   expect(products.headers()["cache-control"]).toBe("private, no-store");
 });
+
+for (const role of ["ADMIN", "STAFF"] as const) {
+  test(`${role} sees a clear wallet permission message without requesting the Customer API`, async ({
+    page,
+  }) => {
+    await page.route("**/api/v1/me", (route) =>
+      route.fulfill({ json: { ...accountUser, role } }),
+    );
+    let walletCalls = 0;
+    await page.route("**/api/v1/me/vouchers", (route) => {
+      walletCalls += 1;
+      return route.fulfill({ status: 403, json: { message: "Customer only" } });
+    });
+    await page.goto("/account/vouchers");
+    await expect(
+      page.getByRole("heading", { name: "Ví voucher", exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole("status")).toHaveText(
+      "Ví voucher dành riêng cho tài khoản khách hàng.",
+    );
+    await expect(
+      page.getByRole("link", { name: "Voucher của tôi", exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: "Xem khuyến mãi", exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("status")).toHaveText(
+      "Ví voucher dành riêng cho tài khoản khách hàng.",
+    );
+    expect(walletCalls).toBe(0);
+  });
+}

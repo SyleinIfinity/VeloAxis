@@ -15,6 +15,7 @@
 - Đồng bộ dev và xử lý 8 file conflict: giữ router Catalog/media/voucher; giữ mã lỗi riêng Catalog cùng mã lỗi voucher; giữ fixture/list_price và Admin test của Dũng; menu Khuyến mãi đi `/promotions` và nhận trạng thái active từ các URL Catalog; giữ testIgnore cho cả Catalog và voucher; sinh lại toàn bộ OpenAPI/TypeScript. Giữ adapter fixture cho các suite preview từ dev; bộ E2E voucher cuối dùng `VITE_CATALOG_MODE=api`.
 - Hoàn thiện điểm ghép Catalog qua public service voucher: lọc release_id/has_voucher trên cùng SKU với giá/màu/cỡ/tồn, giữ đúng count/phân trang; PUBLIC loại đợt không nhận được. Link từ ví TARGETED, PUBLIC đã hết lượt cấp hoặc PAUSED chỉ trả sản phẩm cho đúng chủ phiên có lượt AVAILABLE còn hạn; không đưa voucher riêng vào tìm kiếm chung, cache private/no-store. E2E cuối dùng Catalog API thật cùng fixture PostgreSQL tổng hợp, không dùng adapter Catalog fixture.
 - Bổ sung audit cho thay đổi chương trình, nháp, phân công và pause/resume/end; che email Staff cả phản hồi pause. Thêm CI `voucher-task04` và artifact ảnh `voucher-task04-evidence` ngoài repo, lưu 14 ngày.
+- Đã xử lý cả ba mục trong [review yêu cầu chỉnh sửa của leader](https://github.com/SyleinIfinity/VeloAxis/pull/27#pullrequestreview-6519762607): optional session dùng cấu hình cookie chung, chỉ fallback guest với lỗi xác thực 401/403; Admin/Staff không thấy menu Ví và không gọi API ví khi mở URL trực tiếp; publish đọc `record.get("key")` cho audit cũ thiếu khóa. Lỗi hạ tầng như 503 vẫn được giữ nguyên; API ví và mutation tiếp tục bắt buộc phiên hợp lệ.
 
 Đối chiếu phạm vi giao:
 
@@ -45,14 +46,14 @@ Chạy trên Windows với Python/Node theo lockfile và PostgreSQL 17 trong con
 |---|---|
 | `uv run --locked ruff check app alembic scripts tests` | Pass |
 | `uv run --locked ruff format --check app alembic scripts tests` | Pass |
-| `TEST_DATABASE_URL=<DB cô lập> uv run --locked pytest -q -x --tb=short` | **118 passed**, gồm Catalog, voucher, quyền riêng tư và migration; không skip integration |
+| `TEST_DATABASE_URL=<DB cô lập> uv run --locked pytest -q --tb=short` | **127 passed** sau xử lý review, gồm cookie không hợp lệ/hết hạn/thu hồi/tài khoản khóa, guard auth bắt buộc, custom cookie, không che lỗi 503 và audit thiếu key; không skip integration |
 | OpenAPI export + `npm run generate:api` | Pass; sinh lại hai lần ổn định, không sửa generated thủ công |
 | `npm run lint`, `npm run typecheck`, `npm run build` (frontend) | Pass |
 | Alembic DB trống → head | Pass; duy nhất head 0008 |
 | Integration 0008 → 0007 → 0008 với Admin cũ | Pass; giữ Admin, khách mặc định CUSTOMER; downgrade có STAFF bị chặn và rollback |
-| Playwright voucher real API/PostgreSQL | **4 passed**, gồm viewports 390/768/1440, không tràn ngang; focus/modal/thu thập/ví/private isolation; fault injection 409/503/empty/retry; link sản phẩm PUBLIC/TARGETED dùng Catalog API thật |
+| Playwright voucher real API/PostgreSQL | **6 passed**, gồm viewports 390/768/1440, focus/modal/thu thập/ví, 409/503/empty/retry, link sản phẩm PUBLIC/TARGETED; hai ca UI mô phỏng vai trò ADMIN/STAFF xác nhận ẩn menu, thông báo quyền khi mở trực tiếp và không gọi API ví (kể cả reload) |
 | Hồi quy giao diện Catalog/Checkout | **79 passed** qua `playwright.catalog.config.ts --workers=1`; gồm Catalog, chi tiết SKU, Checkout, account/orders và preview auth |
-| Trạng thái Admin/Operations sau hết hạn | **1 passed** bổ sung sau lượt 118 test: bộ lọc ENDED/ACTIVE khớp trạng thái theo thời gian; không cần worker mới phản ánh hết hạn |
+| Trạng thái Admin/Operations sau hết hạn | Pass, đã nằm trong 127 test: bộ lọc ENDED/ACTIVE khớp trạng thái theo thời gian; không cần worker mới phản ánh hết hạn |
 | E2E Catalog/tài khoản sau đồng bộ dev | **5 passed** trên DB mới cô lập: địa chỉ/profile/yêu thích/hủy/theo dõi, ownership, OTP đăng ký/đổi mật khẩu/reset và vòng đời Admin công khai/ẩn sản phẩm ở 390/768/1440 px. Chạy `playwright.account-live.config.ts` từ dev. |
 | Kiểm tra conflict và hợp đồng | `git ls-files -u` rỗng, không còn marker conflict; `git diff --check` pass. OpenAPI/TS giữ cả Catalog và 21 operation voucher, sinh lại ổn định. |
 

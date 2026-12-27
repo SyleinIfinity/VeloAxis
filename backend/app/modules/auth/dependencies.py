@@ -59,6 +59,12 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
 
 
 def get_optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
-    if not request.cookies.get(request.app.state.settings.session_cookie_name):
+    settings = _settings_from_request(request)
+    if not request.cookies.get(settings.session_cookie_name):
         return None
-    return get_current_user(request, db)
+    try:
+        return get_current_user(request, db)
+    except HTTPException as error:
+        if error.status_code in {401, 403}:
+            return None
+        raise

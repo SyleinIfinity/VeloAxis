@@ -367,7 +367,7 @@ def publish(
     ).scalars()
     for entity in records:
         record = json.loads(entity)
-        if record["key"] == digest:
+        if record.get("key") == digest:
             if (
                 record["release_id"] != str(row.id)
                 or record["request_hash"] != request_hash

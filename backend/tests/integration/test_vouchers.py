@@ -378,8 +378,19 @@ def test_pause_keeps_issued_valid_end_blocks_new_application(vouchers_env):
 
 
 def test_publish_snapshot_version_and_durable_idempotency(vouchers_env):
-    clients, _, _, _ = vouchers_env
+    clients, engine, users, _ = vouchers_env
     program, release = create_release(vouchers_env, publish=False)
+    # Older audit metadata under this action need not have an idempotency key.
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO audit_logs(actor,action,entity) VALUES (:actor,'VOUCHER_PUBLISH',:entity)"
+            ),
+            {
+                "actor": users["admin"],
+                "entity": json.dumps({"release_id": release["id"], "legacy": True}),
+            },
+        )
     url = f"/api/v1/admin/voucher-releases/{release['id']}/publish"
     headers = {"Idempotency-Key": "publish-once"}
     first = clients["admin"].post(url, json={"version": 1}, headers=headers)
@@ -966,3 +977,69 @@ def test_operations_status_filters_match_effective_expiry(vouchers_env):
         )
         ended = clients["admin"].get(prefix + "/voucher-releases?status=ENDED").json()
         assert ended["total"] == 1 and ended["items"][0]["status"] == "ENDED"
+
+
+@pytest.mark.parametrize(
+    "session_state", ["invalid", "expired", "revoked", "suspended"]
+)
+def test_stale_cookie_is_guest_for_public_reads_but_not_private_access(
+    vouchers_env, session_state
+):
+    clients, engine, users, _ = vouchers_env
+    _, public = create_release(vouchers_env)
+    claim(vouchers_env, public)
+    _, private = create_release(
+        vouchers_env, channel="TARGETED", customers=[str(users["customer"])]
+    )
+    customer = clients["customer"]
+    assert customer.get("/api/v1/promotions").json()[0]["claimed_by_me"]
+    with engine.begin() as conn:
+        if session_state == "expired":
+            conn.execute(
+                text(
+                    "UPDATE auth_sessions SET expires=now()-interval '1 second' WHERE owner=:owner"
+                ),
+                {"owner": users["customer"]},
+            )
+        elif session_state == "revoked":
+            conn.execute(
+                text("DELETE FROM auth_sessions WHERE owner=:owner"),
+                {"owner": users["customer"]},
+            )
+        elif session_state == "suspended":
+            conn.execute(
+                text(
+                    "INSERT INTO auth_challenges(user_id,kind,token_hash,expires) VALUES (:owner,'ACCOUNT_SUSPENDED',:token,now()+interval '1 day')"
+                ),
+                {"owner": users["customer"], "token": hash_token(uuid4().hex)},
+            )
+    if session_state == "invalid":
+        customer.cookies.set("veloaxis_session", "invalid-session")
+    promotions = customer.get("/api/v1/promotions")
+    assert promotions.status_code == 200, promotions.text
+    assert [p["id"] for p in promotions.json()] == [public["id"]]
+    assert promotions.json()[0]["claimed_by_me"] is False
+    assert promotions.json()[0]["my_voucher_status"] is None
+    assert (
+        customer.get(f"/api/v1/promotions/{public['id']}").json()["claimed_by_me"]
+        is False
+    )
+    assert customer.get(f"/api/v1/promotions/{private['id']}").status_code == 404
+    products = customer.get("/api/v1/products")
+    assert products.status_code == 200 and products.json()["total"] == 2
+    release_ids = {
+        release_id
+        for p in products.json()["items"]
+        for v in p["variants"]
+        for release_id in v["public_release_ids"]
+    }
+    assert private["id"] not in release_ids
+    assert (
+        customer.get(f"/api/v1/products?release_id={private['id']}").json()["total"]
+        == 0
+    )
+    denied = 403 if session_state == "suspended" else 401
+    assert customer.get("/api/v1/me/vouchers").status_code == denied
+    assert (
+        customer.post(f"/api/v1/promotions/{public['id']}/claim").status_code == denied
+    )

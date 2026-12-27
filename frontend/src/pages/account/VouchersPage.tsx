@@ -24,15 +24,27 @@ export function VouchersPage() {
   const { user } = useAuth();
   const [status, setStatus] = useState<VoucherStatus>("AVAILABLE");
   const [details, setDetails] = useState<WalletVoucher | null>(null);
+  const isCustomer = user?.role === "CUSTOMER";
   const query = useQuery({
     queryKey: ["vouchers", user?.id],
     queryFn: fetchWallet,
-    enabled: !!user,
+    enabled: isCustomer,
     refetchInterval: 60_000,
   });
   const items = (query.data ?? []).filter(
     (voucher) => voucher.status === status,
   );
+  if (!isCustomer) {
+    return (
+      <section className="voucher-wallet">
+        <h1>Ví voucher</h1>
+        <p role="status">Ví voucher dành riêng cho tài khoản khách hàng.</p>
+        <Link className="button primary" to="/promotions">
+          Xem khuyến mãi
+        </Link>
+      </section>
+    );
+  }
   return (
     <section className="voucher-wallet">
       <div className="voucher-section-heading">
