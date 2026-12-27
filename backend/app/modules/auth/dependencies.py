@@ -56,3 +56,9 @@ def require_admin(current_user: User = Depends(get_current_user)) -> User:
             detail="Bạn không có quyền quản trị.",
         )
     return current_user
+
+
+def get_optional_user(request: Request, db: Session = Depends(get_db)) -> User | None:
+    if not request.cookies.get(request.app.state.settings.session_cookie_name):
+        return None
+    return get_current_user(request, db)

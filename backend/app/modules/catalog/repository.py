@@ -117,9 +117,12 @@ def catalog(
     *,
     slug: str | None = None,
     variant_ids: list[str] | None = None,
+    voucher_variant_ids: list[str] | None = None,
 ) -> Row:
     params = filters.model_dump(exclude_none=True)
-    params.update(slug=slug, variant_ids=variant_ids)
+    params.update(
+        slug=slug, variant_ids=variant_ids, voucher_variant_ids=voucher_variant_ids
+    )
     predicates = {
         "kind": "p.kind=:kind",
         "category_id": "p.category=:category_id",
@@ -132,14 +135,12 @@ def catalog(
         "in_stock": f"({AVAILABLE}>0)=:in_stock",
         "slug": "p.slug=:slug",
         "variant_ids": "v.id=ANY(:variant_ids)",
+        "voucher_variant_ids": "v.id=ANY(:voucher_variant_ids)",
     }
     clauses = [PUBLIC_VISIBILITY]
     clauses.extend(
         sql for name, sql in predicates.items() if params.get(name) is not None
     )
-    # Promotion releases are supplied by the voucher service when its public lookup is available.
-    if filters.has_voucher or filters.release_id:
-        return {"items": [], "total": 0, "page": 1, "pages": 1}
     source = (
         PUBLIC_VARIANT_FROM
         + " LEFT JOIN brands b ON b.id=p.brand WHERE "

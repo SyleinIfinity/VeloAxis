@@ -22,7 +22,7 @@ class UserMe(BaseModel):
     email: str | None
     email_verified: bool
     phone: str
-    role: Literal["CUSTOMER", "ADMIN"]
+    role: Literal["CUSTOMER", "STAFF", "ADMIN"]
     status: Literal["ACTIVE", "SUSPENDED"]
     avatar_url: str | None
     default_address: DefaultAddress | None

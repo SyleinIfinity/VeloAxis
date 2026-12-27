@@ -16,6 +16,8 @@
 
 ## 2. Quy trình thay schema
 
+Task 04 voucher bổ sung revision **0008** sau 0007 để thêm vai trò STAFF, đã được người giao việc cho phép. Snapshot `Createdb.sql` hiện là 0008 cho DB trống. Admin được bảo toàn khi nâng cấp; chi tiết tương thích và giới hạn downgrade ở [hướng dẫn tích hợp voucher](voucher-integration.md#vai-trò-và-migration). Chỉ người phụ trách migration áp dụng lên shared sau review/backup.
+
 1. Đối chiếu schema và báo thay đổi model, khóa, index, DTO, consumer.
 2. Cập nhật SQLAlchemy model trong module sở hữu, đăng ký metadata; tạo revision trên DB local/test đúng migration head.
 3. Rà lại revision: kiểu, nullable/default, FK, unique/check/index, backfill và chính sách xóa; autogenerate chỉ là bản nháp.

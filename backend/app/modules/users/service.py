@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.modules.auth import repository as auth_repo
 from app.modules.users import repository as user_repo
 from app.modules.users.account_service import get_default_address
-from app.modules.users.models import User
+from app.modules.users.models import User, user_role
 from app.modules.users.schemas import DefaultAddress, UpdateMeRequest, UserMe
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -76,7 +76,7 @@ def build_user_me(
         email=user.email,
         email_verified=bool(user.verified and user.email),
         phone=user.phone or "",
-        role="ADMIN" if user.admin else "CUSTOMER",
+        role=user_role(user),
         status=account_status,
         avatar_url=avatar_url,
         default_address=default_address,

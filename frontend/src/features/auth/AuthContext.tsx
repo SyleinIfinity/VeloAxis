@@ -1,10 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, type ReactNode } from "react";
-import {
-  fetchMe,
-  logoutAccount,
-  type UserMe,
-} from "./api";
+import { fetchMe, logoutAccount, type UserMe } from "./api";
 
 export const AUTH_ME_QUERY_KEY = ["auth", "me"] as const;
 
@@ -28,6 +24,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   function setUser(next: UserMe | null) {
+    const previous = queryClient.getQueryData<UserMe | null>(AUTH_ME_QUERY_KEY);
+    if (previous?.id !== next?.id) {
+      for (const key of [
+        "orders",
+        "addresses",
+        "favorites",
+        "vouchers",
+        "promotions",
+      ]) {
+        queryClient.removeQueries({ queryKey: [key] });
+      }
+    }
     queryClient.setQueryData(AUTH_ME_QUERY_KEY, next);
   }
 
@@ -43,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       queryClient.removeQueries({ queryKey: ["orders"] });
       queryClient.removeQueries({ queryKey: ["addresses"] });
       queryClient.removeQueries({ queryKey: ["favorites"] });
+      queryClient.removeQueries({ queryKey: ["vouchers"] });
+      queryClient.removeQueries({ queryKey: ["promotions"] });
     }
   }
 

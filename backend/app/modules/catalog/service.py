@@ -20,6 +20,30 @@ class VersionConflict(HTTPException):
         super().__init__(409, "Dữ liệu đã thay đổi. Hãy tải lại trước khi lưu.")
 
 
+def public_catalog(
+    db: Session,
+    filters: s.CatalogQuery,
+    *,
+    slug: str | None = None,
+    variant_ids: list[str] | None = None,
+    customer_id: UUID | None = None,
+) -> Row:
+    from app.modules.vouchers.service import public_catalog_vouchers
+
+    matches = public_catalog_vouchers(db, filters.release_id, customer_id)
+    voucher_ids = list(matches) if filters.has_voucher or filters.release_id else None
+    result = repo.catalog(
+        db, filters, slug=slug, variant_ids=variant_ids, voucher_variant_ids=voucher_ids
+    )
+    for item in result["items"]:
+        for variant in item["variants"]:
+            variant["public_release_ids"] = matches.get(variant["id"], [])
+        item["has_voucher"] = any(
+            variant["public_release_ids"] for variant in item["variants"]
+        )
+    return result
+
+
 @contextmanager
 def transaction(db: Session) -> Iterator[None]:
     try:

@@ -89,6 +89,10 @@ export function AccountLayout() {
               Sản phẩm yêu thích
             </NavLink>
 
+            <NavLink to="/account/vouchers">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4V5zM15 5v14" /></svg>
+              Voucher của tôi
+            </NavLink>
             <div className="account-menu-divider" role="separator" />
 
             <button
