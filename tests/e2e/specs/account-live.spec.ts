@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function login(page: Page, username: string) {
-  await page.goto("/login");
+  await page.goto("/login?return_to=%2Faccount");
   await page.getByLabel("Tên đăng nhập").fill(username);
   await page.getByLabel("Mật khẩu", { exact: true }).fill("E2eAccount123!");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
@@ -64,7 +64,14 @@ test("real session and PostgreSQL: addresses, profile, favorite, cancellation, t
     "Đã hủy",
     "Chờ thanh toán",
   ]);
+  const logoutResponse = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/v1/auth/logout" &&
+      response.request().method() === "POST",
+  );
   await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  expect((await logoutResponse).ok()).toBeTruthy();
+  await expect(page).toHaveURL(/\/login$/);
   await login(page, "account-other");
   for (const [path, text] of [
     ["orders", "Bạn chưa có đơn hàng"],

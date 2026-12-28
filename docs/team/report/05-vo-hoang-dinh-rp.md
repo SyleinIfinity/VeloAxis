@@ -68,17 +68,28 @@ Chưa kiểm chứng email thực vào Gmail/Mailtrap, webhook COD/nguồn giao 
 | Không gửi tự động/sai nguồn | Sau một phút thư rate-limited vẫn không tự dispatch; kết thúc đợt rồi retry trả 409, tổng fake send vẫn 1 | Pass trên PostgreSQL local |
 | Worker tăng version | SCHEDULED → ACTIVE và SCHEDULED → ENDED mỗi nhánh tăng 1; worker gọi lại tăng 0; Admin gửi phiên bản cũ nhận VERSION_CONFLICT | Hai nhánh đều pass trên PostgreSQL local |
 
+### Rà lại CI và kết nối Cloud SQL ngày 28/12/2026
+
+- CI của commit `bb28238`: Backend, Contracts, Functions và Infrastructure thành công. Frontend thất bại duy nhất ở job `account-task03`: account-live E2E mong `/account` sau lần đăng nhập khách thứ hai nhưng nhận lại URL tracking của khách trước. Bộ UI 50 ca, hai build, check và voucher-task04 đều qua; không phải lỗi npm cài dependency dù step gom chung mang tên `Run npm ci`.
+- Đã sửa đúng helper `tests/e2e/specs/account-live.spec.ts`: đợi HTTP logout thành công và tới trang login trước khi đăng nhập khách khác; helper nêu rõ return_to=/account. Không đổi auth production, không skip hoặc nới assertion/timeout. Local account-live **2/2 đạt**, 35.2s, trên DB PostgreSQL riêng loopback 25437, fixture tổng hợp và mail receiver local. Các ca ownership giữa hai khách và OTP/đổi/reset mật khẩu vẫn chạy đủ.
+- Backend/runtime không đổi so với commit đã đạt 149 test. CI mới sẽ chạy lại sau commit sửa test; không dùng trạng thái xanh của commit cũ để kết luận cho commit mới.
+
 ### Cloud SQL theo quyền trong request changes
 
-- **Đã thử kết nối chỉ đọc hai lần**, nạp cấu hình backend đã được cấp qua Settings và ép `default_transaction_read_only=on`, connect/statement/lock timeout; không in hoặc sao chép DSN, secret, host hay dữ liệu cá nhân.
-- **Kết quả: BLOCKED — ConnectionTimeout**, không có SQLSTATE. Kết nối chưa thành công nên chưa chạy được truy vấn schema/revision hay đối chiếu dữ liệu trên `veloaxis_lab`; không suy revision thực tế từ kết quả local hoặc tài liệu.
-- **Chưa chạy** migration 0011 → 0012, seed, test ghi hoặc worker trên Cloud SQL. Chưa được cung cấp tên DB thử riêng đã được cấp; cần Khánh xác nhận DB thử và đường kết nối/Proxy/VPN/quyền mạng đang dùng. Không tự sửa Authorized networks/IAM/TLS để chữa timeout.
+- Hai lần đầu khi xử lý review bị timeout. Lượt kiểm tra lại ngày 28/12: DNS phân giải được và TCP tới endpoint cấu hình đã thông. Các probe SQL nạp cấu hình backend qua Settings và ép `default_transaction_read_only=on`, connect/statement/lock timeout; không in hoặc sao chép DSN, secret, host hay dữ liệu cá nhân.
+- **Blocker hiện tại: thiếu CA xác minh TLS.** Cấu hình đang dùng `sslmode=verify-ca`, không chỉ định CA riêng; libpq không tìm thấy file CA mặc định trên máy Windows. Probe trả OperationalError, không có SQLSTATE, được phân loại `missing_or_unreadable_server_ca`. Chưa vượt qua TLS để kiểm chứng tài khoản/quyền DB; không kết luận rằng mật khẩu hoặc quyền DB đang sai. Chưa chạy được truy vấn schema/revision hay đối chiếu dữ liệu trên `veloaxis_lab`; không suy revision thực tế từ local/tài liệu.
+- **Chưa chạy** migration 0011 → 0012, seed, test ghi hoặc worker trên Cloud SQL. Chưa được cung cấp tên DB thử riêng đã được cấp. TCP hiện đã thông nên chưa có bằng chứng cần mở thêm mạng; không tự sửa Authorized networks/IAM hoặc hạ sslmode để vượt qua lỗi CA.
 - Không sửa `scripts/isolated_db.py` hoặc guard loopback/tên DB của bộ test local/CI. Dữ liệu test và các ca đã đạt ở trên đều thuộc PostgreSQL local cô lập, không phải Cloud SQL. Không gửi email thật.
 - **Chưa kết luận đáp ứng toàn bộ review** khi kiểm thử Cloud SQL còn bị chặn. Cần chạy lại phần đọc trên DB chung và migration/các ca ghi trên DB thử riêng sau khi Khánh cấp kết nối, rồi leader review lại.
 
 ## Phối hợp tiếp
 
-- **Khánh / Cloud SQL**: cần thông đường kết nối hiện timeout và xác nhận tên DB test riêng, chỉ cấp phạm vi cần thiết; không gửi secret lên PR. `veloaxis_lab` chỉ đọc; việc nâng 0011 → 0012 và dữ liệu ghi chỉ trên DB thử riêng. Đây là blocker nghiệm thu Cloud SQL mới trong request changes, chưa được thay bằng kết quả local.
+- **Khánh / Cloud SQL — cần cấp/xác nhận để mở chặn**:
+  - Cấp CA server hiện hành/chuỗi CA đúng instance (ví dụ server-ca.pem), hướng dẫn cấu hình libpq qua `PGSSLROOTCERT` hoặc `sslrootcert` trong cấu hình backend; giữ `verify-ca` hoặc `verify-full`. Chứng chỉ DBeaver cấu hình riêng không tự áp dụng cho Python/libpq. Không cần đưa giá trị kết nối, secret hay private key lên PR.
+  - Xác nhận tên DB kiểm thử riêng trên cùng instance, baseline `0011_erd_v7` và dữ liệu tổng hợp; cấp CONNECT cùng quyền schema/đối tượng test đủ cho Alembic 0011 → 0012 và DML/REFERENCES cần thiết trong DB này. Không yêu cầu superuser hoặc quyền tạo/xóa DB khác.
+  - Xác nhận role được cấp có CONNECT vào `veloaxis_lab`, USAGE schema và SELECT tối thiểu trên alembic_version/các bảng, cột hoặc view được phép đối chiếu chỉ đọc; không cần đọc thông tin xác thực hay dữ liệu cá nhân. Quyền DB chưa kiểm chứng vì TLS chưa thành công.
+  - Nếu chuyển sang Proxy/đường private thay vì kết nối hiện tại, Khánh cung cấp hướng dẫn qua kênh nội bộ và xác nhận Cloud SQL Client/đường VPN phù hợp; chỉ cần khi chọn cách đó, không yêu cầu thêm IAM cho đường trực tiếp đã thông TCP.
+  - Sau khi cấp CA + DB thử, Định kiểm tra lại schema/revision trên DB chung chỉ đọc, thử migration và các ca ghi với fake mail trên DB thử riêng, ghi kết quả riêng với local/CI rồi bàn giao leader review. Blocker Cloud SQL chưa được thay bằng kết quả local.
 
 - **Bin**: ghép `enqueue_order_business_event` sau khi ghi sự kiện giao thất bại/thu đủ COD đã xác minh bền vững, cùng Session và trước commit; source ID do server lấy từ sự kiện, không từ client. Ghép `delivery_status_for_order` sau kiểm tra quyền đơn; không mở sender riêng. ERD v7 chưa có ledger giao thất bại/thu COD chuyên biệt, cần Bin/leader chốt nguồn bằng chứng. Không coi helper local là luồng COD đã hoàn tất.
 - **Dương**: review route Staff được giao và duy trì revoke Staff thu hồi assignment đang có trong `staff/service.py`; ghép giao diện inbox/badge/read hoặc lịch sử email khi được giao. Hai API inbox và dữ liệu backend đã sẵn sàng; không thêm màn hình ngoài phạm vi Task 05.
