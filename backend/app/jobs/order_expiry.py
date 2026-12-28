@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from datetime import UTC, datetime
+from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -15,6 +17,28 @@ from app.modules.orders.state_machine import is_safe_to_cancel
 from app.modules.payments.models import Payment
 from app.modules.payments.service import close_for_release
 from app.modules.vouchers import service as voucher_service
+
+
+def _overdue_ids(
+    db: Session, due: tuple[ColumnElement[bool], ...], page_size: int
+) -> Iterator[UUID]:
+    # Keep the cursor even when a row stays pending or disappears from the result.
+    query = (
+        select(Order.payment_deadline, Order.id)
+        .where(*due)
+        .order_by(Order.payment_deadline, Order.id)
+        .limit(page_size)
+    )
+    page = query
+    while True:
+        rows = db.execute(page).all()
+        db.commit()
+        for _, oid in rows:
+            yield oid
+        if len(rows) < page_size:
+            return
+        deadline, oid = rows[-1]
+        page = query.where(tuple_(Order.payment_deadline, Order.id) > (deadline, oid))
 
 
 def expire_overdue_orders(
@@ -28,14 +52,10 @@ def expire_overdue_orders(
         Order.settled_payment_id.is_(None),
         Order.paid_at.is_(None),
     )
-    ids = list(
-        db.scalars(
-            select(Order.id).where(*due).order_by(Order.payment_deadline).limit(limit)
-        )
-    )
-    db.commit()
+    if limit <= 0:
+        return 0
     expired_count = 0
-    for oid in ids:
+    for oid in _overdue_ids(db, due, limit):
         if settings:
             try:
                 close_for_release(db, settings, oid)
@@ -81,4 +101,6 @@ def expire_overdue_orders(
         )
         db.commit()
         expired_count += 1
+        if expired_count == limit:
+            break
     return expired_count

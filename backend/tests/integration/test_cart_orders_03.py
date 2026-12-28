@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.db.session import database_engine, get_db
-from app.integrations.locations import get_locations, parse_directory
+from app.integrations.locations import parse_directory
 from app.integrations.stripe import client as stripe
 from app.jobs.order_expiry import expire_overdue_orders
 from app.main import create_app
@@ -27,18 +27,19 @@ from app.modules.cart.service import CustomerCart
 from app.modules.catalog.models import Category, Product, ProductVariant
 from app.modules.checkout.schemas import CreateOrderRequest
 from app.modules.checkout.service import create_order
-from app.modules.inventory.models import Inventory, InventoryReservation
+from app.modules.inventory.models import Inventory, InventoryReservation, StockMovement
 from app.modules.notifications.models import EmailOutbox
 from app.modules.orders.models import Order
 from app.modules.payments.models import Payment
 from app.modules.payments.schemas import PaymentWebhookEventRequest
-from app.modules.payments.service import apply_verified_payment_event
+from app.modules.payments.service import apply_verified_payment_event, reconcile_payment
 from app.modules.reporting.service import get_admin_summary
 from app.modules.users.models import Customer, CustomerAddress, InternalAccount
 from app.modules.vouchers.models import VoucherRedemption
 
 SKU = "ZFL-SP-BLK-650"
 OTHER = "ZFL-SP-BLK-800"
+BIKE = "GNT-CTD3-BLK-M"
 CART = "/api/v1/me/cart"
 ORDERS = "/api/v1/orders"
 QUOTE = "/api/v1/checkout/quote"
@@ -108,7 +109,6 @@ def ctx(engine):
                 {
                     get_db: database,
                     get_current_customer: lambda: owner,
-                    get_locations: lambda: DIRECTORY,
                     require_admin: lambda: admin,
                     require_staff_or_admin: lambda: staff,
                 }
@@ -360,15 +360,19 @@ def test_cod_receipt_role_views_and_revenue(ctx, paid_first):
     )
 
 
-def test_return_and_voucher(ctx):
-    client, db, owner, _ = ctx
+def claim_voucher(client):
     release = next(
         p
         for p in client.get("/api/v1/promotions").json()
         if p["promo_code"] == "VELO10"
     )
-    voucher = client.post(f"/api/v1/promotions/{release['id']}/claim").json()
-    sku = "GNT-CTD3-BLK-M"
+    return client.post(f"/api/v1/promotions/{release['id']}/claim").json()
+
+
+def test_return_and_voucher(ctx):
+    client, db, owner, _ = ctx
+    voucher = claim_voucher(client)
+    sku = BIKE
     current = order(
         client,
         dict(
@@ -741,3 +745,368 @@ def test_order_failure_rolls_back_cart_reservations_and_order(ctx, monkeypatch):
     assert db.scalar(select(Order.id).where(Order.customer_id == owner.id)) is None
     data = client.get(CART).json()
     assert data["version"] == 1 and data["items"][0]["variant_id"] == SKU
+
+
+def voucher_order(client):
+    return dict(body(BIKE, method="STRIPE"), voucher_id=claim_voucher(client)["id"])
+
+
+def redemption(db, oid):
+    return db.scalars(
+        select(VoucherRedemption)
+        .where(VoucherRedemption.order_id == oid)
+        .execution_options(populate_existing=True)
+    ).one()
+
+
+def movements(db, oid):
+    return sorted(
+        db.scalars(select(StockMovement.kind).where(StockMovement.order_id == oid))
+    )
+
+
+def test_order_replay_during_locations_outage(ctx):
+    client, db, _, _ = ctx
+    payload = dict(voucher_order(client), cart_version=1)
+
+    def add(version):
+        response = client.post(
+            CART + "/items",
+            json=payload["items"][0],
+            headers={"X-Cart-Version": str(version)},
+        )
+        assert response.status_code == 200
+        return response.json()
+
+    add(0)
+    oid = UUID(order(client, payload, "repeat")["id"])
+    cart = add(2)
+    held = redemption(db, oid).held_at
+    reserved = db.get(Inventory, BIKE).reserved
+    calls = []
+    db.commit()
+
+    def unavailable(settings):
+        calls.append(True)
+        assert not db.in_transaction()
+        raise HTTPException(503, "Location service unavailable")
+
+    client.app.state.locations_cache.get = unavailable
+    assert order(client, payload, "repeat")["id"] == str(oid)
+    conflict = client.post(
+        ORDERS,
+        json=dict(payload, payment_method="COD"),
+        headers={"Idempotency-Key": "repeat"},
+    )
+    assert conflict.status_code == 409 and not calls
+    assert (
+        client.post(ORDERS, json=body(), headers={"Idempotency-Key": "new"}).status_code
+        == 503
+    )
+    assert calls == [True]
+    assert client.get(CART).json() == cart
+    assert db.get(Inventory, BIKE, populate_existing=True).reserved == reserved
+    assert movements(db, oid) == ["RESERVE"]
+    assert redemption(db, oid).held_at == held
+    assert redemption(db, oid).status == "HELD"
+
+
+def test_order_rechecks_key_after_directory_lookup(ctx):
+    client, db, owner, _ = ctx
+    payload = CreateOrderRequest(**body())
+    created = []
+
+    def lookup(settings):
+        assert not db.in_transaction()
+        # Simulate another writer finishing between the first read and row lock.
+        other = create_order(
+            db,
+            customer=owner,
+            payload=payload,
+            directory=DIRECTORY,
+            idempotency_key="race",
+        )
+        created.append(other.id)
+        return DIRECTORY
+
+    client.app.state.locations_cache.get = lookup
+    oid = UUID(order(client, body(), "race")["id"])
+    assert created == [oid]
+    assert movements(db, oid) == ["RESERVE"]
+
+
+def attempt(db, current, *, uncertain=False):
+    payment = Payment(
+        transaction_code="GD-" + uuid4().hex[:9],
+        order_id=UUID(current["id"]),
+        environment="test",
+        status="REVIEW_REQUIRED" if uncertain else "PENDING",
+        review_required=uncertain,
+        session_id=None if uncertain else "cs_" + uuid4().hex,
+        intent_id=None if uncertain else "pi_" + uuid4().hex,
+        expected_amount=current["total"],
+        idempotency_key=uuid4().hex,
+        requested_expires_at=datetime.now(UTC) + timedelta(minutes=35),
+    )
+    db.add(payment)
+    db.commit()
+    return payment
+
+
+def test_expiry_past_unresolved_first_page(ctx, monkeypatch):
+    client, db, _, _ = ctx
+    inv = db.get(Inventory, SKU)
+    inv.on_hand += 50
+    before = inv.reserved
+    db.commit()
+    deadline = datetime.now(UTC) - timedelta(days=30)
+    blocked = []
+    for _ in range(50):
+        payment = attempt(db, order(client, body(method="STRIPE")), uncertain=True)
+        db.get(Order, payment.order_id).payment_deadline = deadline
+        blocked.append(payment.order_id)
+    oid = UUID(order(client, voucher_order(client))["id"])
+    db.get(Order, oid).payment_deadline = deadline + timedelta(seconds=1)
+    db.commit()
+
+    def uncertain(settings, **kwargs):
+        assert not db.in_transaction()
+        raise stripe.StripeUncertainError("cannot verify creation")
+
+    monkeypatch.setattr(stripe, "inspect_checkout_session", uncertain)
+    assert expire_overdue_orders(db, settings=SETTINGS, limit=50) == 1
+    released = redemption(db, oid).released_at
+    assert expire_overdue_orders(db, settings=SETTINGS, limit=50) == 0
+    assert db.get(Order, oid, populate_existing=True).status == "EXPIRED"
+    assert movements(db, oid) == ["RELEASE", "RESERVE"]
+    assert redemption(db, oid).status == "RELEASED"
+    assert released and redemption(db, oid).released_at == released
+    assert db.get(Inventory, SKU, populate_existing=True).reserved == before + 50
+    assert (
+        list(
+            db.scalars(
+                select(InventoryReservation.status).where(
+                    InventoryReservation.order_id.in_(blocked)
+                )
+            )
+        )
+        == ["RESERVED"] * 50
+    )
+    assert (
+        list(db.scalars(select(Order.status).where(Order.id.in_(blocked))))
+        == ["PENDING_PAYMENT"] * 50
+    )
+
+
+def stripe_event(db, payment, kind, *, paid=False, **changes):
+    data = {
+        "version": 1,
+        "request_id": "fixture",
+        "provider": "STRIPE",
+        "environment": "test",
+        "payment_mode": "TEST",
+        "provider_event_id": "evt_" + uuid4().hex,
+        "event_created_at": datetime.now(UTC),
+        "event_type": "checkout.session." + kind,
+        "order_id": payment.order_id,
+        "payment_id": payment.id,
+        "session_id": payment.session_id,
+        "object_id": payment.session_id,
+        "intent_id": payment.intent_id,
+        "amount_total": payment.expected_amount,
+        "currency": "VND",
+        "payment_status": "paid" if paid else "unpaid",
+    }
+    return apply_verified_payment_event(
+        db, settings=SETTINGS, payload=PaymentWebhookEventRequest(**(data | changes))
+    )["status"]
+
+
+def session_info(payment, *, paid):
+    return {
+        "session_id": payment.session_id,
+        "intent_id": payment.intent_id,
+        "metadata": {
+            "environment": "test",
+            "order_id": str(payment.order_id),
+            "payment_id": str(payment.id),
+        },
+        "status": "complete",
+        "payment_status": "paid" if paid else "unpaid",
+        "currency": "VND",
+        "amount_total": payment.expected_amount,
+    }
+
+
+@pytest.mark.parametrize("webhook_first", [True, False])
+def test_settlement_time_and_late_async_failure(ctx, monkeypatch, webhook_first):
+    client, db, _, _ = ctx
+    revenue = get_admin_summary(db).paid_revenue_vnd
+    payment = attempt(db, order(client, voucher_order(client)))
+    oid = payment.order_id
+    event_at = datetime.now(UTC) - timedelta(days=1)
+    event_id = "evt_" + uuid4().hex
+    monkeypatch.setattr(
+        stripe,
+        "inspect_checkout_session",
+        lambda *a, **kw: session_info(payment, paid=True),
+    )
+
+    def webhook():
+        return stripe_event(
+            db,
+            payment,
+            "completed",
+            paid=True,
+            event_created_at=event_at,
+            provider_event_id=event_id,
+        )
+
+    if webhook_first:
+        assert webhook() == "PROCESSED"
+    reconcile_payment(db, settings=SETTINGS, admin=None, payment_id=payment.id)
+    used = redemption(db, oid).used_at
+    if not webhook_first:
+        assert (
+            stripe_event(
+                db,
+                payment,
+                "completed",
+                paid=True,
+                intent_id="pi_wrong",
+                event_created_at=event_at,
+            )
+            == "REVIEW_REQUIRED"
+        )
+        assert db.get(Order, oid, populate_existing=True).paid_at != event_at
+        assert webhook() == "PROCESSED"
+    assert webhook() == "DUPLICATE_IGNORED"
+    stripe_event(db, payment, "async_payment_succeeded", paid=True)
+    stripe_event(db, payment, "async_payment_failed")
+    db.expire_all()
+    current = db.get(Order, oid)
+    assert current.settled_payment_id == payment.id and current.status == "CONFIRMED"
+    assert payment.status == "SUCCEEDED" and not payment.review_required
+    assert current.paid_at == payment.paid_at == event_at
+    assert get_admin_summary(db).paid_revenue_vnd == revenue + current.total_amount
+    assert movements(db, oid) == ["CONSUME", "RESERVE"]
+    assert redemption(db, oid).status == "USED"
+    assert used and redemption(db, oid).used_at == used
+    assert db.scalars(
+        select(EmailOutbox).where(
+            EmailOutbox.order_id == oid,
+            EmailOutbox.event_type == "ORDER_PAYMENT_SUCCEEDED",
+        )
+    ).one()
+
+
+@pytest.mark.parametrize("action", ["retry", "expire", "cancel"])
+def test_async_failure_final(ctx, monkeypatch, action):
+    client, db, _, _ = ctx
+    payment = attempt(db, order(client, voucher_order(client)))
+    oid = payment.order_id
+    url = f"{ORDERS}/{oid}"
+    assert stripe_event(db, payment, "completed") == "PROCESSED"
+    assert payment.status == "PROCESSING"
+    event_id = "evt_" + uuid4().hex
+    assert (
+        stripe_event(db, payment, "async_payment_failed", provider_event_id=event_id)
+        == "PROCESSED"
+    )
+    assert (
+        stripe_event(db, payment, "async_payment_failed", provider_event_id=event_id)
+        == "DUPLICATE_IGNORED"
+    )
+    assert payment.status == "FAILED" and not payment.review_required
+    assert redemption(db, oid).status == "HELD"
+    monkeypatch.setattr(
+        stripe,
+        "inspect_checkout_session",
+        lambda *a, **kw: session_info(payment, paid=False),
+    )
+    reconcile_payment(db, settings=SETTINGS, admin=None, payment_id=payment.id)
+    assert payment.status == "FAILED"
+    dto = client.get(url).json()
+    assert dto["checkout_eligible"] and dto["cancel_eligible"]
+    if action == "retry":
+
+        def create(settings, **kwargs):
+            info = session_info(payment, paid=False)
+            info["metadata"]["payment_id"] = kwargs["payment_id"]
+            return dict(
+                info,
+                session_id="cs_retry",
+                intent_id=None,
+                status="open",
+                checkout_url="https://checkout.stripe.com/retry",
+            )
+
+        monkeypatch.setattr(stripe, "create_checkout_session", create)
+        response = client.post(url + "/checkout")
+        assert (
+            response.status_code == 200 and response.json()["session_id"] == "cs_retry"
+        )
+        assert movements(db, oid) == ["RESERVE"]
+        return
+    if action == "expire":
+        db.get(Order, oid).payment_deadline = datetime.now(UTC) - timedelta(days=30)
+        db.commit()
+        assert expire_overdue_orders(db, settings=SETTINGS) == 1
+        assert expire_overdue_orders(db, settings=SETTINGS) == 0
+    else:
+        assert client.post(url + "/cancel").status_code == 200
+    assert movements(db, oid) == ["RELEASE", "RESERVE"]
+    assert redemption(db, oid).status == "RELEASED"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"amount_total": None},
+        {"currency": "USD"},
+        {"payment_id": None},
+        {"intent_id": None},
+        {"session_id": "cs_other", "object_id": "cs_other"},
+        {"order_id": uuid4()},
+        {"intent_id": "pi_wrong"},
+        {"payment_status": "paid"},
+    ],
+)
+def test_async_failure_missing_proof_holds_stock(ctx, monkeypatch, bad):
+    client, db, _, _ = ctx
+    payment = attempt(db, order(client, voucher_order(client)))
+    oid = payment.order_id
+    assert stripe_event(db, payment, "completed") == "PROCESSED"
+    assert stripe_event(db, payment, "async_payment_failed", **bad) == "REVIEW_REQUIRED"
+    assert payment.status == "REVIEW_REQUIRED" and payment.review_required
+    monkeypatch.setattr(
+        stripe,
+        "inspect_checkout_session",
+        lambda *a, **kw: session_info(payment, paid=False),
+    )
+    db.get(Order, oid).payment_deadline = datetime.now(UTC) - timedelta(days=30)
+    db.commit()
+    assert expire_overdue_orders(db, settings=SETTINGS) == 0
+    assert client.post(f"{ORDERS}/{oid}/cancel").status_code == 409
+    db.refresh(payment)
+    assert payment.status == "REVIEW_REQUIRED" and payment.review_required
+    assert movements(db, oid) == ["RESERVE"]
+    assert redemption(db, oid).status == "HELD"
+
+
+def test_failed_session_without_final_evidence_stays_blocked(ctx):
+    client, db, _, _ = ctx
+    payment = attempt(db, order(client, body(method="STRIPE")))
+    payment.status = "FAILED"
+    db.commit()
+    url = f"{ORDERS}/{payment.order_id}"
+    dto = client.get(url).json()
+    assert dto["payment_status"] == "REVIEW_REQUIRED"
+    assert not dto["checkout_eligible"] and not dto["cancel_eligible"]
+    assert client.post(url + "/checkout").status_code == 409
+    db.get(Order, payment.order_id).payment_deadline = datetime.now(UTC) - timedelta(
+        days=30
+    )
+    db.commit()
+    assert expire_overdue_orders(db) == 0
+    assert movements(db, payment.order_id) == ["RESERVE"]

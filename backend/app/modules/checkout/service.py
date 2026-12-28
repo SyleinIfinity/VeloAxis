@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -208,29 +209,43 @@ def create_order(
     *,
     customer: Customer,
     payload: CreateOrderRequest,
-    directory: list[Province],
+    directory: list[Province] | Callable[[], list[Province]],
     idempotency_key: str,
 ) -> OrderDTO:
     req_hash = hashlib.sha256(
         json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode("utf-8")
     ).hexdigest()
 
-    # Serialize duplicate requests before examining the unique customer/key pair.
-    active = db.get(Customer, customer.id, with_for_update=True, populate_existing=True)
-    if not active or active.status != "ACTIVE":
-        raise HTTPException(403, "CUSTOMER_INACTIVE")
-    existing = db.scalars(
-        select(Order).where(
-            Order.customer_id == customer.id,
-            Order.idempotency_key == idempotency_key,
+    customer_id = customer.id
+
+    def replay() -> OrderDTO | None:
+        existing = db.scalar(
+            select(Order).where(
+                Order.customer_id == customer_id,
+                Order.idempotency_key == idempotency_key,
+            )
         )
-    ).first()
-    if existing is not None:
+        if existing is None:
+            return None
         if existing.request_hash != req_hash:
             raise HTTPException(
                 409, "Idempotency-Key đã được dùng cho một yêu cầu đặt hàng khác."
             )
         return build_order_dto(db, existing)
+
+    if callable(directory):
+        if previous := replay():
+            return previous
+        # Release the auth session write before calling the directory service.
+        db.commit()
+        directory = directory()
+
+    # Another request can finish during the lookup. Serialize writers and recheck.
+    active = db.get(Customer, customer_id, with_for_update=True, populate_existing=True)
+    if not active or active.status != "ACTIVE":
+        raise HTTPException(403, "CUSTOMER_INACTIVE")
+    if previous := replay():
+        return previous
 
     if not active.email_verified_at or not (active.email or "").strip():
         raise HTTPException(

@@ -22,6 +22,6 @@ def is_safe_to_cancel(payments: list[Payment]) -> bool:
             return False
         if p.status in {"CREATING", "PENDING", "PROCESSING", "REVIEW_REQUIRED"}:
             return False
-        if p.status == "FAILED" and p.session_id:
+        if p.unresolved_failure:
             return False
     return True

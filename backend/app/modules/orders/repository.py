@@ -94,7 +94,7 @@ def _serialize(
     )
     if any(
         p.review_required
-        or (p.status == "FAILED" and p.session_id)
+        or p.unresolved_failure
         or (p.status == "PENDING" and not p.session_id)
         for p in payments
     ):

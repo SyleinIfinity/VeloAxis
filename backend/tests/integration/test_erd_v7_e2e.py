@@ -43,9 +43,9 @@ def raw_dsn(test_database_url: SecretStr) -> str:
 def client(erd_v7_settings: Settings) -> TestClient:
     app = create_app(erd_v7_settings)
     from app.core.service_auth import require_payment_webhook_service
-    from app.integrations.locations import get_locations, parse_directory
+    from app.integrations.locations import parse_directory
 
-    app.dependency_overrides[get_locations] = lambda: parse_directory(
+    app.state.locations_cache.get = lambda settings: parse_directory(
         [
             {
                 "code": "48",

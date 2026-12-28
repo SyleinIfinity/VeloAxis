@@ -71,16 +71,19 @@ def checkout_quote(
 )
 def create_order(
     payload: CreateOrderRequest,
-    directory: list[Province] = Depends(get_locations),
+    request: Request,
     idempotency_key: str = Header(
         alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^\S+$"
     ),
     customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
 ) -> OrderDTO:
-    key = idempotency_key
     return checkout.create_order(
-        db, customer=customer, payload=payload, idempotency_key=key, directory=directory
+        db,
+        customer=customer,
+        payload=payload,
+        idempotency_key=idempotency_key,
+        directory=lambda: get_locations(request),
     )
 
 

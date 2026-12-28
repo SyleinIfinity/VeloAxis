@@ -16,7 +16,20 @@
 - Chạy riêng `uv run --locked pytest -q tests/unit/test_checkout_03.py tests/integration/test_cart_orders_03.py tests/integration/test_migration_path.py`. Từ gốc chạy `make contracts`, `make contracts-check`, `make check` trên DB test mới cho một lượt toàn bộ.
 - [API và payload](../../architecture/api-design.md#4-checkoutorderpayment) · [Ma trận quyền](../../architecture/api-permissions.md) · [Ca kiểm thử xuyên suốt](../../../backend/tests/integration/test_cart_orders_03.py).
 
-## Kiểm tra
+## Kiểm tra lại PR #31
+
+Đã tái hiện [ba lỗi P1 và một lỗi P2](https://github.com/SyleinIfinity/VeloAxis/pull/31#pullrequestreview-6531418125) trên bản ghép nhánh Mission 03 tại `0a07b87` với `dev` tại `a897c75` sau PR #30. Giữ nguyên phần Catalog, Media, voucher và thông báo từ `dev`.
+
+- [Hết hạn đơn](https://github.com/SyleinIfinity/VeloAxis/pull/31#discussion_r5074722681) — Worker phân trang theo hạn thanh toán và ID. Với `limit=50`, 50 đơn chưa xác định được kết quả tạo phiên vẫn giữ tồn. Đơn thứ 51 hết hạn, trả tồn và voucher đúng một lần qua hai lượt chạy.
+- [Ngày thu tiền](https://github.com/SyleinIfinity/VeloAxis/pull/31#discussion_r5074722689) — Khi đối soát trước, giờ kiểm tra chỉ là mốc tạm cho đến khi webhook hợp lệ xác nhận thời điểm thu. Backend cập nhật `payments.paid_at` và `orders.paid_at` trong cùng giao dịch. Đã thử cả hai thứ tự, chênh 24 giờ, sai Intent, sự kiện lặp và thất bại đến muộn. Tồn, voucher, doanh thu và thư xác nhận chỉ ghi nhận một lần.
+- [Thanh toán bất đồng bộ](https://github.com/SyleinIfinity/VeloAxis/pull/31#discussion_r5074722697) — Chỉ đánh dấu thất bại cuối cùng khi webhook khớp giao dịch, đơn, phiên và thông tin thanh toán. Đơn có thể thử lại, hủy hoặc hết hạn theo quy tắc hiện có. Bằng chứng chưa đủ giữ giao dịch ở `REVIEW_REQUIRED`, giữ tồn và voucher cả khi đối soát trả `complete/unpaid`.
+- [Gửi lại đơn](https://github.com/SyleinIfinity/VeloAxis/pull/31#discussion_r5074722704) — Tra khách hàng, khóa và nội dung trước khi gọi danh mục địa giới. Khi dịch vụ lỗi, gửi lại cùng nội dung trả đúng ID, đổi nội dung trả 409 và đơn mới trả 503. Không giữ khóa DB khi tra địa giới. Kiểm tra lại sau khi khóa khách hàng để tránh tạo trùng, giữ tồn, giữ voucher hoặc xóa giỏ lần nữa.
+
+Đã kiểm tra trên PostgreSQL 17 cô lập với Stripe và địa giới giả lập. [Bộ kiểm thử giỏ và đơn](../../../backend/tests/integration/test_cart_orders_03.py) đạt **32/32**, gồm 17 ca bổ sung. `make check` đạt **223/223 pytest**, Ruff cho backend và Functions, ESLint, TypeScript và build Storefront cùng Backoffice. `make contracts-check` đạt, sinh lại OpenAPI và TypeScript client khớp bản ghép. Chạy riêng unittest Python 3.12 cho Payment **3/3**, SendMail **5/5** và Playwright trên Edge với `playwright.split.config.ts` **5/5**.
+
+**Chờ tích hợp** với các đầu mối phụ trách UI giỏ hàng, Payment Function cho hoàn tiền và tìm phiên chỉ bằng Intent hoặc metadata, cùng báo cáo doanh thu sau hoàn tiền. Chưa gọi Stripe thật hoặc triển khai lên môi trường dùng chung.
+
+## Kiểm tra trước khi ghép PR #30
 
 - PostgreSQL 17 tạm, dữ liệu seed, danh mục địa giới và Stripe giả lập. Xác minh migration trước khi nối COD, đối chiếu SQL, ORM và đường nâng/hạ. Đơn COD cũ không tự ghi thu, khoản thu thiếu bị từ chối, downgrade có dữ liệu mới bị chặn.
 - `make check` đạt Ruff cho backend và Functions, **180/180 pytest**, ESLint, TypeScript, build Storefront và Backoffice. Trong đó có hai phiên cùng ghi giỏ, tranh SKU cuối, khôi phục giỏ sau lỗi, replay, COD cả hai thứ tự, doanh thu ghi một lần, webhook khi hủy, phản hồi đóng phiên chưa rõ, mất phiên, hoàn tiền lặp, quyền và nhận lại một phần.
