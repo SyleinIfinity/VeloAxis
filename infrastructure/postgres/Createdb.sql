@@ -1167,10 +1167,27 @@ CREATE TABLE public.cart_items (
 CREATE INDEX cart_items_variant_idx ON public.cart_items (variant_id);
 
 -- Snapshot standalone, applied only to a blank database.
+-- Task 05 approved extension: independent website inbox (D05).
+CREATE TABLE public.customer_notifications (
+    id UUID DEFAULT gen_random_uuid() NOT NULL,
+    customer_id UUID NOT NULL,
+    event_type VARCHAR(40) NOT NULL,
+    source_key VARCHAR(160) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    body VARCHAR(1000) NOT NULL,
+    target_path VARCHAR(300) NOT NULL,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
+    CONSTRAINT customer_notifications_pkey PRIMARY KEY (id),
+    CONSTRAINT customer_notifications_source_key_key UNIQUE (source_key),
+    CONSTRAINT customer_notifications_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.customers(id) ON DELETE RESTRICT
+);
+CREATE INDEX customer_notifications_customer_created_idx ON public.customer_notifications (customer_id, created_at, id);
+
 CREATE TABLE public.alembic_version (
     version_num varchar(32) NOT NULL,
     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
 );
-INSERT INTO public.alembic_version (version_num) VALUES ('0011_erd_v7');
+INSERT INTO public.alembic_version (version_num) VALUES ('0012_customer_notifications');
 
 COMMIT;

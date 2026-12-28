@@ -392,8 +392,8 @@ def test_outbox_claim_and_uncertain_delivery(tx_engine, monkeypatch):
             order_id=order.id,
             event_type="ORDER_STATUS_UPDATED",
             dedup_key=uuid4().hex,
-            recipient="test@example.invalid",
-            payload={},
+            recipient=db.get(Order, order.id).customer_email,
+            payload={"status": db.get(Order, order.id).status},
         )
         entry_id = entry.id
 
@@ -405,6 +405,6 @@ def test_outbox_claim_and_uncertain_delivery(tx_engine, monkeypatch):
                 assert not dispatch_outbox_entry(other, settings, row)
             return False
 
-        monkeypatch.setattr(client, "send_mail", deliver)
+        monkeypatch.setattr(client, "deliver_mail", deliver)
         assert not dispatch_outbox_entry(db, settings, entry)
         assert entry.status == "OUTCOME_UNKNOWN"
