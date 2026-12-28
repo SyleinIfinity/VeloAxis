@@ -1,26 +1,38 @@
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class CheckoutItemInput(BaseModel):
-    variant_id: str
-    quantity: int = Field(ge=1, le=50)
+    model_config = ConfigDict(extra="forbid")
+    variant_id: str = Field(min_length=1)
+    quantity: int = Field(strict=True, ge=1, le=50)
     expected_unit_price: int | None = None
 
 
 class ShippingAddressInput(BaseModel):
-    country: str = "VN"
-    province_code: str = ""
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    country: Literal["VN"] = "VN"
+    province_code: str = Field(pattern=r"^[0-9]{2}$")
     province_name: str = ""
-    ward_code: str = ""
+    ward_code: str = Field(pattern=r"^[0-9]{5}$")
     ward_name: str = ""
     street_address: str = Field(min_length=3, max_length=300)
     note: str | None = Field(default=None, max_length=255)
 
 
 class CheckoutQuoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    address_id: UUID | None = None
+    cart_version: int | None = Field(default=None, ge=0, strict=True)
+
+    @model_validator(mode="after")
+    def address_source(self) -> Self:
+        if self.address_id and self.shipping_address:
+            raise ValueError("Chỉ chọn một nguồn địa chỉ.")
+        return self
+
     items: list[CheckoutItemInput] = Field(min_length=1)
     shipping_address: ShippingAddressInput | None = None
     voucher_id: UUID | None = None
@@ -55,16 +67,24 @@ class CheckoutQuoteResponse(BaseModel):
 
 
 class RecipientInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
     full_name: str = Field(min_length=2, max_length=150)
     phone: str = Field(min_length=6, max_length=20)
-    email: str | None = Field(default=None, max_length=254)
 
 
-class CreateOrderRequest(BaseModel):
-    items: list[CheckoutItemInput] = Field(min_length=1)
-    recipient: RecipientInput
-    shipping_address: ShippingAddressInput
-    voucher_id: UUID | None = None
+class CreateOrderRequest(CheckoutQuoteRequest):
+    recipient: RecipientInput | None = None
+
+    @model_validator(mode="after")
+    def recipient_source(self) -> Self:
+        if self.address_id is None and (
+            not self.recipient or not self.shipping_address
+        ):
+            raise ValueError("Thiếu người nhận hoặc địa chỉ giao hàng.")
+        if self.address_id and self.recipient:
+            raise ValueError("Không ghi đè người nhận của địa chỉ đã lưu.")
+        return self
+
     expected_discount_amount: int | None = None
     expected_total: int | None = None
     payment_method: Literal["STRIPE", "COD", "stripe", "cod"] = "STRIPE"

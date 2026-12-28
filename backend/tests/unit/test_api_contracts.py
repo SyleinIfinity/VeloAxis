@@ -30,6 +30,9 @@ def test_http_errors_use_unified_envelope_and_request_id() -> None:
 def test_validation_errors_use_unified_envelope_and_never_echo_raw_input() -> None:
     secret_input = "super-secret-invalid-payload-999"
     app = create_app(Settings(_env_file=None, app_env="test", database_url=None))
+    from app.integrations.locations import get_locations
+
+    app.dependency_overrides[get_locations] = lambda: [object()]
     app.dependency_overrides[get_db] = lambda: None
     app.dependency_overrides[require_customer] = lambda: object()
     with TestClient(app) as client:

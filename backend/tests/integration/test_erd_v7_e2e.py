@@ -1,4 +1,4 @@
-"""End-to-end integration test suite verifying ERD v7 (43 tables, 84 FKs, 473 cols; Task 05 inbox extension, 24 scenarios)."""
+"""End-to-end integration test suite verifying ERD v7 (44 tables, 86 FKs, 487 cols; inbox and settlements, 24 scenarios)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,17 @@ def raw_dsn(test_database_url: SecretStr) -> str:
 def client(erd_v7_settings: Settings) -> TestClient:
     app = create_app(erd_v7_settings)
     from app.core.service_auth import require_payment_webhook_service
+    from app.integrations.locations import get_locations, parse_directory
 
+    app.dependency_overrides[get_locations] = lambda: parse_directory(
+        [
+            {
+                "code": "48",
+                "name": "Đà Nẵng",
+                "wards": [{"code": "20227", "name": "Hải Châu"}],
+            }
+        ]
+    )
     app.dependency_overrides[require_payment_webhook_service] = lambda: "fixture"
     with TestClient(app) as tc:
         yield tc
@@ -73,25 +83,25 @@ def _logout_all(tc: TestClient) -> None:
 
 
 def test_erd_v7_exact_schema_structure(raw_dsn: str) -> None:
-    """Verify live PostgreSQL schema matches ERD-v7.md exact counts: 43 / 473 / 84 / 7 (baseline v7 plus approved Task 05 inbox)."""
+    """Verify live PostgreSQL schema matches ERD-v7.md exact counts: 44 / 487 / 86 / 7 (through 0013)."""
     with psycopg.connect(raw_dsn) as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT count(*) FROM information_schema.tables "
             "WHERE table_schema='public' AND table_name <> 'alembic_version'"
         )
-        assert cur.fetchone()[0] == 43
+        assert cur.fetchone()[0] == 44
 
         cur.execute(
             "SELECT count(*) FROM information_schema.columns "
             "WHERE table_schema='public' AND table_name <> 'alembic_version'"
         )
-        assert cur.fetchone()[0] == 473
+        assert cur.fetchone()[0] == 487
 
         cur.execute(
             "SELECT count(*) FROM information_schema.table_constraints "
             "WHERE table_schema='public' AND constraint_type='FOREIGN KEY'"
         )
-        assert cur.fetchone()[0] == 84
+        assert cur.fetchone()[0] == 86
 
         cur.execute(
             "SELECT count(*) FROM pg_indexes "

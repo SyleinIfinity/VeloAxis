@@ -8,7 +8,7 @@ CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
 
 def test_function_contracts_are_valid() -> None:
     paths = list(CONTRACTS.glob("*/*.v1.schema.json"))
-    assert len(paths) == 5
+    assert len(paths) == 6
     for path in paths:
         schema = json.loads(path.read_text())
         Draft202012Validator.check_schema(schema)

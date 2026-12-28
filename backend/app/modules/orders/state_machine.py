@@ -13,7 +13,12 @@ NEXT_TRANSITIONS: dict[str, set[str]] = {
 
 def is_safe_to_cancel(payments: list[Payment]) -> bool:
     for p in payments:
-        if p.paid_at is not None or p.status == "SUCCEEDED":
+        if (
+            p.review_required
+            or p.paid_at is not None
+            or p.paid_amount
+            or p.status in ("SUCCEEDED", "REFUNDED")
+        ):
             return False
         if p.status in {"CREATING", "PENDING", "PROCESSING", "REVIEW_REQUIRED"}:
             return False

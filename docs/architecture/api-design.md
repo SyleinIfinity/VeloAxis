@@ -148,7 +148,7 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 
 ### Giỏ hàng khách hàng · FR-S03 · P1
 
-ERD-v7 đã có I01–I02. Bảy thao tác dưới đây là hợp đồng đề xuất, chưa thuộc OpenAPI. Dùng prefix `/api/v1` và phiên Customer. Không nhận ID khách từ client. Bảo vệ CSRF khi ghi.
+ERD-v7 đã có I01–I02. Bảy thao tác dưới đây có trong OpenAPI của nhánh Bin 03. Dùng prefix `/api/v1` và phiên Customer. Không nhận ID khách từ client. Bảo vệ CSRF khi ghi.
 
 | Method | Path | Nghiệp vụ |
 |---|---|---|
@@ -168,35 +168,37 @@ ERD-v7 đã có I01–I02. Bảy thao tác dưới đây là hợp đồng đề
 4. Giỏ khách vãng lai lưu riêng trên trình duyệt. Khi gộp, dùng số lượng lớn hơn nếu trùng SKU và giữ lựa chọn của tài khoản. Trả chi tiết dòng bị từ chối. Chỉ xóa dòng cục bộ đã đồng bộ thành công. Đăng xuất phải xóa cache tài khoản, không nhập giỏ tài khoản vào giỏ khách.
 5. Với nguồn giỏ, bổ sung `cart_version` vào quote và tạo đơn. Đối chiếu SKU, số lượng và lựa chọn với giỏ của phiên. Kiểm tra lại giá, tồn và voucher. Tạo đơn, giữ tồn và xóa các dòng đã mua cùng giao dịch. Rollback giữ nguyên giỏ. Khi phát lại cùng Idempotency-Key, trả đơn cũ trước khi kiểm tra giỏ để tránh xóa hàng vừa thêm. Thanh toán thất bại sau khi tạo đơn thì tiếp tục trên đơn cũ. Mua ngay không sửa giỏ.
 
+`POST /me/cart/merge` nhận `{items: [{variant_id, quantity, selected?}]}`. Kết quả gồm `version`, `items`, `total_quantity`, `subtotal`, `synced_variant_ids` và `rejected` với `variant_id`, `reason`. Chỉ xóa dòng cục bộ nếu ID thuộc `synced_variant_ids` và dòng chưa đổi trong lúc gửi. `Cache-Control: private, no-store` áp dụng cho giỏ tài khoản. Client cần xóa cache theo tài khoản khi đăng xuất.
+
 ## 4. Checkout/order/payment
 
 | Method + path | Quyền | Input/Output |
 |---|---|---|
-| POST /checkout/quote | Customer | items [{variant_id,quantity}], shipping_address, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được |
-| POST /orders | Customer | Idempotency-Key, items và expected_unit_price từng dòng, recipient, shipping_address, voucher_id?, expected_discount_amount, expected_total, payment_method=stripe → 201 OrderDTO |
+| POST /checkout/quote | Customer | items [{variant_id,quantity,expected_unit_price?}], cart_version?, shipping_address? hoặc address_id?, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được |
+| POST /orders | Customer | Idempotency-Key, items và expected_unit_price từng dòng, cart_version?, cặp recipient + shipping_address hoặc address_id, voucher_id?, expected_discount_amount?, expected_total?, payment_method=STRIPE hoặc COD → 201 OrderDTO |
 | GET /orders | Customer | Danh sách của mình |
 | GET /orders/{id} | Customer | Chi tiết và history |
-| POST /orders/{id}/checkout | Customer | Idempotency-Key → payment_id, status, checkout_url?, expires_at?, 202 khi cần đối soát, dùng lại phiên còn mở |
-| POST /orders/{id}/cancel | Customer | Yêu cầu hủy → trạng thái hiện hành hoặc 202 đang đối soát |
-| GET /admin/orders | Admin | Filter status,date,page |
-| GET /admin/orders/{id} | Admin | Order + attempts, mail summary |
-| POST /admin/orders/{id}/transitions | Admin | to_status, version, reason → OrderDTO |
-| POST /admin/orders/{id}/cancel | Admin | Hủy an toàn |
-| POST /admin/payments/{id}/reconcile | Admin | Đối soát nguồn provider, không tự đặt SUCCEEDED |
+| POST /orders/{id}/checkout | Customer | Idempotency-Key → payment_id, status, checkout_url?, expires_at?, 409 khi cần đối soát, dùng lại phiên còn mở |
+| POST /orders/{id}/cancel | Customer | Body tùy chọn `{reason}` → trạng thái hiện hành, 409 nếu chưa đủ bằng chứng đóng phiên |
+| GET /admin/orders | Admin | Filter status,q,page,page_size |
+| GET /admin/orders/{id} | Admin | AdminOrderDTO, gồm payments, refunds và deliveries (20 thư mới nhất, số lần thử và lỗi gần nhất) |
+| POST /admin/orders/{id}/transitions | Admin | to_status, version, reason, internal_note? → AdminOrderDTO |
+| POST /admin/orders/{id}/cancel | Admin | Bắt buộc reason, tùy chọn internal_note |
+| POST /admin/payments/{id}/reconcile | Admin | Tra nhà cung cấp, query session_id hoặc intent_id tùy chọn khi thiếu định danh |
+| POST /admin/orders/{id}/cod-confirmation | Admin | paid_amount nguyên VND, paid_at? có múi giờ, mặc định thời điểm xác nhận |
+| POST /admin/orders/{id}/delivery-failures | Admin | version, reason, internal_note?, action = REDELIVER hoặc RETURN |
+| POST /admin/orders/{id}/return-inspection | Admin | version, reason, internal_note?, received và sellable là hai map SKU → số lượng |
+| POST /admin/payments/{id}/refund | Admin | reason → RefundDTO của khoản thu Stripe TEST đã hoàn tất giao hoặc nhận lại hàng |
 
-Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lại, cùng khóa và nội dung trả lại đơn cũ, khác nội dung trả 409. Giá đổi, hết tồn, hàng ẩn, voucher không hợp lệ hoặc đang giữ trả 409 với mã PRICE_CHANGED, OUT_OF_STOCK, PRODUCT_UNAVAILABLE, VOUCHER_UNAVAILABLE hoặc VOUCHER_HELD. Trả báo giá mới khi tính được, không tự loại voucher. Tổng ngoài giới hạn thanh toán trả 422. OrderDTO lưu snapshot dòng, người nhận, địa chỉ, email, tiền hàng, giảm, phí, tổng, thông tin voucher nếu có, phương thức, hạn, history và eligibility. Không cho sửa sau khi đặt. UI đọc lại đơn theo chủ sau redirect.
+Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lại, cùng khóa và nội dung trả lại đơn cũ, khác nội dung trả 409. Giá đổi, hết tồn, hàng ẩn, voucher không hợp lệ hoặc đang giữ trả 409 với mã PRICE_CHANGED, OUT_OF_STOCK, PRODUCT_UNAVAILABLE, VOUCHER_UNAVAILABLE hoặc VOUCHER_HELD. Khi có thay đổi, client yêu cầu báo giá mới và xác nhận lại trước khi tạo đơn. Tổng ngoài giới hạn thanh toán trả 422. Đơn lưu snapshot dòng, người nhận, địa chỉ, email, tiền hàng, giảm, phí, tổng, voucher, phương thức và hạn thanh toán. OrderDTO của khách trả số tiền giảm cùng lịch sử công khai và các thao tác còn hợp lệ. Không cho sửa sau khi đặt. UI đọc lại đơn theo chủ sau redirect.
 
-### Tương thích với nhiệm vụ 03 của Định
+### Quyền và sự kiện đơn hàng
 
-Các ghi chú sau mô tả mã tại `32b114d`. Thiết kế đích bên trên tách PREPARING khỏi CONFIRMED, lưu email và voucher theo snapshot, bổ sung đối soát trước hủy và hỗ trợ nhiều lần thử.
-
-- `GET /orders`: `status`, `q` (mã hoặc tên sản phẩm, không phân biệt dấu/hoa thường), `page>=1`, `page_size=20` (1–100); trả `{items,page,page_size,total}` mới nhất trước. `CONFIRMED`/`PREPARING` lọc `paid,confirmed`; `CANCELLED` gồm `cancelled,expired` để dùng 6 tab UI. Tất cả truy vấn giới hạn owner theo session; chi tiết/hủy khác chủ trả 404.
-- State DB `pending,paid,confirmed,shipping,completed,cancelled,expired` ánh xạ `PENDING_PAYMENT,CONFIRMED,CONFIRMED,SHIPPING,COMPLETED,CANCELLED,EXPIRED`. History mới nhất trước. DTO bổ sung `payment_method` (`stripe|cod`), `stripe_mode` (`mock|test|null`), `paid_at` nullable; deadline COD là chuỗi rỗng.
-- Recipient/address, dòng hàng và giá lấy snapshot đơn. Schema hiện chưa có cột email snapshot; trả `email=""`, không thay bằng email hồ sơ hiện tại. Checkout cần thống nhất bổ sung snapshot qua migration được duyệt nếu yêu cầu email lịch sử.
-- Hủy khóa order → payment → reservations. Chỉ `pending` hoặc COD `confirmed`; đơn đã hủy trả lại trạng thái hiện tại, không thêm history/release lần hai. Chỉ release `held`, không cộng lại tồn on-hand. `sold` hoặc trạng thái giao/hoàn tất/đã thu bị chặn 409.
-- Có payment attempt chưa xác minh đóng (`creating,pending,processing,review_required`, phiên failed còn session hoặc đã có paid_at) → 409 và giữ đơn/giữ hàng. Chấp nhận không có attempt, attempt `cancelled/expired` đã ghi nhận đóng, hoặc `failed` không có session/paid_at. Luồng provider inspect/expire và 202 cần đối soát chờ module Checkout/Payment; không suy đã đóng từ thời gian hoặc redirect.
-- Eligibility phản ánh cả reservation `sold`, không chỉ state đơn/payment. Attempt `failed` còn session hoặc `pending` thiếu session được hiển thị `REVIEW_REQUIRED`, không mở thanh toán lại hoặc cho hủy trước khi đối soát. GET không khóa reservation; thao tác hủy kiểm tra lại dưới khóa.
-- `/orders/{id}/checkout` chưa hiện thực backend trong nhiệm vụ này; giao diện giữ nút thanh toán tiếp và báo chờ kết nối khi endpoint chưa có. Sau tích hợp cần thay adapter tạm bằng generated client của endpoint checkout. Trang tài khoản luôn đọc API; checkout mẫu cũ vẫn tách riêng.
+- `POST /orders` yêu cầu email đã xác minh, trả `403 EMAIL_NOT_VERIFIED` khi thiếu. Không gửi `recipient.email`. Máy chủ lưu email hồ sơ, tên và điện thoại người nhận, tên tỉnh và phường từ danh mục hai cấp. Sai số điện thoại, địa chỉ hoặc cặp mã trả 422. Địa chỉ không thuộc khách trả 404. Bỏ `cart_version` khi mua ngay.
+- Customer chỉ xem đơn của mình. Staff thao tác đơn được giao, xem thông tin giao hàng và tiến độ, báo sự cố qua `POST /staff/orders/{id}/issues`. Admin xem thêm email, thanh toán và đối soát. `reason` hiển thị cho khách, `internal_note` chỉ ở DTO nội bộ. Đơn hoàn tất, đã hủy, hết hạn hoặc đã nhận lại hàng khóa phân công.
+- COD xuất tồn và dùng voucher khi sang SHIPPING. Admin xác nhận thu đủ khi SHIPPING hoặc COMPLETED. Thao tác lặp trả lại cùng khoản thu. Ghi thư COD một lần khi đủ cả hai điều kiện. Không tự ghi thu khi hoàn tất giao hàng.
+- REDELIVER tiếp tục SHIPPING. RETURN khóa bước hoàn tất, chờ kho xác nhận. Biên nhận duy nhất có thể ghi một phần, với 0 ≤ số bán lại ≤ số nhận ≤ số đã giao. Kho chỉ cộng phần đạt kiểm tra. Đơn chuyển RETURNED, giữ lượt voucher đã dùng. Không tự hoàn tiền.
+- Stripe phải đối soát trước khi nhả hàng. Lưu ý [giới hạn của Payment Function và hợp đồng hoàn tiền](integration-design.md#bin03-stripe).
 
 ## 5. Chatbot/report
 

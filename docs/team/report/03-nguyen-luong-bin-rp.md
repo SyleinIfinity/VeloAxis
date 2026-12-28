@@ -1,0 +1,33 @@
+# 03 · Nguyễn Lương Bin — Giỏ hàng, đặt hàng, thanh toán và vận hành đơn
+
+[Nhiệm vụ](../mission/03-nguyen-luong-bin.md) · Nhánh `feature/03-nguyen-luong-bin-cart-orders-payments` từ `dev` tại `29adcd2`
+
+## Đã làm
+
+- Bảy [API giỏ cá nhân](../../architecture/api-design.md#gio-hang) dùng phiên Customer, CSRF và `X-Cart-Version`. Gộp theo số lượng lớn hơn, giữ lựa chọn cũ, trả ID đồng bộ và lý do từ chối. Khi có `cart_version`, đối chiếu toàn bộ lựa chọn, giá, tồn và voucher. Xóa đúng dòng đã đặt trong giao dịch tạo đơn. Phát lại cùng khóa trả đơn cũ trước khi đọc giỏ.
+- Checkout dùng Catalog công khai, xác minh email từ hồ sơ, chuẩn hóa điện thoại, kiểm tra tỉnh và phường hoặc lấy địa chỉ đã lưu đúng chủ. Tách dữ liệu Customer, Staff và Admin, lý do công khai và ghi chú nội bộ. Bổ sung lịch sử gửi thư cho Admin, khóa phân công đơn kết thúc, kiểm tra người hủy và lý do.
+- [Migration 0013](../../../backend/alembic/versions/0013_order_settlement.py), [ERD](../../architecture/erd-v7/ERD-v7.md) và SQL khởi tạo hỗ trợ khoản thu COD, sự kiện giao nhận và hoàn tiền. Admin xác nhận thu đủ khi đang giao hoặc đã hoàn tất. Chỉ ghi một thư COD sau khi đủ cả hai điều kiện. Giao lại giữ nguyên tồn. Biên nhận hàng hoàn chỉ cộng phần bán được qua dịch vụ kho.
+- Stripe kiểm tra lại sau yêu cầu đóng phiên, giữ đơn khi thiếu bằng chứng, hỗ trợ liên kết lại và lưu yêu cầu hoàn toàn bộ kèm người yêu cầu, số tiền, mã hoàn, lịch sử đối soát. Chỉ ghi REFUNDED sau xác nhận khớp. [Giới hạn tích hợp](../../architecture/integration-design.md#bin03-stripe).
+- Đã sinh OpenAPI, TypeScript client và cập nhật tối thiểu phần sử dụng API trên hai ứng dụng. Không đổi luồng đăng nhập, đăng ký hay mã Payment Function.
+
+## Chạy và xem
+
+- Dùng [hướng dẫn local](../../development/local-setup.md) với PostgreSQL 17 riêng trên loopback, DB trống `veloaxis_test`. Đặt `APP_ENV=test` và `TEST_DATABASE_URL` trỏ vào DB này. Trong `backend/`, chạy `uv run --locked python -m scripts.isolated_db`, sau đó `uv run --locked python -m scripts.seed_erd_v7 --test`.
+- Chạy riêng `uv run --locked pytest -q tests/unit/test_checkout_03.py tests/integration/test_cart_orders_03.py tests/integration/test_migration_path.py`. Từ gốc chạy `make contracts`, `make contracts-check`, `make check` trên DB test mới cho một lượt toàn bộ.
+- [API và payload](../../architecture/api-design.md#4-checkoutorderpayment) · [Ma trận quyền](../../architecture/api-permissions.md) · [Ca kiểm thử xuyên suốt](../../../backend/tests/integration/test_cart_orders_03.py).
+
+## Kiểm tra
+
+- PostgreSQL 17 tạm, dữ liệu seed, danh mục địa giới và Stripe giả lập. Xác minh migration trước khi nối COD, đối chiếu SQL, ORM và đường nâng/hạ. Đơn COD cũ không tự ghi thu, khoản thu thiếu bị từ chối, downgrade có dữ liệu mới bị chặn.
+- `make check` đạt Ruff cho backend và Functions, **180/180 pytest**, ESLint, TypeScript, build Storefront và Backoffice. Trong đó có hai phiên cùng ghi giỏ, tranh SKU cuối, khôi phục giỏ sau lỗi, replay, COD cả hai thứ tự, doanh thu ghi một lần, webhook khi hủy, phản hồi đóng phiên chưa rõ, mất phiên, hoàn tiền lặp, quyền và nhận lại một phần.
+- `make contracts-check` đạt khi đối chiếu OpenAPI và TypeScript client đã sinh với kết quả sinh lại. `make test-web-split` trên Edge đạt **5/5**, đã dừng thủ công hai tiến trình Vite sau kiểm thử để Playwright hoàn tất dọn dẹp. Hai bộ unittest cô lập Python 3.12 đạt Payment **3/3**, SendMail **5/5**.
+- Không chạy với tiền thật, nhà cung cấp thật hoặc DB dùng chung. Chưa kiểm chứng đồng bộ giỏ trên trình duyệt, chức năng hoàn trên Function hay doanh thu trong trợ lý Admin.
+
+## Phối hợp tiếp
+
+- **Tích hợp** cần rà revision 0013, `api/router.py`, `jobs/__main__.py` và hợp đồng mới trước khi merge. Registry đã nạp models của Payments. Không cần biến môi trường mới. Chưa chạy migration trên DB chung hoặc triển khai lên máy chủ.
+- **Storefront** cần nối giỏ sau đăng nhập, xóa cục bộ đúng `synced_variant_ids`, xóa cache tài khoản khi đăng xuất và gửi `cart_version` khi mua từ giỏ. Hiện Storefront vẫn dùng giỏ cục bộ theo phạm vi đã chốt.
+- **Dương** có thể gọi `orders.service.customer_orders` sau khi kiểm tra quyền quản trị và `unassign_staff` trong giao dịch thu hồi nhân viên. Checkout gọi `users.service.normalize_phone` và kiểm tra thêm đầu số vì hàm chung hiện chỉ giới hạn độ dài. **Mạnh** dùng `customer_order_status` với ID khách từ phiên.
+- **Khánh** đối chiếu `orders.settled_payment_id` với `payments.paid_amount`, `paid_at`, `status` và D06 cho báo cáo. Chờ API nhận hàng hoàn chuyên biệt. Tạm gọi `inventory.adjust_stock` trong savepoint cùng kết nối để commit bên kho không tách giao dịch nhận lại. Một biên nhận chốt số thực nhận và số bán lại.
+- **Định** xác nhận quy tắc giữ lượt voucher đã dùng khi giao thất bại. Thư COD và giao thất bại đi qua outbox hiện có. Worker hiện chỉ gửi thư giao thất bại khi đơn còn SHIPPING.
+- **Chủ Payment Function** cần bổ sung tra phiên khi chỉ có Intent hoặc metadata và triển khai [RefundPayment v1](../../../contracts/commands/refund-payment.v1.schema.json). Hiện có thể đối soát bằng mã phiên Stripe. Quy tắc đề xuất cho Admin là hoàn toàn bộ một lần khi COMPLETED hoặc RETURNED. Khi chưa rõ kết quả, chỉ tra lại cùng yêu cầu.

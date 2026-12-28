@@ -16,7 +16,7 @@ backend/app/
 │   ├── auth/       # Phiên, OTP/reset challenge, OAuth khách hàng, dependencies
 │   ├── users/      # Hồ sơ khách hàng, địa chỉ, yêu thích, hồ sơ nội bộ
 │   ├── staff/      # Quản lý nhân sự STAFF, lời mời kích hoạt G03
-│   ├── cart/       # Giỏ khách hàng, hiện có ORM
+│   ├── cart/       # Giỏ khách hàng và kiểm tra phiên bản
 │   ├── catalog/    # Danh mục, thương hiệu, sản phẩm, SKU, ảnh sản phẩm
 │   ├── media/      # Metadata ảnh F01, upload, kiểm soát PUBLIC_CATALOG / PRIVATE
 │   ├── inventory/  # Tồn thực, giữ/nhả/xuất kho, sổ biến động C01/C04/C05
@@ -72,14 +72,14 @@ Không bắt buộc mọi module đều phải tạo đủ tất cả file; ch�
 | Module | Trách nhiệm ghi | Điểm phối hợp |
 |---|---|---|
 | `auth`, `users`, `staff` | Phiên, xác thực, hồ sơ khách/nội bộ, lời mời nhân viên | Hai danh tính tách biệt (`A01` vs `G02`). Staff do Admin mời. `notifications` nhận yêu cầu gửi thư |
-| `cart` | `carts`, `cart_items` | Khi triển khai, checkout gọi dịch vụ giỏ trong giao dịch tạo đơn. Giỏ không ghi kho hoặc giá. |
+| `cart` | `carts`, `cart_items` | Checkout gọi dịch vụ giỏ trong giao dịch tạo đơn. Giỏ không ghi kho hoặc giá. |
 | `catalog`, `media` | Danh mục, thương hiệu, sản phẩm, SKU, ảnh sản phẩm, metadata ảnh | `catalog` tham chiếu `media_assets` hợp lệ, không tự chỉnh tồn hay tạo sự cố |
 | `inventory` | Tồn thực, giữ, nhả, xuất, sổ biến động (`C01`, `C04`, `C05`) | Duy nhất `inventory` cập nhật số lượng; khóa SKU theo thứ tự ID tăng dần |
 | `pricing` | Quy tắc tính tiền VND (`total_vnd`), không ghi DB | Dùng chung cho báo giá và đặt đơn từ dữ liệu đã xác minh |
 | `vouchers` | Chương trình, đợt, người nhận, ví và bản ghi giữ/dùng | Cấp hàm đánh giá, giữ, dùng, hoàn lượt theo chủ đơn |
 | `checkout` | Điều phối báo giá và đặt đơn (`compute_quote`, `create_order`) | Khóa SKU, kiểm tra giá/tồn, tạo đơn + gọi `inventory.reservations.reserve` + `vouchers.hold` trong 1 transaction |
 | `orders` | Đơn, dòng hàng, lịch sử trạng thái, phân công | Trả hành động hợp lệ theo người dùng; tách `customer_router`, `operations_router`, `admin_router` |
-| `payments` | Lần thử, sự kiện webhook, đối soát Stripe (`D01`, `D02`) | `POST /internal/v1/payment-events` xác thực OIDC service account; khi settle gọi `inventory.reservations.finish` và `vouchers.mark_voucher_used` |
+| `payments` | Khoản thu COD, lần thử và đối soát Stripe, hoàn tiền (`D01`, `D02`, `D06`) | `POST /internal/v1/payment-events` xác thực OIDC service account; khi settle gọi `inventory.reservations.finish` và `vouchers.mark_voucher_used` |
 | `operations` | Sự cố đơn hàng và chênh lệch kho (`F04`) | Staff báo sự cố đơn/kho; Admin tra cứu và đóng/giải quyết |
 | `notifications`, `audit` | Email outbox, lần gửi, inbox (`D03`, `D04`, `D05`) và nhật ký (`F05`) | Ghi ý định trong transaction; `jobs/outbox_dispatcher.py` gửi ngoài khóa DB. Inbox chỉ đổi read_at khi khách xác nhận |
 | `reporting`, `chatbot`, `support` | Tổng hợp KPI, hội thoại AI và dữ liệu hỗ trợ người thật (`H01–H03`) | Chỉ dùng truy vấn được cấp quyền; không tự thực thi SQL sinh từ mô hình AI |
