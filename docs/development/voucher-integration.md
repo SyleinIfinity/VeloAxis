@@ -48,6 +48,10 @@ Khóa **order → release → customer_voucher → redemption**. Caller quản l
 
 TARGETED tương lai chỉ lưu danh sách SELECTED, chưa ghi ví/outbox/inbox và chưa tăng issued_count. Đến giờ, worker khóa đợt, kiểm tra lại khách/email/audience/quota, xử lý riêng từng người; lỗi một người không hủy cả đợt. Bản ghi trùng và ID không tồn tại được lưu kết quả bỏ qua trong audit publish (không chèn FK giả), cùng xuất ở API recipients. Danh sách được sắp ổn định; quota cấp theo customer_id.
 
+Khi worker chuyển `SCHEDULED` sang `ACTIVE` hoặc `ENDED`, tăng `version` đúng một lần cùng transaction. Chạy lặp không tăng nữa; hai worker dùng khóa đợt nên không ghi đè phiên bản. Admin đang giữ dữ liệu cũ phải tải lại khi nhận `VERSION_CONFLICT`.
+
+Phản hồi ví đã đổi từ array sang object phân trang. Backend và Storefront phải phát hành phối hợp từ cùng commit đã duyệt: chuẩn bị hai artifact, backup và phê duyệt migration trước; trong cửa sổ bảo trì ngắn, tạm ngừng truy cập luồng ví/Checkout và dừng worker, người phụ trách nâng schema, phát hành Backend rồi chuyển ngay Storefront tương ứng, smoke test rồi mở lại luồng/worker; yêu cầu tải lại các tab Storefront đã mở và kiểm tra cache/index để tránh dùng bundle cũ. Không để Storefront cũ nhận object hoặc Storefront mới nhận array. Khi quay lui, quay lui cặp Backend/Storefront trong cùng cửa sổ, giữ bảng inbox mới; không tự downgrade/xóa dữ liệu. Rollout không có cửa sổ bảo trì cần một release tương thích cả hai response trước, phải được thống nhất riêng; Task 05 không tự thêm contract khác hoặc deploy môi trường chung.
+
 Pause chặn cấp mới nhưng voucher đã nhận còn hạn vẫn dùng được. Resume đợt còn SELECTED đưa lại scheduler để cấp đúng một lần; đợt hết hạn bỏ qua người chưa cấp. Kết thúc sớm khiến AVAILABLE hiển thị EXPIRED và loại khỏi filter AVAILABLE ngay; hủy mail PENDING, recheck trước gửi. Xem [tích hợp thông báo](notifications-integration.md) cho retry/attempt/inbox.
 
 ## Vai trò và migration

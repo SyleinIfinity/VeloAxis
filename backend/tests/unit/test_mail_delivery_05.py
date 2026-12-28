@@ -19,6 +19,8 @@ from app.integrations.mail import client
             "PROVIDER_ACCEPTED",
         ),
         ({"outbox_id": "same", "status": "FAILED_PERMANENT"}, "FAILED_PERMANENT"),
+        ({"outbox_id": "same", "status": "RETRYABLE"}, "RETRYABLE"),
+        ({"outbox_id": "other", "status": "RETRYABLE"}, "OUTCOME_UNKNOWN"),
         ({"outbox_id": "other", "status": "PROVIDER_ACCEPTED"}, "OUTCOME_UNKNOWN"),
         ({"outbox_id": "same", "status": "OUTCOME_UNKNOWN"}, "OUTCOME_UNKNOWN"),
     ],
@@ -42,6 +44,8 @@ def test_provider_result_is_correlated_and_never_inferred(monkeypatch, body, exp
     assert bool(result) == (expected == "PROVIDER_ACCEPTED")
     if expected == "PROVIDER_ACCEPTED":
         assert result.provider_message_id == "fake-123"
+    if expected == "RETRYABLE":
+        assert result.error_code == "PROVIDER_RATE_LIMITED"
 
 
 def test_timeout_is_unknown_and_not_retryable(monkeypatch):

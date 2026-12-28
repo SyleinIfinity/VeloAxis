@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
+from app.core.codes import format_order_code
 from app.core.config import Settings
 from app.integrations.mail import client as mail_client
 from app.modules.notifications.models import (
@@ -305,15 +306,24 @@ def dispatch_outbox_entry(
             outbox.provider_message_id = attempt.provider_message_id = (
                 result.provider_message_id
             )
-    elif (
-        isinstance(result, mail_client.DeliveryResult)
-        and result.status == "FAILED_PERMANENT"
-    ):
+    elif isinstance(result, mail_client.DeliveryResult) and result.status in {
+        "FAILED_PERMANENT",
+        "RETRYABLE",
+    }:
         attempt.status, attempt.error_code = (
-            "FAILED",
-            result.error_code or "PROVIDER_REJECTED",
+            "RETRYABLE" if result.status == "RETRYABLE" else "FAILED",
+            result.error_code
+            or (
+                "PROVIDER_RATE_LIMITED"
+                if result.status == "RETRYABLE"
+                else "PROVIDER_REJECTED"
+            ),
         )
+        # Existing outbox schema parks confirmed failures here for manual retry;
+        # the attempt and error code distinguish rate limiting from rejection.
         outbox.status, outbox.last_error_code = "FAILED_PERMANENT", attempt.error_code
+        if result.status == "RETRYABLE":
+            outbox.next_attempt_at = finished + timedelta(minutes=1)
     else:
         attempt.status = "UNKNOWN"
         attempt.error_code = "PROVIDER_UNCONFIRMED"
@@ -401,7 +411,7 @@ def enqueue_order_business_event(
         dedup_key=f"{event_type}:{order.id}:{source}",
         recipient=order.customer_email,
         payload={
-            "order_number": f"DH-{order.order_number}",
+            "order_number": format_order_code(order.order_number),
             "customer_name": order.customer_name,
             "total_amount": order.total_amount,
             "status": order.status,
@@ -510,6 +520,14 @@ def retry_delivery(
         or any(a.status in {"UNKNOWN", "REQUESTED", "ACCEPTED"} for a in attempts)
     ):
         raise HTTPException(409, "Chỉ gửi lại thư đã xác nhận thất bại.")
+    if attempts[-1].status == "RETRYABLE" and entry.next_attempt_at > datetime.now(UTC):
+        raise HTTPException(
+            409,
+            {
+                "code": "MAIL_RETRY_NOT_DUE",
+                "message": "Chưa đến thời điểm thử lại sau giới hạn gửi.",
+            },
+        )
     entry.status, entry.last_error_code = "PENDING", None
     entry.next_attempt_at = entry.updated_at = datetime.now(UTC)
     record_audit(

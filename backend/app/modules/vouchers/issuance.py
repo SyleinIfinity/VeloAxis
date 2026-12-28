@@ -116,6 +116,7 @@ def activate_due_releases(
             .order_by(VoucherRelease.starts_at, VoucherRelease.id)
             .limit(limit)
             .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
         )
     )
     for release in rows:
@@ -132,6 +133,7 @@ def activate_due_releases(
             if release.channel == "TARGETED":
                 issue_selected(db, release, environment, stamp)
             release.status = "ACTIVE"
+        release.version += 1
         release.updated_at = stamp
     db.flush()
     return len(rows)

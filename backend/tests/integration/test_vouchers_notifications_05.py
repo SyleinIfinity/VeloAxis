@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app.core.codes import format_order_code
 from app.core.config import Settings
 from app.core.security import hash_password
 from app.db.session import database_engine, get_db
@@ -361,7 +362,7 @@ def test_wallet_filters_owner_status_before_stable_pagination(db, clock):
 
 
 @pytest.mark.parametrize(
-    "outcome", ["FAILED_PERMANENT", "OUTCOME_UNKNOWN", "PROVIDER_ACCEPTED"]
+    "outcome", ["FAILED_PERMANENT", "RETRYABLE", "OUTCOME_UNKNOWN", "PROVIDER_ACCEPTED"]
 )
 def test_retry_confirmed_failure_only_concurrent_and_inbox_read_independent(
     db, engine, clock, monkeypatch, outcome
@@ -388,8 +389,19 @@ def test_retry_confirmed_failure_only_concurrent_and_inbox_read_independent(
     )
     assert note and note.read_at is None
     read = notifications.mark_notification_read(db, buyer.id, note.id).read_at
+    if outcome == "RETRYABLE":
+        attempt = db.get(EmailAttempt, (entry.id, 1))
+        assert attempt.status == "RETRYABLE"
+        assert entry.status == "FAILED_PERMANENT"
+        assert entry.last_error_code == attempt.error_code == "PROVIDER_RATE_LIMITED"
+        with pytest.raises(HTTPException) as limited:
+            notifications.retry_delivery(
+                db, settings, entry.id, admin, "retry too soon"
+            )
+        assert limited.value.detail["code"] == "MAIL_RETRY_NOT_DUE"
+        db.rollback()
     clock["now"] += timedelta(minutes=1)
-    if outcome != "FAILED_PERMANENT":
+    if outcome not in {"FAILED_PERMANENT", "RETRYABLE"}:
         with pytest.raises(HTTPException, match="409"):
             notifications.retry_delivery(db, settings, entry.id, admin, "retry")
         db.rollback()
@@ -472,7 +484,10 @@ def test_order_events_once_after_commit_rollback_and_private_notes(
     db.commit()
     event, command = notifications.build_send_mail_command(entries[0])
     assert event == "ORDER_STATUS_UPDATED" and "INTERNAL" not in str(command)
-    assert command["order_number"] == f"DH-{order.order_number}"
+    assert command["order_number"] == format_order_code(order.order_number)
+    matches, total = inbox_repo.deliveries(db, related_code=command["order_number"])
+    assert total == 2 and {r.id for r in matches} == {entries[0].id, entries[2].id}
+    assert inbox_repo.deliveries(db, related_code=f"DH-{order.order_number}")[1] == 0
     with pytest.raises(HTTPException):
         notifications.enqueue_order_business_event(
             db,
@@ -508,6 +523,55 @@ def test_order_events_once_after_commit_rollback_and_private_notes(
     assert len(calls) == 1 and calls[0]["event"] == "ORDER_PAYMENT_SUCCEEDED"
     history = notifications.delivery_status_for_order(db, order_id=order.id)
     assert history["total"] == 3 and "payload" not in str(history)
+
+
+def test_rate_limited_mail_needs_manual_retry_and_valid_source(db, clock, monkeypatch):
+    buyer = customer(db)
+    admin, row = release(db, clock)
+    voucher = publish(db, admin, row, [buyer])[0]
+    entry = entry_for(db, voucher)
+    sent = []
+    monkeypatch.setattr(
+        mail,
+        "deliver_mail",
+        lambda *a, **kw: sent.append(kw) or mail.DeliveryResult("RETRYABLE"),
+    )
+    settings = Settings(_env_file=None, app_env="test")
+    assert not notifications.dispatch_outbox_entry(db, settings, entry)
+    clock["now"] += timedelta(minutes=1)
+    # Advancing the clock never schedules another provider call on its own.
+    assert not notifications.dispatch_outbox_entry(db, settings, entry)
+    assert len(sent) == 1
+    service.transition(db, row, row.version, "end", "End before manual retry", admin)
+    with pytest.raises(HTTPException) as expired:
+        notifications.retry_delivery(db, settings, entry.id, admin, "Retry after end")
+    assert expired.value.status_code == 409
+    db.rollback()
+    assert entry.status == "FAILED_PERMANENT" and row.issued_count == 1
+    assert len(sent) == 1
+
+
+@pytest.mark.parametrize("expired", [False, True])
+def test_scheduled_worker_changes_version_once_and_rejects_stale_admin(
+    db, clock, expired
+):
+    buyer = customer(db)
+    admin, row = release(db, clock, future=True)
+    publish(db, admin, row, [buyer])
+    previous_version = row.version
+    clock["now"] = row.ends_at if expired else row.starts_at
+    assert issuance.activate_due_releases(db, "test") == 1
+    db.commit()
+    assert row.status == ("ENDED" if expired else "ACTIVE")
+    assert row.version == previous_version + 1
+    assert issuance.activate_due_releases(db, "test") == 0
+    db.commit()
+    assert row.version == previous_version + 1
+    with pytest.raises(HTTPException) as stale:
+        service.transition(db, row, previous_version, "pause", "Old admin view", admin)
+    assert stale.value.detail["code"] == "VERSION_CONFLICT"
+    db.rollback()
+    assert row.version == previous_version + 1
 
 
 def test_notification_and_tracking_http_permissions_filters_and_sensitive_fields(

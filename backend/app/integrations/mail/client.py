@@ -18,7 +18,9 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class DeliveryResult:
-    status: Literal["PROVIDER_ACCEPTED", "FAILED_PERMANENT", "OUTCOME_UNKNOWN"]
+    status: Literal[
+        "PROVIDER_ACCEPTED", "FAILED_PERMANENT", "RETRYABLE", "OUTCOME_UNKNOWN"
+    ]
     provider_message_id: str | None = None
     error_code: str | None = None
 
@@ -83,6 +85,8 @@ def deliver_mail(
                 return DeliveryResult(
                     "FAILED_PERMANENT", error_code="PROVIDER_REJECTED"
                 )
+            if result.get("status") == "RETRYABLE":
+                return DeliveryResult("RETRYABLE", error_code="PROVIDER_RATE_LIMITED")
     except (GoogleAuthError, httpx.HTTPError, OSError, ValueError):
         pass
     logger.warning("Mail delivery not confirmed: event=%s id=%s", event, outbox_id)

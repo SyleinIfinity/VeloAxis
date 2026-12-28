@@ -1,8 +1,15 @@
 # 05 · Võ Hoàng Định — Voucher, email và thông báo cá nhân
 
-[Nhiệm vụ](../mission/05-vo-hoang-dinh.md) · Nhánh `feature/05-vo-hoang-dinh-vouchers-notifications`.
+[Nhiệm vụ](../mission/05-vo-hoang-dinh.md) · [PR #29](https://github.com/SyleinIfinity/VeloAxis/pull/29) · Nhánh `feature/05-vo-hoang-dinh-vouchers-notifications`.
 
 ## Đã làm
+
+Đã sửa theo [request changes của SyleinIfinity](https://github.com/SyleinIfinity/VeloAxis/pull/29#pullrequestreview-6527985682):
+
+- Mã đơn trong email dùng `format_order_code()` giống Storefront (`VA-000128`); `related_code` tra đúng mã chuẩn, không ghép `DH-128`. Test lấy chính mã trong command để tìm lại các email của đơn.
+- Giữ riêng kết quả `RETRYABLE` khớp outbox ID (SendMail v1 ánh xạ từ HTTP 429 của provider), ghi attempt `RETRYABLE/PROVIDER_RATE_LIMITED`, không nhầm thành UNKNOWN. Giữ nguyên schema: outbox FAILED_PERMANENT chờ thao tác thủ công; next_attempt_at +1 phút, retry sớm trả MAIL_RETRY_NOT_DUE. Sau hạn kiểm tra lại nguồn/quyền, chống hai retry đồng thời bằng khóa và audit. Không tự retry UNKNOWN/ACCEPTED hoặc tự xếp lại thư rate-limited.
+- Worker khóa và làm mới release từ DB; chuyển SCHEDULED sang ACTIVE/ENDED tăng version đúng một lần cùng giao dịch. Gọi lặp không tăng; Admin dùng version cũ nhận VERSION_CONFLICT cho cả hai trạng thái.
+- Bổ sung hướng dẫn phối hợp Backend/Storefront và rollback cặp phiên bản trong [voucher integration](../../development/voucher-integration.md). Các kết quả Cloud SQL và local được tách riêng bên dưới.
 
 - Đồng bộ nền `dev` tại `03ac8b9` (ERD v7 và hai SPA). Đối chiếu lại qua GitHub connector: `dev` và commit nền identical, 0 commit chênh; blob Task 05 trên GitHub khớp local. Lần fetch CLI cuối bị lỗi kết nối cổng 443, đã dùng connector để xác nhận lại nội dung/nền hiện hành.
 - Sửa ba P0: TARGETED tương lai chỉ lưu SELECTED; worker đến giờ mới kiểm tra lại đợt/tài khoản/email/audience/quota và cấp ví + outbox + inbox trong cùng transaction. Kết thúc sớm chuyển hiệu lực AVAILABLE thành EXPIRED trên ví/filter/validate; HELD/USED giữ quyền lợi và snapshot đơn. End hủy mail PENDING; worker kiểm tra lại dữ liệu mới ngay trước HTTP.
@@ -17,7 +24,7 @@ File chính: `vouchers/{service,issuance,router,schemas}.py`, `notifications/{mo
 
 ## Chạy và xem
 
-- Windows hiện không có `make`; đã chạy các lệnh thành phần tương đương Makefile. Chỉ dùng PostgreSQL 17 trong container test local và DB `veloaxis_test` (lượt cuối dùng container mới `veloaxis-task05-final-review`, loopback 25435; voucher live dùng DB riêng `veloaxis_vouchers04_e2e_test` cùng container), thông tin fixture tổng hợp; không đọc secrets/credentials dev hoặc chạy migration/seed trên shared/demo.
+- Windows hiện không có `make`; đã chạy các lệnh thành phần tương đương Makefile. Chỉ dùng PostgreSQL 17 trong container test local và DB `veloaxis_test` (lượt cuối dùng container mới `veloaxis-task05-final-review`, loopback 25435; lượt sửa review dùng container mới `veloaxis-task05-review-fixes`, loopback 25436, DB trống migrate + seed rồi chạy đầy đủ; voucher live dùng DB riêng `veloaxis_vouchers04_e2e_test` cùng container), thông tin fixture tổng hợp; không đọc secrets/credentials dev hoặc chạy migration/seed trên shared/demo.
 - Khi đã cấu hình `TEST_DATABASE_URL` hợp lệ tới **DB test cô lập trống**: tại `backend`, chạy `uv run --locked python -m scripts.isolated_db`, `uv run --locked python -m scripts.seed_erd_v7 --test`, rồi `uv run --locked pytest -q`. Bộ test đơn hàng hiện dùng tồn kho seed, cần DB test mới cho một lượt hồi quy toàn bộ, không seed/reset dữ liệu chung để chạy lại.
 - Kiểm tra riêng: `uv run --locked pytest tests/integration/test_vouchers_notifications_05.py tests/unit/test_mail_delivery_05.py -q`. Các ca này dùng clock kiểm thử và mail giả, không gửi thật.
 - Chạy browser: `npm --prefix tests/e2e test -- --config=playwright.split.config.ts` (hai app ở 5273/5280; API giả lập trong browser). Ví `/account/vouchers` kiểm tra tab và trang; APIs/đầu vào xem [OpenAPI](../../../contracts/openapi/openapi.json).
@@ -27,13 +34,13 @@ File chính: `vouchers/{service,issuance,router,schemas}.py`, `notifications/{mo
 
 | Kiểm tra thực tế | Kết quả |
 |---|---|
-| `pytest -q` toàn backend trên DB test vừa khởi tạo, migrate + seed v7 | **143 passed**, lượt rà soát trước PR 41.71s; không skip. Gồm architecture/API permissions/serverless/env/CI/transactions và schema/migration |
+| `pytest -q` toàn backend trên DB test vừa khởi tạo, migrate + seed v7 | **149 passed**, lượt xử lý request changes 65.88s; không skip. Gồm architecture/API permissions/serverless/env/CI/transactions và schema/migration |
 | Ruff check + format check `app alembic scripts tests` | Pass, 163 file đã đúng format |
 | Ruff check + format check functions theo cấu hình backend | Pass, 9 file |
-| Frontend `npm ci`, `lint`, `typecheck`, `build` | Pass; build Storefront và Backoffice |
-| Hai venv Python 3.12 tách biệt, sync từng requirements rồi unittest functions | Payment **3/3**, SendMail **5/5**; provider giả |
-| Playwright split + ca phân trang ví Task 05 | **5/5**, lượt rà soát trước PR 13.3s |
-| Voucher live E2E trên DB riêng + API thật | **6/6**, 26.2s. Cập nhật mock URL có query và response phân trang trong `vouchers-live.spec.ts` |
+| Frontend `npm ci`, `lint`, `typecheck`, `build` | Pass ở lượt tạo PR; lần sửa review này không đổi mã frontend/dependencies, CI chạy lại sau push |
+| Hai venv Python 3.12 tách biệt, sync từng requirements rồi unittest functions | Payment **3/3** lượt trước; SendMail chạy lại **5/5**, 0.132s, gồm provider 429 → RETRYABLE; provider giả |
+| Playwright split + ca phân trang ví Task 05 | **5/5**, lượt tạo PR 13.3s; kết quả mới xem CI sau push |
+| Voucher live E2E trên DB riêng + API thật | **6/6** ở lượt tạo PR, 26.2s. Cập nhật mock URL có query và response phân trang trong `vouchers-live.spec.ts` |
 | Tương đương `contracts` + `contracts-check` | Pass: export OpenAPI + generate API, so `git diff --exit-code` với baseline contract trong **index tạm**; không sửa index thật. Kết quả trước commit; sau commit kiểm tra lại trực tiếp với HEAD |
 | `git diff --check` | Pass |
 
@@ -51,7 +58,27 @@ Minh chứng bằng assert trong `test_vouchers_notifications_05.py`:
 
 Chưa kiểm chứng email thực vào Gmail/Mailtrap, webhook COD/nguồn giao thất bại thực tế, worker trên môi trường triển khai hoặc UI lịch sử gửi/inbox. Hai venv functions dùng mock transport theo bộ test hiện có. Không thể thu hồi email nếu provider đã nhận/đang xử lý hoặc đợt kết thúc sau guard cuối; không retry khi kết quả bất định.
 
+### Ca bổ sung cho request changes · local
+
+| Yêu cầu | Minh chứng đã chạy | Kết quả |
+|---|---|---|
+| Mã đơn chuẩn | Email dùng format_order_code; truyền chính order_number từ command vào related_code tìm đủ hai email giao thất bại của đơn; mã DH cũ không khớp | Pass trên PostgreSQL local |
+| RETRYABLE theo đúng nguồn | Unit transport nhận RETRYABLE đúng outbox ID, sai ID thành UNKNOWN; unittest SendMail giả HTTP 429 | Pass, không gửi thật |
+| Retry có kiểm soát | Trước cooldown trả MAIL_RETRY_NOT_DUE; sau cooldown hai yêu cầu trả PENDING nhưng chỉ một audit/lượt xếp hàng; cùng voucher/email/quota, một fake send đầu + một fake send retry accepted | Pass trên PostgreSQL local |
+| Không gửi tự động/sai nguồn | Sau một phút thư rate-limited vẫn không tự dispatch; kết thúc đợt rồi retry trả 409, tổng fake send vẫn 1 | Pass trên PostgreSQL local |
+| Worker tăng version | SCHEDULED → ACTIVE và SCHEDULED → ENDED mỗi nhánh tăng 1; worker gọi lại tăng 0; Admin gửi phiên bản cũ nhận VERSION_CONFLICT | Hai nhánh đều pass trên PostgreSQL local |
+
+### Cloud SQL theo quyền trong request changes
+
+- **Đã thử kết nối chỉ đọc hai lần**, nạp cấu hình backend đã được cấp qua Settings và ép `default_transaction_read_only=on`, connect/statement/lock timeout; không in hoặc sao chép DSN, secret, host hay dữ liệu cá nhân.
+- **Kết quả: BLOCKED — ConnectionTimeout**, không có SQLSTATE. Kết nối chưa thành công nên chưa chạy được truy vấn schema/revision hay đối chiếu dữ liệu trên `veloaxis_lab`; không suy revision thực tế từ kết quả local hoặc tài liệu.
+- **Chưa chạy** migration 0011 → 0012, seed, test ghi hoặc worker trên Cloud SQL. Chưa được cung cấp tên DB thử riêng đã được cấp; cần Khánh xác nhận DB thử và đường kết nối/Proxy/VPN/quyền mạng đang dùng. Không tự sửa Authorized networks/IAM/TLS để chữa timeout.
+- Không sửa `scripts/isolated_db.py` hoặc guard loopback/tên DB của bộ test local/CI. Dữ liệu test và các ca đã đạt ở trên đều thuộc PostgreSQL local cô lập, không phải Cloud SQL. Không gửi email thật.
+- **Chưa kết luận đáp ứng toàn bộ review** khi kiểm thử Cloud SQL còn bị chặn. Cần chạy lại phần đọc trên DB chung và migration/các ca ghi trên DB thử riêng sau khi Khánh cấp kết nối, rồi leader review lại.
+
 ## Phối hợp tiếp
+
+- **Khánh / Cloud SQL**: cần thông đường kết nối hiện timeout và xác nhận tên DB test riêng, chỉ cấp phạm vi cần thiết; không gửi secret lên PR. `veloaxis_lab` chỉ đọc; việc nâng 0011 → 0012 và dữ liệu ghi chỉ trên DB thử riêng. Đây là blocker nghiệm thu Cloud SQL mới trong request changes, chưa được thay bằng kết quả local.
 
 - **Bin**: ghép `enqueue_order_business_event` sau khi ghi sự kiện giao thất bại/thu đủ COD đã xác minh bền vững, cùng Session và trước commit; source ID do server lấy từ sự kiện, không từ client. Ghép `delivery_status_for_order` sau kiểm tra quyền đơn; không mở sender riêng. ERD v7 chưa có ledger giao thất bại/thu COD chuyên biệt, cần Bin/leader chốt nguồn bằng chứng. Không coi helper local là luồng COD đã hoàn tất.
 - **Dương**: review route Staff được giao và duy trì revoke Staff thu hồi assignment đang có trong `staff/service.py`; ghép giao diện inbox/badge/read hoặc lịch sử email khi được giao. Hai API inbox và dữ liệu backend đã sẵn sàng; không thêm màn hình ngoài phạm vi Task 05.

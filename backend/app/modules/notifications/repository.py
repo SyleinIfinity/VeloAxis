@@ -1,9 +1,11 @@
+import re
 from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.orm import Session
 
+from app.core.codes import format_order_code
 from app.modules.notifications.models import (
     CustomerNotification,
     EmailAttempt,
@@ -44,10 +46,17 @@ def deliveries(
             )
         )
     if related_code:
+        match = re.fullmatch(r"VA-([0-9]{6,19})", related_code)
+        order_number = int(match[1]) if match else None
+        if order_number is not None and (
+            order_number > 9_223_372_036_854_775_807
+            or format_order_code(order_number) != related_code
+        ):
+            order_number = None
         query = query.where(
-            text("""(email_outbox.order_id IN (SELECT id FROM orders WHERE 'DH-' || order_number::text = :code)
+            text("""(email_outbox.order_id IN (SELECT id FROM orders WHERE order_number = :order_number)
             OR email_outbox.voucher_id IN (SELECT cv.id FROM customer_vouchers cv JOIN voucher_releases r ON r.id=cv.release_id WHERE cv.voucher_code=:code OR r.code=:code))""")
-        ).params(code=related_code)
+        ).params(code=related_code, order_number=order_number)
     if since:
         query = query.where(EmailOutbox.created_at >= since)
     if until:
