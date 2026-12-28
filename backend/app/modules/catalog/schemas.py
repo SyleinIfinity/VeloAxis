@@ -5,7 +5,15 @@ from __future__ import annotations
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    ValidationError,
+    model_validator,
+)
+from pydantic_core import InitErrorDetails, PydanticCustomError
 
 Kind = Literal["BIKE", "ACCESSORY"]
 ProductStatus = Literal["DRAFT", "ACTIVE", "HIDDEN", "DISCONTINUED"]
@@ -118,7 +126,12 @@ class VariantPatch(Revision):
 class ImageAssignment(Input):
     asset_id: UUID
     variant_id: str | None = None
-    sort_order: int = Field(default=0, ge=0, le=2147483647)
+    sort_order: int = Field(
+        default_factory=int,
+        ge=0,
+        le=2147483647,
+        description="Nếu bỏ trống, dùng vị trí bắt đầu từ 0 hoặc số trống kế tiếp.",
+    )
     is_primary: bool = False
     alt_text: str = Field(default="", max_length=255)
 
@@ -132,6 +145,32 @@ class ReplaceImages(Revision):
             raise ValueError("Mỗi ảnh chỉ được gắn một lần.")
         if sum(image.is_primary for image in self.images) > 1:
             raise ValueError("Mỗi sản phẩm chỉ có tối đa một ảnh chính.")
+        occupied: set[int] = set()
+        errors: list[InitErrorDetails] = []
+        for index, image in enumerate(self.images):
+            if "sort_order" not in image.model_fields_set:
+                continue
+            if image.sort_order in occupied:
+                errors.append(
+                    InitErrorDetails(
+                        type=PydanticCustomError(
+                            "duplicate_sort_order", "Thứ tự ảnh đã được dùng."
+                        ),
+                        loc=("images", index, "sort_order"),
+                        input=image.sort_order,
+                    )
+                )
+            occupied.add(image.sort_order)
+        if errors:
+            raise ValidationError.from_exception_data(type(self).__name__, errors)
+        for index, image in enumerate(self.images):
+            if "sort_order" in image.model_fields_set:
+                continue
+            order = index
+            while order in occupied:
+                order += 1
+            image.sort_order = order
+            occupied.add(order)
         return self
 
 
@@ -215,6 +254,22 @@ class PublicVariant(BaseModel):
     option_key: str = "DEFAULT"
     specs: JsonValue
     public_release_ids: list[UUID] = Field(default_factory=list)
+
+
+class PublicSku(BaseModel):
+    id: str
+    sku: str
+    product_id: str
+    product_name: str
+    slug: str
+    category_id: str
+    kind: Kind
+    color: str
+    size: str
+    list_price: int
+    available: int
+    image_asset_id: UUID | None
+    image: str
 
 
 class CatalogItem(BaseModel):
