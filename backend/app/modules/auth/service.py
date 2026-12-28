@@ -1,10 +1,13 @@
+"""Strictly separated auth services for Customer (A01–A04) vs Internal (G02/G04) (ERD v7)."""
+
+from __future__ import annotations
+
 import hmac
 import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 from urllib.parse import urlencode, urlsplit
-from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -35,8 +38,8 @@ from app.modules.auth.schemas import (
 )
 from app.modules.users import repository as user_repo
 from app.modules.users import service as users_service
-from app.modules.users.models import User
-from app.modules.users.schemas import UserMe
+from app.modules.users.models import Customer, InternalAccount
+from app.modules.users.schemas import InternalMe, UserMe
 
 OAuthIntent = Literal["login", "register", "link"]
 OAuthExchangeFn = Callable[..., OAuthProfile]
@@ -45,6 +48,9 @@ _ALLOWED_RETURN_PREFIXES = (
     "/checkout",
     "/account",
     "/products",
+    "/promotions",
+    "/admin",
+    "/staff",
 )
 _USERNAME_SLUG_RE = re.compile(r"[^a-z0-9]+")
 
@@ -80,19 +86,44 @@ def validate_return_to(value: str | None) -> str | None:
     return value
 
 
-def _issue_session(db: Session, *, user_id: UUID, settings: Settings) -> str:
+def _issue_customer_session(
+    db: Session, *, customer: Customer, settings: Settings
+) -> str:
     raw_token = generate_token(32)
-    expires = datetime.now(UTC) + timedelta(hours=settings.session_ttl_hours)
-    auth_repo.create_session(
+    now = datetime.now(UTC)
+    expires = now + timedelta(hours=settings.session_ttl_hours)
+    auth_repo.create_customer_session(
         db,
         token_hash=hash_token(raw_token),
-        owner_id=user_id,
+        customer_id=customer.id,
         expires=expires,
     )
+    customer.last_login_at = now
+    customer.updated_at = now
     return raw_token
 
 
-def register_user(
+def _issue_internal_session(
+    db: Session, *, account: InternalAccount, settings: Settings
+) -> str:
+    raw_token = generate_token(32)
+    now = datetime.now(UTC)
+    expires = now + timedelta(hours=settings.session_ttl_hours)
+    auth_repo.create_internal_session(
+        db,
+        token_hash=hash_token(raw_token),
+        internal_account_id=account.id,
+        expires=expires,
+    )
+    account.last_login_at = now
+    account.updated_at = now
+    return raw_token
+
+
+# ---------------------------------------------------------------------------
+# Customer Auth (A01–A04 only)
+# ---------------------------------------------------------------------------
+def register_customer(
     db: Session,
     payload: RegisterRequest,
     settings: Settings,
@@ -100,33 +131,33 @@ def register_user(
     username = users_service.normalize_username(payload.username)
     email = users_service.normalize_email(payload.email)
     challenges.check_password(payload.password, payload.confirm_password)
-    auth_repo.lock_email(db, challenges.REGISTER, email)
+    auth_repo.lock_email(db, "customer", challenges.REGISTER, email)
 
-    if user_repo.get_user_by_username(db, username) is not None:
+    if user_repo.get_customer_by_username(db, username) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Tên đăng nhập đã tồn tại.",
         )
-    if user_repo.get_user_by_email(db, email) is not None:
+    if user_repo.get_customer_by_email(db, email) is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Email đã được sử dụng.",
         )
 
-    challenges.consume_otp(db, challenges.REGISTER, email, payload.otp_code)
+    challenges.consume_customer_otp(db, challenges.REGISTER, email, payload.otp_code)
     password_hash = hash_password(payload.password)
     try:
-        user = user_repo.create_user(
+        customer = user_repo.create_customer(
             db,
             username=username,
             password_hash=password_hash,
             full_name=None,
             email=email,
-            phone="",
-            admin=False,
+            phone=None,
+            status="ACTIVE",
             verified=True,
         )
-        raw_token = _issue_session(db, user_id=user.id, settings=settings)
+        raw_token = _issue_customer_session(db, customer=customer, settings=settings)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -135,11 +166,11 @@ def register_user(
             detail="Tên đăng nhập hoặc email đã tồn tại.",
         ) from None
 
-    db.refresh(user)
-    return users_service.get_me(db, user), raw_token
+    db.refresh(customer)
+    return users_service.get_me(db, customer), raw_token
 
 
-def login_user(
+def login_customer(
     db: Session,
     payload: LoginRequest,
     *,
@@ -147,46 +178,108 @@ def login_user(
     rate_limiter: LoginRateLimiter,
     client_ip: str,
 ) -> tuple[UserMe, str]:
-    username = payload.username.strip().lower()
-    limit_key = f"{client_ip}:{username}"
+    """Strictly queries A01 customers — never falls back to G02 internal_accounts."""
+    identifier = payload.username.strip().lower()
+    limit_key = f"customer:{client_ip}:{identifier}"
     if rate_limiter.is_limited(limit_key):
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Bạn đã thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau.",
         )
 
-    user = user_repo.get_user_by_username(db, username)
-    if user is None or not verify_password(payload.password, user.password):
+    customer = user_repo.get_customer_by_username(db, identifier)
+    if customer is None and "@" in identifier:
+        customer = user_repo.get_customer_by_email(db, identifier)
+
+    if customer is None or not verify_password(
+        payload.password, customer.password_hash
+    ):
         rate_limiter.record_failure(limit_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Tên đăng nhập hoặc mật khẩu không đúng.",
+            detail="Tên đăng nhập hoặc mật khẩu khách hàng không đúng.",
         )
 
-    if user_repo.is_user_suspended(db, user.id):
+    if customer.status != "ACTIVE":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Tài khoản đang bị khóa.",
+            detail="Tài khoản khách hàng đang bị khóa hoặc đã thu hồi.",
         )
 
-    # A concurrent reset must not leave a new session authenticated by an old password.
-    password_hash = user.password
-    user = auth_repo.lock_user(db, user.id)
-    if not user or user.password != password_hash:
+    password_hash = customer.password_hash
+    customer = auth_repo.lock_customer(db, customer.id)
+    if not customer or customer.password_hash != password_hash:
         raise HTTPException(401, "Thông tin đăng nhập đã thay đổi. Vui lòng thử lại.")
     rate_limiter.clear(limit_key)
-    raw_token = _issue_session(db, user_id=user.id, settings=settings)
+    raw_token = _issue_customer_session(db, customer=customer, settings=settings)
     db.commit()
-    return users_service.get_me(db, user), raw_token
+    return users_service.get_me(db, customer), raw_token
 
 
-def logout_user(db: Session, raw_token: str | None) -> None:
+def logout_customer(db: Session, raw_token: str | None) -> None:
     if not raw_token:
         return
-    auth_repo.delete_session(db, hash_token(raw_token))
+    auth_repo.revoke_customer_session(db, hash_token(raw_token))
     db.commit()
 
 
+# ---------------------------------------------------------------------------
+# Internal Auth (G02 / G04 only — no social login, no public registration!)
+# ---------------------------------------------------------------------------
+def login_internal(
+    db: Session,
+    payload: LoginRequest,
+    *,
+    settings: Settings,
+    rate_limiter: LoginRateLimiter,
+    client_ip: str,
+) -> tuple[InternalMe, str]:
+    """Strictly queries G02 internal_accounts — never falls back to A01 customers."""
+    identifier = payload.username.strip().lower()
+    limit_key = f"internal:{client_ip}:{identifier}"
+    if rate_limiter.is_limited(limit_key):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Bạn đã thử đăng nhập sai quá nhiều lần. Vui lòng thử lại sau.",
+        )
+
+    account = user_repo.get_internal_by_username(db, identifier)
+    if account is None and "@" in identifier:
+        account = user_repo.get_internal_by_email(db, identifier)
+
+    if account is None or not verify_password(payload.password, account.password_hash):
+        rate_limiter.record_failure(limit_key)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Tên đăng nhập hoặc mật khẩu nội bộ không đúng.",
+        )
+
+    if account.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản nội bộ chưa kích hoạt hoặc đang bị khóa.",
+        )
+
+    password_hash = account.password_hash
+    account = auth_repo.lock_internal_account(db, account.id)
+    if not account or account.password_hash != password_hash:
+        raise HTTPException(401, "Thông tin đăng nhập đã thay đổi. Vui lòng thử lại.")
+    rate_limiter.clear(limit_key)
+    raw_token = _issue_internal_session(db, account=account, settings=settings)
+    db.commit()
+    return users_service.build_internal_me(account), raw_token
+
+
+def logout_internal(db: Session, raw_token: str | None) -> None:
+    if not raw_token:
+        return
+    auth_repo.revoke_internal_session(db, hash_token(raw_token))
+    db.commit()
+
+
+# ---------------------------------------------------------------------------
+# Social OAuth (strictly Customer A01/A02/A03 — NEVER activates/opens G02/G03/G04)
+# ---------------------------------------------------------------------------
 def get_providers(settings: Settings) -> AuthProvidersResponse:
     google_id, google_secret = settings.resolved_google_oauth()
     facebook_id, facebook_secret = settings.resolved_facebook_oauth()
@@ -220,11 +313,11 @@ def start_oauth(
     web_origin: str,
     redirect_uri: str,
     settings: Settings,
-    link_user: User | None = None,
+    link_customer: Customer | None = None,
     session_hash: str | None = None,
 ) -> tuple[str, str]:
-    if intent == "link" and (not link_user or not session_hash):
-        raise HTTPException(401, "Vui lòng đăng nhập trước khi liên kết.")
+    if intent == "link" and (not link_customer or not session_hash):
+        raise HTTPException(401, "Vui lòng đăng nhập khách hàng trước khi liên kết.")
     client_id, _ = _provider_credentials(provider, settings)
     safe_return_to = validate_return_to(return_to)
 
@@ -234,16 +327,16 @@ def start_oauth(
     code_challenge = pkce_code_challenge(code_verifier)
     expires = datetime.now(UTC) + timedelta(seconds=settings.oauth_state_ttl_seconds)
 
-    auth_repo.create_challenge(
+    auth_repo.create_customer_challenge(
         db,
         kind="OAUTH_STATE",
-        user_id=link_user.id if link_user else None,
+        customer_id=link_customer.id if link_customer else None,
         token_hash=hash_token(state),
         expires=expires,
         context={
             "provider": provider,
             "intent": intent,
-            "session_hash": session_hash if link_user else None,
+            "session_hash": session_hash if link_customer else None,
             "return_to": safe_return_to,
             "web_origin": web_origin,
             "nonce_hash": hash_token(browser_nonce),
@@ -302,7 +395,7 @@ def complete_oauth(
             detail="Trạng thái OAuth không hợp lệ hoặc đã hết hạn.",
         )
 
-    challenge = auth_repo.consume_challenge(
+    challenge = auth_repo.consume_customer_challenge(
         db, kind="OAUTH_STATE", token_hash=hash_token(state)
     )
     if challenge is None or not isinstance(challenge.context, dict):
@@ -312,7 +405,7 @@ def complete_oauth(
         )
 
     context = challenge.context
-    owner = challenge.user_id
+    owner = challenge.customer_id
     db.commit()
     expected_nonce_hash = str(context.get("nonce_hash") or "")
     actual_nonce_hash = hash_token(browser_nonce)
@@ -336,7 +429,7 @@ def complete_oauth(
             raise HTTPException(
                 401, "Vui lòng liên kết lại trong phiên đăng nhập ban đầu."
             )
-        challenges.locked_account(db, owner, session_hash)
+        challenges.locked_customer_account(db, owner, session_hash)
         db.commit()
     return_to = validate_return_to(context.get("return_to"))
     web_origin = str(context.get("web_origin") or "")
@@ -372,21 +465,25 @@ def complete_oauth(
         raise HTTPException(400, "Không xác định được danh tính đăng nhập.")
 
     if intent == "link" and owner and session_hash:
-        # Re-check session after the provider round trip, under the same lock as unlink.
-        user = challenges.locked_account(db, owner, session_hash)
+        customer = challenges.locked_customer_account(db, owner, session_hash)
         identity = auth_repo.get_social_identity(
             db, provider=provider, subject=profile.subject
         )
-        if identity and identity.user_id != user.id:
+        if identity and identity.customer_id != customer.id:
             raise HTTPException(409, "Danh tính này đã liên kết với tài khoản khác.")
         if identity is None:
-            if provider in auth_repo.providers_for(db, user.id):
+            if provider in auth_repo.providers_for(db, customer.id):
                 raise HTTPException(
                     409, "Hãy hủy liên kết hiện tại trước khi liên kết tài khoản khác."
                 )
             try:
                 auth_repo.create_social_identity(
-                    db, user_id=user.id, provider=provider, subject=profile.subject
+                    db,
+                    customer_id=customer.id,
+                    provider=provider,
+                    subject=profile.subject,
+                    provider_email=profile.email,
+                    provider_email_verified=profile.email_verified,
                 )
                 db.commit()
             except IntegrityError:
@@ -437,7 +534,7 @@ def _complete_oauth_register(
     normalized_email: str | None = None
     if profile.email:
         normalized_email = users_service.normalize_email(profile.email)
-        if user_repo.get_user_by_email(db, normalized_email) is not None:
+        if user_repo.get_customer_by_email(db, normalized_email) is not None:
             params = {"oauth_error": "email_exists", "provider": provider}
             if return_to:
                 params["return_to"] = return_to
@@ -445,26 +542,28 @@ def _complete_oauth_register(
 
     full_name = " ".join(profile.full_name.strip().split())
     if len(full_name) < 2:
-        full_name = f"Người dùng {provider.title()}"
+        full_name = f"Khách hàng {provider.title()}"
 
     try:
-        user = user_repo.create_user(
+        customer = user_repo.create_customer(
             db,
             username=_social_username(provider, profile),
             password_hash=None,
-            full_name=full_name[:120],
+            full_name=full_name[:150],
             email=normalized_email,
-            phone="",
-            admin=False,
+            phone=None,
+            status="ACTIVE",
             verified=bool(normalized_email and profile.email_verified),
         )
         auth_repo.create_social_identity(
             db,
-            user_id=user.id,
+            customer_id=customer.id,
             provider=provider,
             subject=profile.subject,
+            provider_email=normalized_email,
+            provider_email_verified=profile.email_verified,
         )
-        raw_token = _issue_session(db, user_id=user.id, settings=settings)
+        raw_token = _issue_customer_session(db, customer=customer, settings=settings)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -495,7 +594,7 @@ def _complete_oauth_login(
         db, provider=provider, subject=profile.subject
     )
     if identity is None:
-        collision = profile.email and user_repo.get_user_by_email(db, profile.email)
+        collision = profile.email and user_repo.get_customer_by_email(db, profile.email)
         params: dict[str, str] = {
             "oauth_error": "email_exists" if collision else "not_registered",
             "provider": provider,
@@ -504,9 +603,9 @@ def _complete_oauth_login(
             params["return_to"] = return_to
         return _build_redirect(web_origin, "/login", params), None
 
-    user = auth_repo.lock_user(db, identity.user_id)
+    customer = auth_repo.lock_customer(db, identity.customer_id)
     if (
-        user is None
+        customer is None
         or auth_repo.get_social_identity(db, provider=provider, subject=profile.subject)
         is not identity
     ):
@@ -515,7 +614,7 @@ def _complete_oauth_login(
             params["return_to"] = return_to
         return _build_redirect(web_origin, "/login", params), None
 
-    if user_repo.is_user_suspended(db, user.id):
+    if customer.status != "ACTIVE":
         return (
             _build_redirect(
                 web_origin,
@@ -525,19 +624,20 @@ def _complete_oauth_login(
             None,
         )
 
-    raw_token = _issue_session(db, user_id=user.id, settings=settings)
+    identity.last_used_at = datetime.now(UTC)
+    raw_token = _issue_customer_session(db, customer=customer, settings=settings)
     db.commit()
     return _build_redirect(web_origin, return_to or "/account"), raw_token
 
 
-def unlink(db: Session, user: User, provider: OAuthProvider) -> UserMe:
-    linked = auth_repo.providers_for(db, user.id)
+def unlink(db: Session, customer: Customer, provider: OAuthProvider) -> UserMe:
+    linked = auth_repo.providers_for(db, customer.id)
     if provider not in linked:
         raise HTTPException(404, "Phương thức này chưa được liên kết.")
-    if user.password is None and len(linked) <= 1:
+    if customer.password_hash is None and len(linked) <= 1:
         raise HTTPException(
             400, "Hãy thiết lập mật khẩu trước khi hủy liên kết cuối cùng."
         )
-    auth_repo.unlink_provider(db, user.id, provider)
+    auth_repo.unlink_provider(db, customer.id, provider)
     db.commit()
-    return users_service.get_me(db, user)
+    return users_service.get_me(db, customer)

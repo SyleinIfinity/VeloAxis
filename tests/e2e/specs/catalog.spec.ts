@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { products } from "../../../frontend/src/features/catalog/fixtures/products";
+import { products } from "../../../frontend/packages/domain/products";
 import {
   parseFilter,
   queryProducts,
-} from "../../../frontend/src/features/catalog/model/catalog";
+} from "../../../frontend/packages/domain/catalog";
 
 test("filters must match the same SKU and both price boundaries are inclusive", () => {
   const result = queryProducts(
@@ -74,7 +74,7 @@ test("loading and data-source failure are distinct from empty stock", async ({
     release = resolve;
   });
   await page.route(
-    "**/features/catalog/fixtures/products.ts*",
+    "**/packages/domain/products.ts*",
     async (route) => {
       await blocked;
       await route.abort();

@@ -8,8 +8,40 @@ permissions:
   id-token: write
 
 jobs:
+  pre-deploy-gate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      APP_ENV: test
+      TEST_DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: veloaxis_test
+          POSTGRES_USER: veloaxis_test
+          POSTGRES_PASSWORD: veloaxis_local_only
+        ports:
+          - 25432:5432
+        options: >-
+          --health-cmd "pg_isready -U veloaxis_test -d veloaxis_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+      - working-directory: backend
+        run: |
+          uv sync --locked
+          uv run --locked ruff check app alembic scripts tests
+          uv run --locked ruff format --check app alembic scripts tests
+          uv run --locked python -m scripts.isolated_db
+          uv run --locked python -m scripts.seed_erd_v7 --test
+          uv run --locked alembic check
+          uv run --locked pytest -v
+
   deploy:
     if: github.ref == 'refs/heads/main'
+    needs: [pre-deploy-gate]
     runs-on: ubuntu-latest
     environment: dev
     concurrency: backend-dev

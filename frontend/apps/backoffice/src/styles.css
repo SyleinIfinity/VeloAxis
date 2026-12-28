@@ -1,0 +1,28 @@
+@import "@veloaxis/design-tokens/base.css";
+@import "@veloaxis/design-tokens/forms.css";
+@import "./styles/backoffice.css";
+@source "./";
+@source "../../../packages/ui";
+
+body { background: #f3f5f8; }
+h1 { font-size: clamp(1.65rem, 3vw, 2.1rem); }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.12rem; }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 600;
+  min-height: 44px;
+  line-height: 1.45;
+  transition: background-color 140ms, border-color 140ms;
+}
+.button.primary { background: var(--color-brand); border-color: var(--color-brand); color: white; }
+.button.primary:hover:enabled, a.button.primary:hover { background: #9a3412; }
+.button.subtle { background: white; border: 1px solid #cbd5e1; }
+.button.subtle:hover { border-color: var(--color-brand); color: var(--color-brand); }
+.office-loading, .state-panel { padding:48px 16px; text-align:center; }
+.skeleton-grid { display:grid; gap:14px; margin:24px; }
+.skeleton { height:72px; background:#e2e8f0; border-radius:10px; }

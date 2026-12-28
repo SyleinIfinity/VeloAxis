@@ -75,6 +75,8 @@ Chuẩn hóa đơn vị; thông số chưa biết phải đánh dấu chưa xác
 
 | ID | Quy tắc |
 |---|---|
+| BR-CART01 | Một giỏ mỗi khách, mỗi SKU một dòng từ 1 đến 10. Gộp giỏ sau đăng nhập lấy số lượng lớn hơn khi trùng SKU và ưu tiên lựa chọn của tài khoản. |
+| BR-CART02 | Chỉ đặt những dòng đã chọn. Kiểm tra phiên bản, giá và tồn trước khi tạo đơn. Xóa các dòng đã đặt trong cùng giao dịch, giữ dòng chưa chọn. Mua ngay không sửa giỏ. |
 | BR-O01 | Buy Now và giỏ dùng chung Checkout; mỗi dòng có SKU, số lượng nguyên dương. |
 | BR-O02 | Kiểm tra trạng thái, giá, tồn ngay khi tạo đơn; thay đổi giá yêu cầu xác nhận lại; mặt hàng không đủ điều kiện thì từ chối. |
 | BR-O03 | Tiền hàng = Σ(số lượng × giá đơn vị đã chốt). Tổng = tiền hàng − giảm voucher + phí giao hàng. Demo đề xuất phí 0. Không tin tổng client. |

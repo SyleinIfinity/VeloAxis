@@ -1,19 +1,23 @@
+"""Domain E (E01–E05) Voucher router (21 operations from PR #27 + ERD v7 dual-auth)."""
+
+from __future__ import annotations
+
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
 from app.modules.auth.dependencies import (
-    get_current_user,
-    get_optional_user,
+    get_optional_customer,
     require_admin,
+    require_customer,
+    require_staff_or_admin,
 )
-from app.modules.users.models import User, user_role
+from app.modules.users.models import Customer, InternalAccount
 from app.modules.vouchers import repository as repo
 from app.modules.vouchers import service
-from app.modules.vouchers.models import VoucherProgram
 from app.modules.vouchers.schemas import (
     AssignmentInput,
     AudienceInput,
@@ -40,39 +44,42 @@ router = APIRouter(prefix="/api/v1", tags=["vouchers"])
 mutation = [Depends(customer_mutation)]
 
 
-def customer(user: User = Depends(get_current_user)) -> User:
-    if not service.customer_role(user):
-        raise HTTPException(403, "Chức năng này dành cho khách hàng.")
-    return user
-
-
-def operator(user: User = Depends(get_current_user)) -> User:
-    if user_role(user) not in {"ADMIN", "STAFF"}:
-        raise HTTPException(
-            403, "Chức năng dành cho quản trị hoặc nhân viên được phân công."
-        )
-    return user
+def _program_dto(row) -> ProgramDTO:
+    return ProgramDTO(
+        id=row.id,
+        program_code=row.program_code,
+        name=row.name,
+        description=row.description or "",
+        discount_type=row.discount_type,
+        discount_value=row.discount_value,
+        max_discount_amount=row.max_discount_amount,
+        min_spend_amount=row.min_spend_amount,
+        scope_type=row.scope_type,
+        scope_ids=row.scope_ids,
+        version=row.version,
+        archived_at=row.archived_at,
+    )
 
 
 @router.get("/promotions", response_model=list[PromotionDTO])
 def promotions(
     response: Response,
-    user: User | None = Depends(get_optional_user),
+    customer: Customer | None = Depends(get_optional_customer),
     db: Session = Depends(get_db),
 ) -> list[PromotionDTO]:
     response.headers["Cache-Control"] = "private, no-store"
-    return service.list_promotions(db, user)
+    return service.list_promotions(db, customer)
 
 
 @router.get("/promotions/{release_id}", response_model=PromotionDTO)
 def promotion(
     release_id: UUID,
     response: Response,
-    user: User | None = Depends(get_optional_user),
+    customer: Customer | None = Depends(get_optional_customer),
     db: Session = Depends(get_db),
 ) -> PromotionDTO:
     response.headers["Cache-Control"] = "private, no-store"
-    return service.promotion_dto(db, service.public_release(db, release_id), user)
+    return service.promotion_dto(db, service.public_release(db, release_id), customer)
 
 
 @router.post(
@@ -85,10 +92,10 @@ def promotion(
 def claim(
     release_id: UUID,
     response: Response,
-    user: User = Depends(customer),
+    customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
 ) -> WalletVoucherDTO:
-    result, created = service.claim(db, release_id, user.id)
+    result, created = service.claim(db, release_id, customer.id)
     response.status_code = 201 if created else 200
     response.headers["Cache-Control"] = "no-store"
     return result
@@ -98,18 +105,20 @@ def claim(
 def wallet(
     response: Response,
     status: VoucherStatus | None = None,
-    user: User = Depends(customer),
+    customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
 ) -> list[WalletVoucherDTO]:
     response.headers["Cache-Control"] = "no-store"
-    return service.list_wallet(db, user, status)
+    return service.list_wallet(db, customer, status)
 
 
 @router.post("/vouchers/validate", response_model=ValidationDTO, dependencies=mutation)
 def validate(
-    data: ValidateInput, user: User = Depends(customer), db: Session = Depends(get_db)
+    data: ValidateInput,
+    customer: Customer = Depends(require_customer),
+    db: Session = Depends(get_db),
 ) -> ValidationDTO:
-    return service.validate(db, user.id, data.voucher_id, data.items)
+    return service.validate(db, customer.id, data.voucher_id, data.items)
 
 
 @router.get(
@@ -135,10 +144,10 @@ def programs(
 )
 def create_program(
     data: ProgramInput,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
-) -> VoucherProgram:
-    return service.save_program(db, user.id, data)
+) -> ProgramDTO:
+    return _program_dto(service.save_program(db, actor, data))
 
 
 @router.get(
@@ -146,8 +155,8 @@ def create_program(
     response_model=ProgramDTO,
     dependencies=[Depends(require_admin)],
 )
-def program(program_id: UUID, db: Session = Depends(get_db)) -> VoucherProgram:
-    return service.required(repo.program(db, program_id))
+def program(program_id: UUID, db: Session = Depends(get_db)) -> ProgramDTO:
+    return _program_dto(service.required(repo.program(db, program_id)))
 
 
 @router.patch(
@@ -158,10 +167,10 @@ def program(program_id: UUID, db: Session = Depends(get_db)) -> VoucherProgram:
 def update_program(
     program_id: UUID,
     data: ProgramPatch,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
-) -> VoucherProgram:
-    return service.save_program(db, user.id, data, program_id)
+) -> ProgramDTO:
+    return _program_dto(service.save_program(db, actor, data, program_id))
 
 
 @router.post(
@@ -173,11 +182,11 @@ def update_program(
 def create_release(
     program_id: UUID,
     data: ReleaseInput,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     return service.release_dto(
-        db, service.save_release(db, program_id, data, actor=user.id)
+        db, service.save_release(db, program_id, data, actor=actor)
     )
 
 
@@ -188,10 +197,10 @@ def releases(
     program_id: UUID | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    return service.release_page(db, user, channel, status, program_id, page, page_size)
+    return service.release_page(db, actor, channel, status, program_id, page, page_size)
 
 
 @router.get(
@@ -211,12 +220,12 @@ def release(release_id: UUID, db: Session = Depends(get_db)) -> ReleaseDTO:
 def update_release(
     release_id: UUID,
     data: ReleasePatch,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     row = service.required(repo.release(db, release_id))
     return service.release_dto(
-        db, service.save_release(db, row.program_id, data, release_id, actor=user.id)
+        db, service.save_release(db, row.program_id, data, release_id, actor=actor)
     )
 
 
@@ -228,12 +237,12 @@ def update_release(
 def assignment(
     release_id: UUID,
     data: AssignmentInput,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     return service.release_dto(
         db,
-        service.assign(db, release_id, data.assigned_staff_id, data.version, user.id),
+        service.assign(db, release_id, data.assigned_staff_id, data.version, actor),
     )
 
 
@@ -258,13 +267,13 @@ def publish(
     data: PublishInput,
     request: Request,
     idempotency_key: str = Header(min_length=1, max_length=160),
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     row = service.publish(
         db,
         release_id,
-        user.id,
+        actor,
         data,
         idempotency_key,
         request.app.state.settings.app_env,
@@ -280,7 +289,7 @@ def publish(
 def resume(
     release_id: UUID,
     data: TransitionInput,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     return service.release_dto(
@@ -291,7 +300,7 @@ def resume(
             data.version,
             "resume",
             data.reason,
-            user.id,
+            actor,
         ),
     )
 
@@ -304,7 +313,7 @@ def resume(
 def end(
     release_id: UUID,
     data: TransitionInput,
-    user: User = Depends(require_admin),
+    actor: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     return service.release_dto(
@@ -315,7 +324,7 @@ def end(
             data.version,
             "end",
             data.reason,
-            user.id,
+            actor,
         ),
     )
 
@@ -327,18 +336,22 @@ def operations(
     program_id: UUID | None = None,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
-    user: User = Depends(operator),
+    actor: InternalAccount = Depends(require_staff_or_admin),
     db: Session = Depends(get_db),
 ) -> dict:
-    return service.release_page(db, user, channel, status, program_id, page, page_size)
+    return service.release_page(db, actor, channel, status, program_id, page, page_size)
 
 
 @router.get("/operations/voucher-releases/{release_id}", response_model=ReleaseDTO)
 def operation(
-    release_id: UUID, user: User = Depends(operator), db: Session = Depends(get_db)
+    release_id: UUID,
+    actor: InternalAccount = Depends(require_staff_or_admin),
+    db: Session = Depends(get_db),
 ) -> ReleaseDTO:
     return service.release_dto(
-        db, service.scoped_release(db, release_id, user), staff=not user.admin
+        db,
+        service.scoped_release(db, release_id, actor),
+        staff=actor.role_code != "ADMIN",
     )
 
 
@@ -350,12 +363,12 @@ def operation(
 def pause(
     release_id: UUID,
     data: TransitionInput,
-    user: User = Depends(operator),
+    actor: InternalAccount = Depends(require_staff_or_admin),
     db: Session = Depends(get_db),
 ) -> ReleaseDTO:
-    row = service.scoped_release(db, release_id, user, lock=True)
+    row = service.scoped_release(db, release_id, actor, lock=True)
     return service.release_dto(
         db,
-        service.transition(db, row, data.version, "pause", data.reason, user.id),
-        staff=not user.admin,
+        service.transition(db, row, data.version, "pause", data.reason, actor),
+        staff=actor.role_code != "ADMIN",
     )

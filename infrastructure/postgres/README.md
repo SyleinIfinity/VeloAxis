@@ -1,13 +1,51 @@
-# PostgreSQL operations
+# PostgreSQL Operations — VeloAxis ERD v7
 
-Use a PostgreSQL connection configured with `PGHOST`, `PGDATABASE`, `PGUSER` and the approved TLS/authentication settings. `backup.sh` writes a private archive to `BACKUP_DIR`. Validate restores in a separate `veloaxis_restore_*` database created for that operation. Schedule the service and timer only after setting the backup destination and service credentials.
+## 1. Cấu trúc Schema (`Createdb.sql` · Alembic `0011_erd_v7`)
 
-`roles.sql` initializes group roles. Application privileges depend on the reviewed schema and Alembic migration.
+`Createdb.sql` khởi tạo đầy đủ mô hình **ERD v7** cho PostgreSQL 17:
+- **42 bảng nghiệp vụ** chia theo **9 miền (`A–I`)** + `alembic_version`
+- **464 cột dữ liệu** và **83 khóa ngoại (FK)** (gồm đầy đủ các FK ghép bảo toàn chủ sở hữu & miền nghiệp vụ: `B05 → B04`, `C02 → D01`, `C04 → C03`, `C05 → C04`, `C06 → C02 (order_id, customer_id)`, `E05 → E04 (voucher_id, customer_id)` và `E05 → C02 (order_id, customer_id)`)
+- **7 chỉ mục duy nhất có điều kiện (`P1`):**
+  1. `customer_addresses_one_default_per_customer_idx` (`A05`)
+  2. `product_images_one_primary_per_product_idx` (`B05`)
+  3. `payments_one_active_per_order_idx` (`D01`)
+  4. `email_outbox_one_payment_succeeded_per_order_idx` (`D03`)
+  5. `voucher_redemptions_one_active_per_voucher_idx` (`E05`)
+  6. `staff_invitations_one_pending_per_staff_idx` (`G03`)
+  7. `support_one_open_idx` (`H02`)
+- **11 PostgreSQL sequences** sinh mã định danh nghiệp vụ không trùng lặp (`KH-`, `NV-`, `QT-`, `DM-`, `TH-`, `SP-`, `GD-`, `KM-`, `PH-`, `YC-`, `TV-`) cùng `IDENTITY` cho mã đơn (`VA-`) và mã biến động kho (`BDK-`).
+- **Tách hoàn toàn hai nhóm tài khoản:**
+  - Miền **A (`A01–A05`)**: Khách hàng mua sắm (`customers`, `social_identities`, `customer_sessions`, `customer_challenges`, `customer_addresses`).
+  - Miền **G (`G01–G05`)**: Tài khoản nội bộ (`internal_roles` với đúng 2 vai trò `STAFF`/`ADMIN`, `internal_accounts`, `staff_invitations`, `internal_sessions`, `internal_challenges`).
+  - Cho phép cùng một địa chỉ Gmail xuất hiện độc lập ở cả `A01` và `G02` mà không xung đột phiên, mật khẩu hay thu hồi quyền.
 
-`Createdb.sql` initializes the current **0008** schema on an empty database, including the five voucher tables from 0007 and the compatible user role foundation from 0008. Existing databases must follow the single Alembic history; do not rerun this snapshot over existing data. See [voucher migration and integration](../../docs/development/voucher-integration.md). No shared database is migrated by importing these files.
+[Lịch sử chuyển Cloud SQL và khôi phục](../../docs/development/database-migration.md).
 
-## User-provided SQL bundle
+Chi tiết đầy đủ xem tại [ERD-v7.md](../../docs/architecture/erd-v7/ERD-v7.md) và [database-design.md](../../docs/architecture/database-design.md).
 
-The three files supplied for comparison are preserved unchanged in [imports/user-provided/](imports/user-provided/README.md): [Createdb.sql](imports/user-provided/Createdb.sql), [roles.sql](imports/user-provided/roles.sql), and the supplied README (renamed from `README (1).md` to `README.md`).
+Xem [quy trình chuyển đổi](../../docs/development/database-migration.md) và [DB test riêng](../../docs/development/local-setup.md). `Createdb.sql` có sẵn revision head. Chỉ dùng thay cho bước khởi tạo trên DB mới trống.
 
-This bundle also labels its schema revision `0006`, but it lacks the repository baseline's extended media metadata, brand logo, image asset references on variants/order items, and variant/primary/gallery fields on product images. It is a reference snapshot, not an upgrade or replacement for the root `Createdb.sql`. The supplied roles script matches the existing group-role definitions. Reconcile schema differences with the database owner before choosing a deployment baseline or writing a migration. Importing these files into Git does not apply them to any shared database or change role membership.
+## 2. Chạy PostgreSQL cục bộ và nạp dữ liệu thử nghiệm
+
+Giữ tên DB local `veloaxis_v5` để tương thích với cấu hình máy phát triển và điều kiện kiểm tra đích của script. Phiên bản schema do Alembic xác định. Với ERD v7, `alembic current` phải trả `0011_erd_v7` trước khi nạp dữ liệu.
+
+```bash
+docker run -d --name veloaxis-v5-local \
+  -e POSTGRES_DB=veloaxis_v5 \
+  -e POSTGRES_USER=veloaxis \
+  -e POSTGRES_PASSWORD=veloaxis_v5_local \
+  -p 127.0.0.1:25433:5432 \
+  postgres:17
+
+(
+  set -e
+  cd backend
+  export APP_ENV=dev
+  export DATABASE_URL=postgresql://veloaxis:veloaxis_v5_local@127.0.0.1:25433/veloaxis_v5
+  uv run --locked alembic upgrade head
+  uv run --locked python -m scripts.seed_erd_v7
+)
+```
+
+- Lệnh `seed_erd_v7.py` nạp idempotent 12 danh mục (có ảnh bìa `cover_asset_id` trong `F01`), 12 thương hiệu, 17 sản phẩm (10 xe đạp, 7 phụ kiện), 32 biến thể SKU (`list_price`), tồn kho, 4 đợt voucher (3 `PUBLIC` + 1 `TARGETED`) và 3 tài khoản kiểm thử tách nhóm local (`G02`: `admin` `QT-000001`, `staff` `NV-000001`; `A01`: `khanh` `KH-000001`).
+- **Sao lưu & khôi phục:** dùng `backup.sh` xuất ra thư mục riêng `BACKUP_DIR` và kiểm thử restore trên database tách biệt `veloaxis_restore_*`.

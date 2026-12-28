@@ -1,0 +1,12 @@
+{
+  "name": "@veloaxis/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./*": "./*.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.1.0"
+  }
+}

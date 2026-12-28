@@ -1,6 +1,6 @@
 # ADR-0001 — Monorepo + Modular Monolith
 
-**Status:** Accepted
+**Status:** Accepted · Phần một SPA được [ADR-0008](0008-storefront-and-backoffice.md) thay thế.
 
 ## Context
 
@@ -8,7 +8,7 @@ Nhóm nhỏ, thời gian phát triển ngắn. Các chức năng dùng chung d�
 
 ## Decision
 
-- Một repository chứa FastAPI, một ứng dụng React cho Customer/Admin, serverless functions, contracts và hạ tầng.
+- Một repository chứa FastAPI, hai ứng dụng React (Storefront và Backoffice), serverless functions, contracts và hạ tầng. Hai ứng dụng dùng chung [ERD v7](../architecture/erd-v7/ERD-v7.md) thông qua API.
 - FastAPI tổ chức theo module nghiệp vụ, sở hữu dữ liệu và transaction PostgreSQL.
 - Các deployable có dependency, test và pipeline riêng; giao tiếp qua contract, không import source lẫn nhau.
 
@@ -24,4 +24,4 @@ Nhóm nhỏ, thời gian phát triển ngắn. Các chức năng dùng chung d�
 
 **Thiết kế:** [System Architecture](../architecture/system-architecture.md).
 
-[ADR-0007](0007-staff-and-vouchers.md) mở rộng cùng ứng dụng React cho Staff. Quyết định monorepo và modular monolith giữ nguyên.
+**Lịch sử** — Ban đầu Customer và Admin dùng chung một SPA, sau đó [ADR-0007](0007-staff-and-vouchers.md) bổ sung Staff. [ADR-0008](0008-storefront-and-backoffice.md) tách hai ứng dụng và giữ nguyên monorepo cùng modular monolith.

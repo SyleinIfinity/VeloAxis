@@ -1,6 +1,6 @@
 # ADR-0007 — Vai trò Staff và voucher theo đợt
 
-**Status:** Accepted
+**Status:** Accepted · Phần một SPA được [ADR-0008](0008-storefront-and-backoffice.md) thay thế.
 
 ## Bối cảnh
 
@@ -8,7 +8,8 @@ Nhân viên cần xử lý công việc mà không cần toàn quyền quản tr
 
 ## Quyết định
 
-- Mở rộng SPA của [ADR-0001](0001-monorepo-and-modular-monolith.md) với khu Staff. Admin tạo tài khoản làm việc và gửi lời mời qua Gmail. FastAPI quyết định quyền theo vai trò, trạng thái và phân công.
+- Staff và Admin dùng Backoffice, khách hàng dùng Storefront theo [ADR-0008](0008-storefront-and-backoffice.md). [ERD v7](../architecture/erd-v7/ERD-v7.md) tách tài khoản và phiên của hai nhóm. Admin tạo tài khoản làm việc và gửi lời mời qua Gmail. FastAPI quyết định quyền theo vai trò, trạng thái và phân công.
+- Chỉ Admin được khóa hoặc mở khóa tài khoản khách. Xem [phạm vi quyền đã triển khai và dự kiến](../architecture/api-permissions.md).
 - Admin quản lý giá niêm yết. Mọi ưu đãi đi qua voucher. Tách chương trình tái sử dụng, từng đợt phát hành và lượt thuộc về khách. Admin phát hành công khai hoặc tặng riêng qua Gmail. Staff vận hành theo phân công.
 - FastAPI sở hữu báo giá, đơn, tồn và lượt voucher. Giữ [ADR-0005](0005-serverless-integrations.md) cho Stripe và gửi thư.
 

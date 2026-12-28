@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "ActivateStaffRequest": {
+        "properties": {
+          "confirm_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Confirm Password",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          },
+          "token": {
+            "maxLength": 255,
+            "minLength": 10,
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token",
+          "password",
+          "confirm_password"
+        ],
+        "title": "ActivateStaffRequest",
+        "type": "object"
+      },
       "AddressDTO": {
         "properties": {
           "address_line": {
@@ -28,6 +57,28 @@
           "province_name": {
             "title": "Province Name",
             "type": "string"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
           },
           "ward_code": {
             "title": "Ward Code",
@@ -64,6 +115,30 @@
             "pattern": "^\\d{2}$",
             "title": "Province Code",
             "type": "string"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "maxLength": 150,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
           },
           "ward_code": {
             "pattern": "^\\d{5}$",
@@ -181,8 +256,15 @@
             "title": "Brand"
           },
           "category": {
-            "title": "Category",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
           },
           "description": {
             "title": "Description",
@@ -236,6 +318,10 @@
           "on_hand": {
             "title": "On Hand",
             "type": "integer"
+          },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
           },
           "reserved": {
             "title": "Reserved",
@@ -301,6 +387,7 @@
         },
         "required": [
           "id",
+          "product_code",
           "slug",
           "name",
           "kind",
@@ -325,11 +412,100 @@
         "title": "AdminProduct",
         "type": "object"
       },
+      "AdminSummaryDTO": {
+        "properties": {
+          "active_products": {
+            "title": "Active Products",
+            "type": "integer"
+          },
+          "active_voucher_releases": {
+            "title": "Active Voucher Releases",
+            "type": "integer"
+          },
+          "customer_count": {
+            "title": "Customer Count",
+            "type": "integer"
+          },
+          "issued_vouchers": {
+            "title": "Issued Vouchers",
+            "type": "integer"
+          },
+          "open_issues": {
+            "title": "Open Issues",
+            "type": "integer"
+          },
+          "paid_revenue_vnd": {
+            "title": "Paid Revenue Vnd",
+            "type": "integer"
+          },
+          "staff_count": {
+            "title": "Staff Count",
+            "type": "integer"
+          },
+          "total_brands": {
+            "title": "Total Brands",
+            "type": "integer"
+          },
+          "total_categories": {
+            "title": "Total Categories",
+            "type": "integer"
+          },
+          "total_on_hand": {
+            "title": "Total On Hand",
+            "type": "integer"
+          },
+          "total_orders": {
+            "title": "Total Orders",
+            "type": "integer"
+          },
+          "total_products": {
+            "title": "Total Products",
+            "type": "integer"
+          },
+          "total_reserved": {
+            "title": "Total Reserved",
+            "type": "integer"
+          },
+          "total_variants": {
+            "title": "Total Variants",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_categories",
+          "total_brands",
+          "total_products",
+          "active_products",
+          "total_variants",
+          "total_on_hand",
+          "total_reserved",
+          "total_orders",
+          "paid_revenue_vnd",
+          "active_voucher_releases",
+          "issued_vouchers",
+          "staff_count",
+          "customer_count",
+          "open_issues"
+        ],
+        "title": "AdminSummaryDTO",
+        "type": "object"
+      },
       "AdminVariant": {
         "properties": {
           "available": {
             "title": "Available",
             "type": "integer"
+          },
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
           },
           "color": {
             "title": "Color",
@@ -346,6 +522,11 @@
           "on_hand": {
             "title": "On Hand",
             "type": "integer"
+          },
+          "option_key": {
+            "default": "DEFAULT",
+            "title": "Option Key",
+            "type": "string"
           },
           "option_values": {
             "$ref": "#/components/schemas/JsonValue"
@@ -430,6 +611,10 @@
             "title": "Completed Orders",
             "type": "integer"
           },
+          "customer_code": {
+            "title": "Customer Code",
+            "type": "string"
+          },
           "email": {
             "title": "Email",
             "type": "string"
@@ -457,6 +642,7 @@
         },
         "required": [
           "id",
+          "customer_code",
           "name",
           "email",
           "completed_orders",
@@ -529,6 +715,106 @@
         "title": "AudiencePreviewDTO",
         "type": "object"
       },
+      "AuditLogDTO": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Role"
+          },
+          "actor_type": {
+            "title": "Actor Type",
+            "type": "string"
+          },
+          "changes": {
+            "additionalProperties": true,
+            "title": "Changes",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "entity_id": {
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "internal_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Internal Account Id"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "actor_type",
+          "customer_id",
+          "internal_account_id",
+          "actor_role",
+          "action",
+          "entity_type",
+          "entity_id",
+          "changes",
+          "reason",
+          "request_id",
+          "created_at"
+        ],
+        "title": "AuditLogDTO",
+        "type": "object"
+      },
       "AuthMessage": {
         "properties": {
           "message": {
@@ -583,8 +869,43 @@
         "title": "BasketItem",
         "type": "object"
       },
+      "Body_upload_media_api_v1_media_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          },
+          "purpose": {
+            "default": "PRODUCT",
+            "title": "Purpose",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_media_api_v1_media_post",
+        "type": "object"
+      },
       "Brand": {
         "properties": {
+          "brand_code": {
+            "title": "Brand Code",
+            "type": "string"
+          },
           "country": {
             "anyOf": [
               {
@@ -620,16 +941,9 @@
             "type": "boolean"
           },
           "logo_asset_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Logo Asset Id"
+            "format": "uuid",
+            "title": "Logo Asset Id",
+            "type": "string"
           },
           "name": {
             "title": "Name",
@@ -646,6 +960,7 @@
         },
         "required": [
           "id",
+          "brand_code",
           "name",
           "slug",
           "country",
@@ -684,16 +999,9 @@
             "type": "boolean"
           },
           "logo_asset_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Logo Asset Id"
+            "format": "uuid",
+            "title": "Logo Asset Id",
+            "type": "string"
           },
           "name": {
             "maxLength": 160,
@@ -702,15 +1010,22 @@
             "type": "string"
           },
           "slug": {
-            "maxLength": 180,
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Slug",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 180,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
           }
         },
         "required": [
           "name",
-          "slug"
+          "logo_asset_id"
         ],
         "title": "BrandCreate",
         "type": "object"
@@ -888,6 +1203,10 @@
             "title": "Primary Image",
             "type": "string"
           },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -916,6 +1235,7 @@
         },
         "required": [
           "id",
+          "product_code",
           "slug",
           "name",
           "kind",
@@ -1055,6 +1375,10 @@
             "title": "Primary Image",
             "type": "string"
           },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
@@ -1069,6 +1393,7 @@
         },
         "required": [
           "id",
+          "product_code",
           "slug",
           "name",
           "kind",
@@ -1120,6 +1445,10 @@
       },
       "Category": {
         "properties": {
+          "category_code": {
+            "title": "Category Code",
+            "type": "string"
+          },
           "cover": {
             "anyOf": [
               {
@@ -1193,6 +1522,7 @@
         },
         "required": [
           "id",
+          "category_code",
           "name",
           "slug",
           "kind",
@@ -1258,10 +1588,17 @@
             "title": "Parent Id"
           },
           "slug": {
-            "maxLength": 180,
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Slug",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 180,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
           },
           "sort_order": {
             "default": 0,
@@ -1273,7 +1610,6 @@
         },
         "required": [
           "name",
-          "slug",
           "kind"
         ],
         "title": "CategoryCreate",
@@ -1429,6 +1765,506 @@
         "title": "ChangePasswordRequest",
         "type": "object"
       },
+      "ChatHistoryMessage": {
+        "properties": {
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "references": {
+            "title": "References"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "content",
+          "created_at"
+        ],
+        "title": "ChatHistoryMessage",
+        "type": "object"
+      },
+      "ChatProductCard": {
+        "properties": {
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "boolean"
+          },
+          "list_price": {
+            "title": "List Price",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "voucher_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Label"
+          }
+        },
+        "required": [
+          "product_code",
+          "slug",
+          "name",
+          "list_price",
+          "in_stock",
+          "image"
+        ],
+        "title": "ChatProductCard",
+        "type": "object"
+      },
+      "ChatRequest": {
+        "properties": {
+          "message": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ChatRequest",
+        "type": "object"
+      },
+      "ChatResponse": {
+        "properties": {
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/ChatProductCard"
+            },
+            "title": "Products",
+            "type": "array"
+          },
+          "queried_at": {
+            "format": "date-time",
+            "title": "Queried At",
+            "type": "string"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Sources",
+            "type": "array"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stats"
+          }
+        },
+        "required": [
+          "session_id",
+          "reply",
+          "queried_at"
+        ],
+        "title": "ChatResponse",
+        "type": "object"
+      },
+      "CheckoutItemInput": {
+        "properties": {
+          "expected_unit_price": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Unit Price"
+          },
+          "quantity": {
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "quantity"
+        ],
+        "title": "CheckoutItemInput",
+        "type": "object"
+      },
+      "CheckoutQuoteRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckoutItemInput"
+            },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "shipping_address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShippingAddressInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "voucher_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Id"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "CheckoutQuoteRequest",
+        "type": "object"
+      },
+      "CheckoutQuoteResponse": {
+        "properties": {
+          "currency": {
+            "default": "VND",
+            "title": "Currency",
+            "type": "string"
+          },
+          "discount_amount": {
+            "title": "Discount Amount",
+            "type": "integer"
+          },
+          "eligible_subtotal": {
+            "title": "Eligible Subtotal",
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/QuoteLineDTO"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "shipping_fee": {
+            "title": "Shipping Fee",
+            "type": "integer"
+          },
+          "subtotal": {
+            "title": "Subtotal",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "voucher_applied": {
+            "default": false,
+            "title": "Voucher Applied",
+            "type": "boolean"
+          },
+          "voucher_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Reason"
+          },
+          "voucher_reason_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Reason Code"
+          }
+        },
+        "required": [
+          "lines",
+          "eligible_subtotal",
+          "subtotal",
+          "discount_amount",
+          "shipping_fee",
+          "total"
+        ],
+        "title": "CheckoutQuoteResponse",
+        "type": "object"
+      },
+      "CheckoutSessionResponse": {
+        "properties": {
+          "checkout_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkout Url"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "payment_id": {
+            "format": "uuid",
+            "title": "Payment Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "status": {
+            "enum": [
+              "CREATING",
+              "PENDING",
+              "PROCESSING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED",
+              "REVIEW_REQUIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_code": {
+            "title": "Transaction Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "payment_id",
+          "transaction_code",
+          "status"
+        ],
+        "title": "CheckoutSessionResponse",
+        "type": "object"
+      },
+      "CreateOrderRequest": {
+        "properties": {
+          "expected_discount_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Discount Amount"
+          },
+          "expected_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CheckoutItemInput"
+            },
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "payment_method": {
+            "default": "STRIPE",
+            "enum": [
+              "STRIPE",
+              "COD",
+              "stripe",
+              "cod"
+            ],
+            "title": "Payment Method",
+            "type": "string"
+          },
+          "recipient": {
+            "$ref": "#/components/schemas/RecipientInput"
+          },
+          "shipping_address": {
+            "$ref": "#/components/schemas/ShippingAddressInput"
+          },
+          "voucher_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Id"
+          }
+        },
+        "required": [
+          "items",
+          "recipient",
+          "shipping_address"
+        ],
+        "title": "CreateOrderRequest",
+        "type": "object"
+      },
+      "CreateStaffRequest": {
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "minLength": 5,
+            "title": "Email",
+            "type": "string"
+          },
+          "full_name": {
+            "maxLength": 150,
+            "minLength": 2,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "username": {
+            "maxLength": 50,
+            "minLength": 3,
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "full_name",
+          "username",
+          "email"
+        ],
+        "title": "CreateStaffRequest",
+        "type": "object"
+      },
       "DefaultAddress": {
         "properties": {
           "address_line": {
@@ -1447,6 +2283,28 @@
           "province_name": {
             "title": "Province Name",
             "type": "string"
+          },
+          "recipient_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Name"
+          },
+          "recipient_phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recipient Phone"
           },
           "ward_code": {
             "title": "Ward Code",
@@ -1512,6 +2370,10 @@
             "title": "Size",
             "type": "string"
           },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
           "unit_price": {
             "title": "Unit Price",
             "type": "integer"
@@ -1523,6 +2385,7 @@
         },
         "required": [
           "variant_id",
+          "sku",
           "product_slug",
           "product_name",
           "color",
@@ -1546,6 +2409,30 @@
           "email"
         ],
         "title": "ForgotPasswordRequest",
+        "type": "object"
+      },
+      "ForgotPasswordResponse": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reset_token_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Token Preview"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "ForgotPasswordResponse",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -1622,7 +2509,118 @@
         "title": "ImageAssignment",
         "type": "object"
       },
-      "Inventory": {
+      "InternalChangePasswordRequest": {
+        "properties": {
+          "confirm_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Confirm Password",
+            "type": "string"
+          },
+          "current_password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password",
+          "confirm_password"
+        ],
+        "title": "InternalChangePasswordRequest",
+        "type": "object"
+      },
+      "InternalMe": {
+        "description": "Internal Staff/Admin profile response (G02 \u00b7 tai_khoan_noi_bo).",
+        "properties": {
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "email_verified": {
+            "title": "Email Verified",
+            "type": "boolean"
+          },
+          "employee_code": {
+            "title": "Employee Code",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "phone": {
+            "title": "Phone",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "STAFF",
+              "ADMIN"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "INVITED",
+              "ACTIVE",
+              "SUSPENDED",
+              "REVOKED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "employee_code",
+          "username",
+          "full_name",
+          "email",
+          "email_verified",
+          "phone",
+          "role",
+          "status",
+          "version",
+          "avatar_url"
+        ],
+        "title": "InternalMe",
+        "type": "object"
+      },
+      "InventoryAdjustmentDTO": {
         "properties": {
           "available": {
             "title": "Available",
@@ -1631,6 +2629,17 @@
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "movement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movement Code"
           },
           "on_hand": {
             "title": "On Hand",
@@ -1652,7 +2661,157 @@
           "available",
           "version"
         ],
-        "title": "Inventory",
+        "title": "InventoryAdjustmentDTO",
+        "type": "object"
+      },
+      "InventoryIssueRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "InventoryIssueRequest",
+        "type": "object"
+      },
+      "IssueDTO": {
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "handled_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handled By"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "issue_code": {
+            "title": "Issue Code",
+            "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reported_by": {
+            "format": "uuid",
+            "title": "Reported By",
+            "type": "string"
+          },
+          "resolution": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "IN_REVIEW",
+              "RESOLVED",
+              "CLOSED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
+          }
+        },
+        "required": [
+          "id",
+          "issue_code",
+          "order_id",
+          "variant_id",
+          "reported_by",
+          "reason",
+          "status",
+          "handled_by",
+          "resolution",
+          "created_at",
+          "closed_at"
+        ],
+        "title": "IssueDTO",
+        "type": "object"
+      },
+      "IssueUpdateRequest": {
+        "properties": {
+          "resolution": {
+            "maxLength": 500,
+            "minLength": 2,
+            "title": "Resolution",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "IN_REVIEW",
+              "RESOLVED",
+              "CLOSED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "resolution"
+        ],
+        "title": "IssueUpdateRequest",
         "type": "object"
       },
       "JsonValue": {},
@@ -1678,11 +2837,81 @@
         "title": "LoginRequest",
         "type": "object"
       },
-      "MediaURL": {
+      "MediaDTO": {
+        "properties": {
+          "content_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Content Type"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "purpose",
+          "target_id",
+          "status",
+          "content_type",
+          "size_bytes",
+          "url"
+        ],
+        "title": "MediaDTO",
+        "type": "object"
+      },
+      "MediaUrlDTO": {
         "properties": {
           "expires_at": {
             "format": "date-time",
             "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
             "type": "string"
           },
           "url": {
@@ -1691,14 +2920,59 @@
           }
         },
         "required": [
+          "id",
           "url",
           "expires_at"
         ],
-        "title": "MediaURL",
+        "title": "MediaUrlDTO",
+        "type": "object"
+      },
+      "OrderAssignRequest": {
+        "properties": {
+          "reason": {
+            "default": "Ph\u00e2n c\u00f4ng nh\u00e2n vi\u00ean x\u1eed l\u00fd \u0111\u01a1n",
+            "maxLength": 255,
+            "title": "Reason",
+            "type": "string"
+          },
+          "staff_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Staff Id"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "title": "OrderAssignRequest",
         "type": "object"
       },
       "OrderDTO": {
         "properties": {
+          "assigned_staff_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned Staff Id"
+          },
           "cancel_eligible": {
             "title": "Cancel Eligible",
             "type": "boolean"
@@ -1713,10 +2987,14 @@
             "type": "string"
           },
           "currency": {
-            "const": "VND",
             "default": "VND",
             "title": "Currency",
             "type": "string"
+          },
+          "discount_amount": {
+            "default": 0,
+            "title": "Discount Amount",
+            "type": "integer"
           },
           "email": {
             "title": "Email",
@@ -1783,6 +3061,13 @@
             "title": "Payment Status",
             "type": "string"
           },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/PaymentAttemptDTO"
+            },
+            "title": "Payments",
+            "type": "array"
+          },
           "recipient": {
             "$ref": "#/components/schemas/RecipientDTO"
           },
@@ -1809,6 +3094,10 @@
           "stripe_mode": {
             "anyOf": [
               {
+                "enum": [
+                  "mock",
+                  "test"
+                ],
                 "type": "string"
               },
               {
@@ -1824,6 +3113,23 @@
           "total": {
             "title": "Total",
             "type": "integer"
+          },
+          "version": {
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          },
+          "voucher_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voucher Snapshot"
           }
         },
         "required": [
@@ -1839,9 +3145,9 @@
           "email",
           "created_at",
           "payment_deadline",
-          "payment_status",
           "payment_method",
           "stripe_mode",
+          "payment_status",
           "paid_at",
           "history",
           "checkout_eligible",
@@ -1856,6 +3162,28 @@
             "format": "date-time",
             "title": "At",
             "type": "string"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           },
           "status": {
             "enum": [
@@ -1876,6 +3204,21 @@
           "at"
         ],
         "title": "OrderHistoryDTO",
+        "type": "object"
+      },
+      "OrderIssueRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "OrderIssueRequest",
         "type": "object"
       },
       "OrderLineDTO": {
@@ -1912,6 +3255,10 @@
             "title": "Sku",
             "type": "string"
           },
+          "unit_list_price": {
+            "title": "Unit List Price",
+            "type": "integer"
+          },
           "unit_price": {
             "title": "Unit Price",
             "type": "integer"
@@ -1929,6 +3276,7 @@
           "color",
           "size",
           "image",
+          "unit_list_price",
           "unit_price",
           "quantity",
           "line_total"
@@ -1965,6 +3313,37 @@
           "total"
         ],
         "title": "OrderPageDTO",
+        "type": "object"
+      },
+      "OrderTransitionRequest": {
+        "properties": {
+          "reason": {
+            "default": "C\u1eadp nh\u1eadt ti\u1ebfn \u0111\u1ed9 x\u1eed l\u00fd \u0111\u01a1n",
+            "maxLength": 255,
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_status": {
+            "enum": [
+              "CONFIRMED",
+              "PREPARING",
+              "SHIPPING",
+              "COMPLETED"
+            ],
+            "title": "To Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "to_status",
+          "version"
+        ],
+        "title": "OrderTransitionRequest",
         "type": "object"
       },
       "OtpRequest": {
@@ -2043,6 +3422,103 @@
         "title": "Page[ReleaseDTO]",
         "type": "object"
       },
+      "PaymentAttemptDTO": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "expected_amount": {
+            "title": "Expected Amount",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "paid_amount": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid Amount"
+          },
+          "paid_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paid At"
+          },
+          "payment_mode": {
+            "title": "Payment Mode",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "review_required": {
+            "title": "Review Required",
+            "type": "boolean"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
+          "status": {
+            "enum": [
+              "CREATING",
+              "PENDING",
+              "PROCESSING",
+              "SUCCEEDED",
+              "FAILED",
+              "EXPIRED",
+              "CANCELLED",
+              "REVIEW_REQUIRED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "transaction_code": {
+            "title": "Transaction Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transaction_code",
+          "provider",
+          "payment_mode",
+          "status",
+          "expected_amount",
+          "paid_amount",
+          "session_id",
+          "review_required",
+          "paid_at",
+          "created_at"
+        ],
+        "title": "PaymentAttemptDTO",
+        "type": "object"
+      },
       "ProductCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2058,8 +3534,15 @@
             "title": "Brand Id"
           },
           "category_id": {
-            "title": "Category Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category Id"
           },
           "description": {
             "default": "",
@@ -2118,10 +3601,17 @@
             "title": "Short Description"
           },
           "slug": {
-            "maxLength": 180,
-            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
-            "title": "Slug",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 180,
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slug"
           },
           "specs": {
             "additionalProperties": {
@@ -2146,9 +3636,7 @@
         },
         "required": [
           "name",
-          "slug",
-          "kind",
-          "category_id"
+          "kind"
         ],
         "title": "ProductCreate",
         "type": "object"
@@ -2357,6 +3845,10 @@
             "title": "Name",
             "type": "string"
           },
+          "program_code": {
+            "title": "Program Code",
+            "type": "string"
+          },
           "scope_ids": {
             "items": {
               "type": "string"
@@ -2386,6 +3878,7 @@
           "discount_type",
           "discount_value",
           "id",
+          "program_code",
           "version",
           "archived_at"
         ],
@@ -2625,6 +4118,10 @@
             "title": "Claimed By Me",
             "type": "boolean"
           },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
           "description": {
             "title": "Description",
             "type": "string"
@@ -2664,6 +4161,17 @@
             "title": "Program Name",
             "type": "string"
           },
+          "promo_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo Code"
+          },
           "quota": {
             "title": "Quota",
             "type": "integer"
@@ -2690,6 +4198,7 @@
         },
         "required": [
           "id",
+          "code",
           "title",
           "program_name",
           "description",
@@ -2735,6 +4244,10 @@
       },
       "PublicBrand": {
         "properties": {
+          "brand_code": {
+            "title": "Brand Code",
+            "type": "string"
+          },
           "country": {
             "anyOf": [
               {
@@ -2765,6 +4278,7 @@
         },
         "required": [
           "id",
+          "brand_code",
           "name",
           "slug",
           "country",
@@ -2775,6 +4289,10 @@
       },
       "PublicCategory": {
         "properties": {
+          "category_code": {
+            "title": "Category Code",
+            "type": "string"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -2817,6 +4335,7 @@
         },
         "required": [
           "id",
+          "category_code",
           "name",
           "slug",
           "kind",
@@ -2829,6 +4348,17 @@
       },
       "PublicVariant": {
         "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
           "color": {
             "title": "Color",
             "type": "string"
@@ -2848,6 +4378,11 @@
           "list_price": {
             "title": "List Price",
             "type": "integer"
+          },
+          "option_key": {
+            "default": "DEFAULT",
+            "title": "Option Key",
+            "type": "string"
           },
           "option_values": {
             "$ref": "#/components/schemas/JsonValue"
@@ -2920,6 +4455,95 @@
         "title": "PublishInput",
         "type": "object"
       },
+      "QuoteLineDTO": {
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "in_stock": {
+            "title": "In Stock",
+            "type": "boolean"
+          },
+          "line_total": {
+            "title": "Line Total",
+            "type": "integer"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "product_slug": {
+            "title": "Product Slug",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "unit_list_price": {
+            "title": "Unit List Price",
+            "type": "integer"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "product_id",
+          "product_slug",
+          "product_name",
+          "color",
+          "size",
+          "image",
+          "unit_list_price",
+          "quantity",
+          "line_total",
+          "in_stock"
+        ],
+        "title": "QuoteLineDTO",
+        "type": "object"
+      },
       "RecipientDTO": {
         "properties": {
           "full_name": {
@@ -2936,6 +4560,40 @@
           "phone"
         ],
         "title": "RecipientDTO",
+        "type": "object"
+      },
+      "RecipientInput": {
+        "properties": {
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 254,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "full_name": {
+            "maxLength": 150,
+            "minLength": 2,
+            "title": "Full Name",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 20,
+            "minLength": 6,
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "full_name",
+          "phone"
+        ],
+        "title": "RecipientInput",
         "type": "object"
       },
       "RegisterRequest": {
@@ -3000,6 +4658,10 @@
             "title": "Channel",
             "type": "string"
           },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
           "ends_at": {
             "format": "date-time",
             "title": "Ends At",
@@ -3029,6 +4691,17 @@
             "title": "Program Id",
             "type": "string"
           },
+          "promo_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo Code"
+          },
           "quota": {
             "title": "Quota",
             "type": "integer"
@@ -3040,6 +4713,10 @@
             },
             "title": "Recipients",
             "type": "array"
+          },
+          "release_code": {
+            "title": "Release Code",
+            "type": "string"
           },
           "rule_snapshot": {
             "additionalProperties": true,
@@ -3083,6 +4760,8 @@
         },
         "required": [
           "id",
+          "code",
+          "release_code",
           "program_id",
           "title",
           "channel",
@@ -3126,6 +4805,18 @@
             "format": "date-time",
             "title": "Ends At",
             "type": "string"
+          },
+          "promo_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo Code"
           },
           "quota": {
             "exclusiveMinimum": 0.0,
@@ -3196,6 +4887,18 @@
               }
             ],
             "title": "Ends At"
+          },
+          "promo_code": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promo Code"
           },
           "quota": {
             "anyOf": [
@@ -3382,8 +5085,7 @@
         },
         "required": [
           "scope_type",
-          "scope_ids",
-          "items"
+          "scope_ids"
         ],
         "title": "ScopeDTO",
         "type": "object"
@@ -3408,24 +5110,29 @@
       },
       "ShippingAddressDTO": {
         "properties": {
-          "country": {
-            "const": "VN",
-            "default": "VN",
-            "title": "Country",
-            "type": "string"
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
           },
-          "province": {
+          "province_name": {
             "default": "",
-            "title": "Province",
+            "title": "Province Name",
             "type": "string"
           },
           "street_address": {
             "title": "Street Address",
             "type": "string"
           },
-          "ward": {
+          "ward_name": {
             "default": "",
-            "title": "Ward",
+            "title": "Ward Name",
             "type": "string"
           }
         },
@@ -3435,24 +5142,265 @@
         "title": "ShippingAddressDTO",
         "type": "object"
       },
-      "StockAdjustment": {
+      "ShippingAddressInput": {
+        "properties": {
+          "country": {
+            "default": "VN",
+            "title": "Country",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "province_code": {
+            "default": "",
+            "title": "Province Code",
+            "type": "string"
+          },
+          "province_name": {
+            "default": "",
+            "title": "Province Name",
+            "type": "string"
+          },
+          "street_address": {
+            "maxLength": 300,
+            "minLength": 3,
+            "title": "Street Address",
+            "type": "string"
+          },
+          "ward_code": {
+            "default": "",
+            "title": "Ward Code",
+            "type": "string"
+          },
+          "ward_name": {
+            "default": "",
+            "title": "Ward Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "street_address"
+        ],
+        "title": "ShippingAddressInput",
+        "type": "object"
+      },
+      "StaffDTO": {
+        "properties": {
+          "activation_token_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Activation Token Preview"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "employee_code": {
+            "title": "Employee Code",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "invitation_expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Expires At"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "role": {
+            "enum": [
+              "STAFF",
+              "ADMIN"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "INVITED",
+              "ACTIVE",
+              "SUSPENDED",
+              "REVOKED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "user_code": {
+            "title": "User Code",
+            "type": "string"
+          },
+          "username": {
+            "title": "Username",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "employee_code",
+          "user_code",
+          "username",
+          "full_name",
+          "email",
+          "phone",
+          "role",
+          "status",
+          "version",
+          "created_at"
+        ],
+        "title": "StaffDTO",
+        "type": "object"
+      },
+      "StaffInventoryDTO": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "on_hand": {
+            "title": "On Hand",
+            "type": "integer"
+          },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
+          },
+          "product_id": {
+            "title": "Product Id",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "reserved": {
+            "title": "Reserved",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "variant_id",
+          "sku",
+          "product_id",
+          "product_code",
+          "product_name",
+          "on_hand",
+          "reserved",
+          "available",
+          "version"
+        ],
+        "title": "StaffInventoryDTO",
+        "type": "object"
+      },
+      "StaffPageDTO": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StaffDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "StaffPageDTO",
+        "type": "object"
+      },
+      "StockAdjustmentRequest": {
         "additionalProperties": false,
         "properties": {
           "delta_on_hand": {
-            "maximum": 2147483647.0,
-            "minimum": -2147483647.0,
+            "maximum": 100000.0,
+            "minimum": -100000.0,
             "title": "Delta On Hand",
             "type": "integer"
           },
           "idempotency_key": {
-            "maxLength": 128,
-            "minLength": 1,
+            "maxLength": 120,
+            "minLength": 8,
             "title": "Idempotency Key",
             "type": "string"
           },
           "reason": {
-            "maxLength": 160,
-            "minLength": 1,
+            "maxLength": 200,
+            "minLength": 3,
             "title": "Reason",
             "type": "string"
           }
@@ -3462,7 +5410,7 @@
           "reason",
           "idempotency_key"
         ],
-        "title": "StockAdjustment",
+        "title": "StockAdjustmentRequest",
         "type": "object"
       },
       "TransitionInput": {
@@ -3492,7 +5440,7 @@
           "email": {
             "anyOf": [
               {
-                "maxLength": 255,
+                "maxLength": 254,
                 "type": "string"
               },
               {
@@ -3504,7 +5452,7 @@
           "full_name": {
             "anyOf": [
               {
-                "maxLength": 120,
+                "maxLength": 150,
                 "type": "string"
               },
               {
@@ -3516,7 +5464,7 @@
           "phone": {
             "anyOf": [
               {
-                "maxLength": 30,
+                "maxLength": 20,
                 "type": "string"
               },
               {
@@ -3529,7 +5477,39 @@
         "title": "UpdateMeRequest",
         "type": "object"
       },
+      "UpdateStaffStatusRequest": {
+        "properties": {
+          "reason": {
+            "maxLength": 255,
+            "minLength": 2,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED",
+              "REVOKED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "reason",
+          "version"
+        ],
+        "title": "UpdateStaffStatusRequest",
+        "type": "object"
+      },
       "UserMe": {
+        "description": "Customer profile response (A01 \u00b7 khach_hang).",
         "properties": {
           "avatar_url": {
             "anyOf": [
@@ -3541,6 +5521,10 @@
               }
             ],
             "title": "Avatar Url"
+          },
+          "customer_code": {
+            "title": "Customer Code",
+            "type": "string"
           },
           "default_address": {
             "anyOf": [
@@ -3603,29 +5587,37 @@
             "type": "string"
           },
           "role": {
-            "enum": [
-              "CUSTOMER",
-              "STAFF",
-              "ADMIN"
-            ],
+            "const": "CUSTOMER",
+            "default": "CUSTOMER",
             "title": "Role",
             "type": "string"
           },
           "status": {
             "enum": [
               "ACTIVE",
-              "SUSPENDED"
+              "SUSPENDED",
+              "REVOKED"
             ],
             "title": "Status",
+            "type": "string"
+          },
+          "user_code": {
+            "title": "User Code",
             "type": "string"
           },
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
           }
         },
         "required": [
           "id",
+          "customer_code",
+          "user_code",
           "username",
           "full_name",
           "has_password",
@@ -3633,8 +5625,8 @@
           "email",
           "email_verified",
           "phone",
-          "role",
           "status",
+          "version",
           "avatar_url",
           "default_address"
         ],
@@ -3743,11 +5735,36 @@
       "VariantCreate": {
         "additionalProperties": false,
         "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
           "color": {
-            "default": "",
-            "maxLength": 100,
-            "title": "Color",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "initial_stock": {
+            "default": 0,
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Initial Stock",
+            "type": "integer"
           },
           "list_price": {
             "exclusiveMinimum": 0.0,
@@ -3763,10 +5780,16 @@
             "type": "object"
           },
           "size": {
-            "default": "",
-            "maxLength": 100,
-            "title": "Size",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
           },
           "sku": {
             "maxLength": 80,
@@ -3802,6 +5825,18 @@
       "VariantPatch": {
         "additionalProperties": false,
         "properties": {
+          "barcode": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Barcode"
+          },
           "color": {
             "anyOf": [
               {
@@ -3969,10 +6004,15 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "voucher_code": {
+            "title": "Voucher Code",
+            "type": "string"
           }
         },
         "required": [
           "id",
+          "voucher_code",
           "release_id",
           "title",
           "channel",
@@ -4009,10 +6049,59 @@
   },
   "info": {
     "title": "VeloAxis API",
-    "version": "0.1.0"
+    "version": "0.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/audit-logs": {
+      "get": {
+        "operationId": "admin_audit_logs_api_v1_admin_audit_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogDTO"
+                  },
+                  "title": "Response Admin Audit Logs Api V1 Admin Audit Logs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Audit Logs",
+        "tags": [
+          "audit"
+        ]
+      }
+    },
     "/api/v1/admin/brands": {
       "get": {
         "operationId": "admin_brands_api_v1_admin_brands_get",
@@ -4316,6 +6405,561 @@
         "tags": [
           "catalog",
           "admin-catalog"
+        ]
+      }
+    },
+    "/api/v1/admin/chat": {
+      "post": {
+        "operationId": "admin_chat_api_v1_admin_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Chat",
+        "tags": [
+          "chatbot"
+        ]
+      }
+    },
+    "/api/v1/admin/issues": {
+      "get": {
+        "operationId": "admin_list_issues_api_v1_admin_issues_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IssueDTO"
+                  },
+                  "title": "Response Admin List Issues Api V1 Admin Issues Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin List Issues",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/admin/issues/{issue_id}": {
+      "patch": {
+        "operationId": "admin_update_issue_api_v1_admin_issues__issue_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "issue_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Issue Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Update Issue",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/admin/orders": {
+      "get": {
+        "operationId": "admin_list_orders_api_v1_admin_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING_PAYMENT",
+                    "CONFIRMED",
+                    "PREPARING",
+                    "SHIPPING",
+                    "COMPLETED",
+                    "CANCELLED",
+                    "EXPIRED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPageDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin List Orders",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}": {
+      "get": {
+        "operationId": "admin_get_order_api_v1_admin_orders__order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Get Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/assignment": {
+      "patch": {
+        "operationId": "admin_assign_order_api_v1_admin_orders__order_id__assignment_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderAssignRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Assign Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/cancel": {
+      "post": {
+        "operationId": "admin_cancel_order_api_v1_admin_orders__order_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Cancel Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/transitions": {
+      "post": {
+        "operationId": "admin_transition_order_api_v1_admin_orders__order_id__transitions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Transition Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/admin/payments/{payment_id}/reconcile": {
+      "post": {
+        "operationId": "admin_reconcile_payment_api_v1_admin_payments__payment_id__reconcile_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "payment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Payment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Reconcile Payment Api V1 Admin Payments  Payment Id  Reconcile Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Reconcile Payment",
+        "tags": [
+          "orders"
         ]
       }
     },
@@ -4979,6 +7623,294 @@
         ]
       }
     },
+    "/api/v1/admin/reports/summary": {
+      "get": {
+        "operationId": "admin_report_summary_api_v1_admin_reports_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSummaryDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Admin Report Summary",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
+    "/api/v1/admin/staff": {
+      "get": {
+        "operationId": "list_staff_api_v1_admin_staff_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffPageDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Staff",
+        "tags": [
+          "staff"
+        ]
+      },
+      "post": {
+        "operationId": "create_staff_api_v1_admin_staff_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStaffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Staff",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
+    "/api/v1/admin/staff/{staff_id}": {
+      "patch": {
+        "operationId": "update_staff_status_api_v1_admin_staff__staff_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "staff_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Staff Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStaffStatusRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Staff Status",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
+    "/api/v1/admin/staff/{staff_id}/invitations": {
+      "post": {
+        "operationId": "resend_staff_invitation_api_v1_admin_staff__staff_id__invitations_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "staff_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Staff Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resend Staff Invitation",
+        "tags": [
+          "staff"
+        ]
+      }
+    },
     "/api/v1/admin/variants/{id}": {
       "patch": {
         "operationId": "update_variant_api_v1_admin_variants__id__patch",
@@ -5082,7 +8014,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StockAdjustment"
+                "$ref": "#/components/schemas/StockAdjustmentRequest"
               }
             }
           },
@@ -5093,7 +8025,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Inventory"
+                  "$ref": "#/components/schemas/InventoryAdjustmentDTO"
                 }
               }
             },
@@ -5112,8 +8044,7 @@
         },
         "summary": "Adjust Stock",
         "tags": [
-          "catalog",
-          "admin-catalog"
+          "inventory"
         ]
       }
     },
@@ -6091,7 +9022,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AuthMessage"
+                  "$ref": "#/components/schemas/ForgotPasswordResponse"
                 }
               }
             },
@@ -6507,6 +9438,153 @@
         ]
       }
     },
+    "/api/v1/chat": {
+      "post": {
+        "operationId": "user_chat_api_v1_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "User Chat",
+        "tags": [
+          "chatbot"
+        ]
+      }
+    },
+    "/api/v1/chat/sessions/{session_id}": {
+      "get": {
+        "operationId": "get_user_chat_history_api_v1_chat_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatHistoryMessage"
+                  },
+                  "title": "Response Get User Chat History Api V1 Chat Sessions  Session Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get User Chat History",
+        "tags": [
+          "chatbot"
+        ]
+      }
+    },
+    "/api/v1/checkout/quote": {
+      "post": {
+        "operationId": "checkout_quote_api_v1_checkout_quote_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutQuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutQuoteResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Checkout Quote",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
     "/api/v1/health/live": {
       "get": {
         "operationId": "getLiveness",
@@ -6556,6 +9634,264 @@
         "summary": "Readiness",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/internal/auth/login": {
+      "post": {
+        "operationId": "internalLogin",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalMe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Internal Login",
+        "tags": [
+          "auth",
+          "internal-auth"
+        ]
+      }
+    },
+    "/api/v1/internal/auth/logout": {
+      "post": {
+        "operationId": "internalLogout",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Internal Logout",
+        "tags": [
+          "auth",
+          "internal-auth"
+        ]
+      }
+    },
+    "/api/v1/internal/auth/password/forgot": {
+      "post": {
+        "operationId": "internalForgotPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ForgotPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForgotPasswordResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Internal Forgot Password",
+        "tags": [
+          "auth",
+          "internal-auth"
+        ]
+      }
+    },
+    "/api/v1/internal/auth/password/reset": {
+      "post": {
+        "operationId": "internalResetPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetPasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthMessage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Internal Reset Password",
+        "tags": [
+          "auth",
+          "internal-auth"
+        ]
+      }
+    },
+    "/api/v1/internal/auth/staff/activate": {
+      "post": {
+        "operationId": "activate_staff_internal_api_v1_internal_auth_staff_activate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateStaffRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Activate Staff Internal",
+        "tags": [
+          "staff",
+          "internal-auth"
+        ]
+      }
+    },
+    "/api/v1/internal/me": {
+      "get": {
+        "operationId": "getInternalMe",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalMe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Internal Me",
+        "tags": [
+          "users",
+          "internal-auth"
+        ]
+      }
+    },
+    "/api/v1/internal/me/password": {
+      "post": {
+        "operationId": "changeInternalPassword",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalChangePasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalMe"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Internal Password",
+        "tags": [
+          "account",
+          "internal-auth"
         ]
       }
     },
@@ -7384,9 +10720,109 @@
         ]
       }
     },
+    "/api/v1/media": {
+      "post": {
+        "operationId": "upload_media_api_v1_media_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_media_api_v1_media_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Media",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/api/v1/media/{asset_id}/raw": {
+      "get": {
+        "operationId": "get_media_raw_api_v1_media__asset_id__raw_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Media Raw",
+        "tags": [
+          "media"
+        ]
+      }
+    },
     "/api/v1/media/{asset_id}/url": {
       "get": {
-        "operationId": "catalog_media_api_v1_media__asset_id__url_get",
+        "operationId": "get_media_url_api_v1_media__asset_id__url_get",
         "parameters": [
           {
             "in": "path",
@@ -7414,7 +10850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MediaURL"
+                  "$ref": "#/components/schemas/MediaUrlDTO"
                 }
               }
             },
@@ -7431,9 +10867,9 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Catalog Media",
+        "summary": "Get Media Url",
         "tags": [
-          "catalog"
+          "media"
         ]
       }
     },
@@ -7667,7 +11103,7 @@
     },
     "/api/v1/orders": {
       "get": {
-        "operationId": "list_orders_api_v1_orders_get",
+        "operationId": "list_my_orders_api_v1_orders_get",
         "parameters": [
           {
             "in": "query",
@@ -7700,7 +11136,6 @@
             "required": false,
             "schema": {
               "default": "",
-              "maxLength": 200,
               "title": "Q",
               "type": "string"
             }
@@ -7751,7 +11186,76 @@
             "description": "Validation Error"
           }
         },
-        "summary": "List Orders",
+        "summary": "List My Orders",
+        "tags": [
+          "orders"
+        ]
+      },
+      "post": {
+        "operationId": "create_order_api_v1_orders_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "pattern": "^\\S+$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Order",
         "tags": [
           "orders"
         ]
@@ -7759,7 +11263,7 @@
     },
     "/api/v1/orders/{order_id}": {
       "get": {
-        "operationId": "get_order_api_v1_orders__order_id__get",
+        "operationId": "get_my_order_api_v1_orders__order_id__get",
         "parameters": [
           {
             "in": "path",
@@ -7794,7 +11298,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get Order",
+        "summary": "Get My Order",
         "tags": [
           "orders"
         ]
@@ -7802,7 +11306,7 @@
     },
     "/api/v1/orders/{order_id}/cancel": {
       "post": {
-        "operationId": "cancel_order_api_v1_orders__order_id__cancel_post",
+        "operationId": "cancel_my_order_api_v1_orders__order_id__cancel_post",
         "parameters": [
           {
             "in": "path",
@@ -7853,7 +11357,85 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Cancel Order",
+        "summary": "Cancel My Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/orders/{order_id}/checkout": {
+      "post": {
+        "operationId": "start_order_checkout_api_v1_orders__order_id__checkout_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "pattern": "^\\S+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutSessionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Order Checkout",
         "tags": [
           "orders"
         ]
@@ -8295,6 +11877,393 @@
         "summary": "Claim",
         "tags": [
           "vouchers"
+        ]
+      }
+    },
+    "/api/v1/staff/inventory": {
+      "get": {
+        "operationId": "staff_list_inventory_api_v1_staff_inventory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffInventoryDTO"
+                  },
+                  "title": "Response Staff List Inventory Api V1 Staff Inventory Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff List Inventory",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/staff/inventory/{variant_id}/issues": {
+      "post": {
+        "operationId": "staff_report_inventory_issue_api_v1_staff_inventory__variant_id__issues_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InventoryIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff Report Inventory Issue",
+        "tags": [
+          "operations"
+        ]
+      }
+    },
+    "/api/v1/staff/orders": {
+      "get": {
+        "operationId": "staff_list_orders_api_v1_staff_orders_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING_PAYMENT",
+                    "CONFIRMED",
+                    "PREPARING",
+                    "SHIPPING",
+                    "COMPLETED",
+                    "CANCELLED",
+                    "EXPIRED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPageDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff List Orders",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/staff/orders/{order_id}": {
+      "get": {
+        "operationId": "staff_get_order_api_v1_staff_orders__order_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff Get Order",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/staff/orders/{order_id}/issues": {
+      "post": {
+        "operationId": "staff_report_order_issue_api_v1_staff_orders__order_id__issues_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderIssueRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff Report Order Issue",
+        "tags": [
+          "orders"
+        ]
+      }
+    },
+    "/api/v1/staff/orders/{order_id}/transitions": {
+      "post": {
+        "operationId": "staff_transition_order_api_v1_staff_orders__order_id__transitions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderTransitionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff Transition Order",
+        "tags": [
+          "orders"
         ]
       }
     },

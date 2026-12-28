@@ -8,7 +8,7 @@ if (!process.env.ACCOUNT_E2E_DATABASE_URL)
   );
 export default defineConfig({
   testDir: "./specs",
-  testMatch: /(?:catalog|account)-live\.spec\.ts/,
+  testMatch: /account-live\.spec\.ts/,
   workers: 1,
   outputDir: process.env.E2E_OUTPUT_DIR ?? "./test-results",
   use: {
@@ -28,7 +28,7 @@ export default defineConfig({
       cwd: repoRoot,
       url: "http://127.0.0.1:5174",
       env: {
-        VITE_CATALOG_MODE: "api",
+        VITE_CATALOG_MODE: "fixture",
         VELOAXIS_API_TARGET: "http://127.0.0.1:8011",
       },
     },

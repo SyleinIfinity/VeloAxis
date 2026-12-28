@@ -1,16 +1,32 @@
 # API Design
 
+Đối chiếu [ma trận API và quyền](api-permissions.md) (111 thao tác FastAPI: 109 OpenAPI + 2 route ẩn) và [ranh giới module](module-boundaries.md) để xem toàn bộ route thực tế. Các bảng đặc tả bên dưới có cả API dự kiến.
+
 Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → generated TypeScript client. Không sửa client generated. JSON Schema riêng cho commands/events liên dịch vụ; version v1. P1 thêm endpoint sau khi scope duyệt.
 
 Đối chiếu [giao diện Admin](../design/admin-design.md#6-phạm-vi-demo-và-nghiệm-thu) khi tích hợp. `/admin/products/new` là đường dẫn React, thao tác tạo nháp dùng `POST /api/v1/admin/products`. Tìm đơn theo mã, lọc theo thanh toán, biểu đồ theo thời gian và cảnh báo tồn được mô phỏng trong nhiệm vụ UI. Các tham số và trường dữ liệu bổ sung còn chờ thống nhất.
 
+## Trạng thái triển khai
+
+Toàn bộ **111 thao tác API** (**109 đường dẫn OpenAPI** + `POST /internal/v1/payment-events` xác thực OIDC service account + `POST /api/v1/auth/staff/activate` tương thích ngược) đã được triển khai trên FastAPI (`app/main.py`) đồng bộ schema **ERD v7 (42 bảng · 464 cột · 83 FK)** và xuất hợp đồng sang `contracts/openapi/openapi.json` + `frontend/packages/api-client/generated/schema.ts`:
+- **Tách hoàn toàn xác thực Khách hàng (`A01–A04`) & Nội bộ (`G01–G05`):**
+  - Khách hàng: `/api/v1/auth/*` (đăng nhập, đăng ký OTP, Google/Facebook OAuth, quên/đặt lại mật khẩu) + `/api/v1/me` (trả `UserMe` với `customer_code KH-`, `role: "CUSTOMER"`), dùng cookie `veloaxis_session`.
+  - Nội bộ (Staff/Admin): `/api/v1/internal/auth/login`, `/api/v1/internal/auth/logout`, `/api/v1/internal/auth/staff/activate`, `/api/v1/internal/auth/password/forgot`, `/api/v1/internal/auth/password/reset`, `/api/v1/internal/me` (trả `InternalMe` với `employee_code NV-/QT-`, `role: "STAFF" | "ADMIN"`), `/api/v1/internal/me/password`, dùng cookie tách biệt `veloaxis_internal_session`.
+  - Phiên nội bộ không thể gọi API đặt hàng/voucher khách hàng (`401`); phiên khách hàng không thể gọi API `/staff/*` hay `/admin/*` (`401`); cùng một trình duyệt có thể đăng nhập đồng thời hai phiên độc lập.
+- **Mã nghiệp vụ trả về trên DTO:** `UserMe.customer_code` (`KH-`), `InternalMe.employee_code` / `StaffDTO.employee_code` (`NV-` / `QT-`), `CategoryDTO.category_code` (`DM-`), `BrandDTO.brand_code` (`TH-`), `ProductSummaryDTO/DetailDTO.product_code` (`SP-`), `PublicVariantDTO.barcode`, `OrderDTO.number` (`VA-`), `PaymentAttemptDTO.transaction_code` (`GD-`), `VoucherProgramDTO.program_code` (`KM-`), `VoucherReleaseDTO.release_code` (`PH-`) & `promo_code`, `UserVoucherDTO.voucher_code` (`VX-`), `IssueDTO.issue_code` (`YC-`), `InventoryDTO.movement_code` (`BDK-`).
+- **Sổ địa chỉ (`A05`):** `AddressInput` và `AddressDTO` hỗ trợ `recipient_name` và `recipient_phone` để đặt hàng cho người thân.
+- **Nhật ký hệ thống (`F05`):** `AuditLogDTO` phân tách rõ `actor_type` (`CUSTOMER | INTERNAL | SYSTEM`), `customer_id`, `internal_account_id`, `actor_role`, `request_id`.
+
 ## 1. Quy ước
 
-- Public/customer/staff/admin dùng prefix /api/v1; internal prefix /internal/v1, không proxy từ frontend.
-- ID là chuỗi opaque với client, giữ ID catalog dạng text hiện có, UUID cho tài nguyên mới phù hợp; slug public product; VND integer, UTC ISO 8601; enum uppercase theo database-design. Pagination page=1, page_size=20 (max 100), sort allowlist.
-- Response resource trực tiếp; list {items, page, page_size, total}. 204 không body.
-- Error {code, message, details?, request_id}; 400 request không hợp lệ, 401 chưa xác thực, 403 thiếu quyền, 404 resource không thấy/không thuộc quyền, 409 trạng thái/giá/tồn conflict, 422 validation, 429 rate limit, 503 phụ thuộc lỗi. Không trả lỗi provider thô.
-- Customer/Staff/Admin session cookie HttpOnly/Secure/SameSite phù hợp OAuth; CSRF cho mutation, kiểm tra origin. GET /me lấy quyền từ server. Session là điều kiện chung, áp dụng thêm [ma trận quyền](../requirements/roles-and-vouchers.md) theo nghiệp vụ. Callback OAuth và webhook có cơ chế xác thực riêng. Internal service auth tách user session.
+- Public/customer/staff/admin dùng prefix `/api/v1`; internal prefix `/internal/v1`, không proxy từ frontend. OpenAPI xuất với `title="VeloAxis API"`, `version="0.6.0"`; các route nội bộ và route tương thích cũ được đánh dấu `include_in_schema=False`.
+- ID là chuỗi opaque với client, giữ ID catalog dạng text hiện có, UUID cho tài nguyên mới phù hợp; slug public product; VND integer, UTC ISO 8601; enum uppercase theo `database-design.md`. Pagination `page=1`, `page_size=20` (max `100`), sort allowlist và phân trang ở mức SQL (`OFFSET/LIMIT` + `COUNT(*)`), danh sách đơn hàng sắp theo `created_at DESC, id DESC`.
+- Response resource trực tiếp; list `{items, page, page_size, total}`. `204` không body. Mọi phản hồi đều đính kèm header `X-Request-ID`.
+- Error envelope thống nhất `{code, message, details?, request_id}` trên toàn bộ lỗi HTTP và validation (`app/core/exceptions.py`):
+  - `400` request không hợp lệ, `401` chưa xác thực, `403` thiếu quyền, `404` resource không thấy/không thuộc quyền, `409` trạng thái/giá/tồn conflict, `422` `VALIDATION_ERROR`, `429` rate limit, `503` phụ thuộc lỗi.
+  - Mọi lỗi `422` đều loại bỏ trường `input` gốc của Pydantic trên toàn bộ endpoint để không phản chiếu PII/mật khẩu, giữ danh sách `{loc, msg, type}` trong `details` (và tương thích `detail`). Không trả lỗi provider thô.
+  - `frontend/packages/api-client/client.ts` parse đầy đủ `code`, `message`, `details`, `requestId` vào `ApiError`.
+- Customer/Staff/Admin session cookie HttpOnly/Secure/SameSite phù hợp OAuth; CSRF cho mutation, kiểm tra origin. `GET /me` và `GET /internal/me` lấy quyền từ server. Session là điều kiện chung, áp dụng thêm [ma trận quyền](../requirements/roles-and-vouchers.md) theo nghiệp vụ. Callback OAuth và webhook có cơ chế xác thực riêng. Internal service auth tách user session.
 
 ## 2. Account/auth/media
 
@@ -117,7 +133,7 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 | GET/PATCH /admin/products/{id} | Admin | Detail/update, version bắt buộc |
 | POST /admin/products/{id}/variants | Admin | SKU, option, specs, giá |
 | PATCH /admin/variants/{id} | Admin | Giá/thuộc tính/trạng thái |
-| PUT /admin/products/{id}/images | Admin | `{version, images: [{asset_id, variant_id?, sort_order, is_primary, alt_text}]}` để thay danh sách nguyên tử |
+| PUT /admin/products/{id}/images | Admin | asset_ids, variant_id?, sort, primary, alt; thay danh sách nguyên tử |
 | POST /admin/products/{id}/publish | Admin | → ProductDetail |
 | POST /admin/products/{id}/hide | Admin | → ProductDetail |
 | POST /admin/products/{id}/discontinue | Admin | → ProductDetail |
@@ -127,6 +143,30 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 
 - Các thao tác tạo trả 201 kèm ID. Cập nhật trả 200 kèm dữ liệu mới. Cập nhật danh mục, hãng, mẫu, SKU, ảnh và trạng thái có version. Xung đột `409 VERSION_CONFLICT`, trùng SKU hoặc cấu hình trả 409, sai dữ liệu 422 kèm trường. Không xóa cứng SKU đã tham chiếu. Dùng PATCH trạng thái hoặc thao tác ngừng bán.
 - Giá SKU chỉ nhận `list_price` nguyên dương. Từ chối trường giảm trực tiếp. Lọc và sắp xếp giá theo niêm yết. Nối `has_voucher` và `release_id` qua service voucher. Nếu chưa triển khai, không quảng bá ưu đãi hoặc lọc ngầm theo giá cũ.
+
+<a id="gio-hang"></a>
+
+### Giỏ hàng khách hàng · FR-S03 · P1
+
+ERD-v7 đã có I01–I02. Bảy thao tác dưới đây là hợp đồng đề xuất, chưa thuộc OpenAPI. Dùng prefix `/api/v1` và phiên Customer. Không nhận ID khách từ client. Bảo vệ CSRF khi ghi.
+
+| Method | Path | Nghiệp vụ |
+|---|---|---|
+| GET | `/me/cart` | Đọc giỏ của phiên hiện tại, trả giỏ trống phiên bản 0 nếu chưa có. Không tạo dữ liệu khi đọc. |
+| POST | `/me/cart/items` | Thêm `variant_id` với `quantity`. SKU trùng cộng số lượng, chọn dòng vừa thêm. |
+| PATCH | `/me/cart/items/{variant_id}` | Đặt số lượng tuyệt đối hoặc đổi `selected`. Yêu cầu ít nhất một trường. |
+| DELETE | `/me/cart/items/{variant_id}` | Xóa một dòng của chính mình, kể cả SKU ẩn. |
+| PATCH | `/me/cart/selection` | Chọn tất cả dòng hợp lệ hoặc bỏ chọn toàn bộ theo `selected`. |
+| DELETE | `/me/cart` | Xóa mọi dòng sau khi người dùng xác nhận, giữ bản ghi giỏ và phiên bản. |
+| POST | `/me/cart/merge` | Sau đăng nhập, gộp các dòng khách vãng lai vào giỏ tài khoản. |
+
+**Quy tắc xử lý**
+
+1. Trả `200` với `version`, danh sách dòng, ảnh, biến thể, giá hiện tại, số lượng, trạng thái chọn, lý do không thể mua, tổng số lượng và tạm tính các dòng hợp lệ đã chọn. Dòng không khả dụng vẫn được phép bỏ chọn hoặc xóa. Không âm thầm bỏ qua dòng đã chọn khi đặt.
+2. Ghi kèm `X-Cart-Version`. Khóa giỏ, đối chiếu phiên bản và tăng đúng một lần nếu có thay đổi. Khi tạo đồng thời, dùng khóa duy nhất khách hàng để xử lý tranh chấp. Sai phiên bản trả `409 CART_VERSION_CONFLICT`, tải lại trước khi sửa. Không tự gửi lại thao tác cộng với phiên bản mới.
+3. Từ chối SKU ẩn, sản phẩm hoặc danh mục ngừng bán, thiếu tồn khi thêm, chọn hoặc tăng số lượng. Số lượng nguyên 1–10 mỗi SKU sau gộp. Trả `422` khi sai giới hạn, `409` khi không còn khả dụng, `404` nếu dòng không thuộc giỏ. Cho phép giảm số lượng để khắc phục thiếu tồn.
+4. Giỏ khách vãng lai lưu riêng trên trình duyệt. Khi gộp, dùng số lượng lớn hơn nếu trùng SKU và giữ lựa chọn của tài khoản. Trả chi tiết dòng bị từ chối. Chỉ xóa dòng cục bộ đã đồng bộ thành công. Đăng xuất phải xóa cache tài khoản, không nhập giỏ tài khoản vào giỏ khách.
+5. Với nguồn giỏ, bổ sung `cart_version` vào quote và tạo đơn. Đối chiếu SKU, số lượng và lựa chọn với giỏ của phiên. Kiểm tra lại giá, tồn và voucher. Tạo đơn, giữ tồn và xóa các dòng đã mua cùng giao dịch. Rollback giữ nguyên giỏ. Khi phát lại cùng Idempotency-Key, trả đơn cũ trước khi kiểm tra giỏ để tránh xóa hàng vừa thêm. Thanh toán thất bại sau khi tạo đơn thì tiếp tục trên đơn cũ. Mua ngay không sửa giỏ.
 
 ## 4. Checkout/order/payment
 

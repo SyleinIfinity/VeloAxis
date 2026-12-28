@@ -1,0 +1,10 @@
+{
+  "name": "@veloaxis/design-tokens",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./forms.css": "./forms.css",
+    "./base.css": "./base.css"
+  }
+}

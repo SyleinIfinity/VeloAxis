@@ -1,90 +1,108 @@
-# Frontend Architecture
+# Kiến trúc frontend VeloAxis
 
-Một React SPA (TypeScript/Vite) cho Storefront, Staff và Admin. Tách layout, feature và quyền; Backend mới là nơi quyết định quyền.
+Theo [ADR-0008](../adr/0008-storefront-and-backoffice.md) và [module-boundaries.md](module-boundaries.md), frontend gồm hai ứng dụng React/Vite độc lập trong cùng `npm workspaces`, dùng chung một FastAPI và một PostgreSQL. Mỗi app sở hữu router, cache TanStack Query, cấu hình, CSS riêng, Dockerfile và Nginx.
+
+CSS theo vai trò nằm ở `layouts/admin/admin.css` và `layouts/staff/staff.css`. Khối xác thực nội bộ dùng `AuthCard` và `layouts/office-auth.css`. `CardLayout` nhận nội dung và lớp CSS từ nơi sử dụng. Các tab Staff dùng chung `StaffPanel` để xử lý tải, lỗi và dữ liệu rỗng, gọi API qua `features/staff/api.ts`. Không nhập CSS Admin từ trang Staff hay Storefront.
 
 ## 1. Cấu trúc
 
 ```text
 frontend/
-├── src/
-│   ├── app/          # router, providers, config
-│   ├── layouts/      # storefront, admin, auth
-│   ├── pages/
-│   │   ├── storefront/
-│   │   ├── auth/
-│   │   ├── account/
-│   │   ├── checkout/
-│   │   ├── staff/
-│   │   └── admin/
-│   ├── features/
-│   │   ├── auth/
-│   │   ├── account/
-│   │   ├── catalog/
-│   │   ├── vouchers/
-│   │   ├── product-management/
-│   │   ├── inventory/
-│   │   ├── media/
-│   │   ├── checkout/
-│   │   ├── orders/
-│   │   ├── reporting/
-│   │   └── chatbot/{shared,user,admin}/
-│   ├── shared/      # api/generated, UI, hooks, utilities
-│   └── main.tsx
-├── public/          # media/brand, fonts, storefront, catalog
-├── tests/
+├── apps/
+│   ├── storefront/              # Khách vãng lai và Customer
+│   │   └── src/
+│   │       ├── app/             # App.tsx (Storefront router & providers)
+│   │       ├── layouts/         # StorefrontLayout, AuthLayout, AccountLayout
+│   │       ├── pages/           # storefront/, auth/, account/, checkout/
+│   │       ├── features/        # auth/, account/, catalog/, cart/, checkout/, orders/, vouchers/, chatbot/
+│   │       ├── shared/          # ui/ (icons, ProductCard, States)
+│   │       ├── assets/
+│   │       └── styles/
+│   │
+│   └── backoffice/              # Staff và Admin
+│       └── src/
+│           ├── app/             # App.tsx, AdminRoutes.tsx (lazy), config.ts
+│           ├── layouts/         # OfficeAuthLayout, office-auth.css, admin/, staff/
+│           ├── pages/
+│           │   ├── auth/        # InternalAuthPages, StaffActivatePage
+│           │   ├── staff/       # StaffPortalPage, OrdersPanel, InventoryPanel, VouchersPanel
+│           │   └── admin/       # DashboardPage, OrdersPage, VouchersPage, StaffPage, AssistantPage, CatalogProducts, CatalogTaxonomy, AdminNotFound
+│           ├── features/        # auth/, staff/, admin/catalog/, admin/components/
+│           ├── shared/          # components/CardLayout.tsx
+│           └── styles/          # backoffice.css
+│
+├── packages/
+│   ├── api-client/              # openapi-fetch và kiểu sinh từ OpenAPI
+│   ├── config/                  # TypeScript, Vite và proxy local
+│   ├── design-tokens/           # Font, màu, kiểu form chung
+│   ├── domain/                  # Kiểu và hàm catalog, đơn hàng, dữ liệu preview
+│   ├── ui/                      # Trường nhập, mật khẩu, ảnh, trạng thái tải/lỗi
+│   └── utils/                   # Định dạng VND
+├── public/                      # Logo, font và tài nguyên tĩnh
 ├── package.json
-├── package-lock.json
-├── vite.config.ts
-├── nginx.conf.template
-└── Dockerfile
+└── package-lock.json
 ```
 
-Cart feature P1, dùng Checkout hiện có. React Router, TanStack Query, React Hook Form/Zod, Tailwind CSS. Tham chiếu [Design System đề xuất](../design/design-system.md) cho cả hai layout.
+### Cấu trúc chuẩn một Feature (ví dụ `storefront/src/features/orders/`)
 
-`StorefrontLayout` dùng chung `StoreLogo` cho đầu và cuối trang. [Logo VeloAxis](../design/design-system.md#logo-veloaxis) và favicon là tài nguyên tĩnh của frontend, tách khỏi ảnh sản phẩm và logo hãng do Admin quản lý trên GCS.
+```text
+features/orders/
+├── api/                         # repository.ts, accountApi.ts, localRepository.ts, queries.ts
+├── components/                  # OrderActions.tsx, OrderInfo.tsx, Reorder.tsx, orders.css
+├── hooks/                       # useOrders.ts
+└── index.ts                     # Barrel export của feature
+```
+
+### Quy tắc phân chia
+
+| Thành phần | Quy định |
+|---|---|
+| `pages/` | Mỗi màn hình một entry, ghép các component và feature |
+| `features/` | Đóng gói nghiệp vụ cụ thể (`api/`, `components/`, `hooks/`, `index.ts`) |
+| `components/` | Tập trung hiển thị và tương tác |
+| `hooks/` | Quản lý trạng thái và điều phối query/mutation |
+| `api/` | Gọi backend qua `@veloaxis/api-client` |
+| `shared/` | Dùng chung trong nội bộ một ứng dụng |
+| `packages/` | Dùng chung giữa Storefront và Backoffice; không import chéo giữa `apps/` |
+| `design-tokens/` | Màu sắc, typography, spacing, form tokens dùng chung |
+
+Cài dependency một lần tại `frontend/`. Import phần dùng chung qua `@veloaxis/*`. Không chứa dữ liệu mẫu mock trong đường chạy thật của Backoffice; các trang Admin gọi trực tiếp API và hiển thị `Loading` / `ErrorState` rõ ràng thay vì trả mảng rỗng.
 
 ## 2. Route map
 
-| Route | Quyền | Chức năng |
+| Ứng dụng | Đường dẫn | Quyền và chức năng |
 |---|---|---|
-| /, /products | Public | Trang chủ/catalog, lọc/sắp xếp |
-| /products/:slug | Public | Gallery, thông số, SKU, giá, mua ngay |
-| /login | Public | Thường, Google, Facebook |
-| /account | Session | Hồ sơ/avatar/email theo vai trò, lối vào khu làm việc của Staff và Admin |
-| /account/orders, /account/orders/:id | Customer | Theo dõi, retry/hủy nếu hợp lệ |
-| /checkout | Customer | Mặt hàng, địa chỉ, chọn voucher, xác nhận giá và phương thức thanh toán |
-| /checkout/result/:id | Customer | Đọc trạng thái đơn sau Stripe |
-| /admin | Admin | Tổng quan theo kỳ, đơn gần đây và tồn hiện tại |
-| /admin/catalog | Admin | Hai tab categories và brands, chuyển hướng hai đường dẫn cũ |
-| /admin/staff | Admin | Mời, xem trạng thái, gửi lại lời mời, khóa và thu hồi nhân viên |
-| /staff/activate | Người được mời | Đặt mật khẩu một lần rồi đăng nhập |
-| /staff, /staff/orders/:id, /staff/inventory | Staff | Việc được giao, chi tiết đơn và xem tồn |
-| /admin/vouchers | Admin | Chương trình và đợt, chọn người nhận, phát hành, theo dõi |
-| /staff/vouchers | Staff | Vận hành đợt được giao |
-| /promotions | Public | Đợt công khai, thu thập sau đăng nhập |
-| /account/vouchers | Customer | Ví cá nhân và liên kết từ thư tặng riêng |
-| /admin/products | Admin | Danh sách mẫu, tìm SKU, chỉnh giá nhanh |
-| /admin/products/new, /admin/products/:id | Admin | Dùng chung ProductEditor để tạo nháp, sửa và xuất bản |
-| /admin/orders, /admin/orders/:id | Admin | Lọc đơn, tiến trình, thanh toán và email |
-| /admin/assistant | Admin | Trợ lý chỉ đọc, dùng số liệu cùng Dashboard |
+| Storefront | `/`, `/products`, `/products/:slug` | Xem, lọc, tìm kiếm, chọn biến thể, giỏ hàng và tư vấn |
+| Storefront | `/promotions`, `/khuyen-mai` | Xem đợt công khai, đăng nhập để thu thập |
+| Storefront | `/login`, `/register`, `/forgot-password`, `/reset-password` | Xác thực khách, Google/Facebook khi cấu hình |
+| Storefront | `/account`, `/account/address`, `/account/favorites`, `/account/vouchers` | Hồ sơ, địa chỉ, yêu thích, ví voucher cá nhân |
+| Storefront | `/account/orders`, `/account/orders/:id`, `/account/orders/:id/tracking` | Đơn của khách, chi tiết, theo dõi, hủy và thanh toán lại khi đủ điều kiện |
+| Storefront | `/checkout`, `/checkout/result/:id` | Địa chỉ, voucher, xác nhận giá và trạng thái đơn sau Stripe |
+| Backoffice | `/`, `/login` | Chưa có phiên vào đăng nhập nội bộ. Staff vào `/staff`, Admin vào `/admin` |
+| Backoffice | `/staff/activate`, `/forgot-password`, `/reset-password` | Kích hoạt theo lời mời, khôi phục nội bộ. Không có đăng ký tự do hay social |
+| Backoffice | `/staff` | Staff hoặc Admin xem đơn được phân công, tra tồn và báo chênh lệch, vận hành đợt voucher |
+| Backoffice | `/admin`, `/admin/categories`, `/admin/brands` | Admin xem tổng quan và nhật ký, quản lý danh mục, thương hiệu |
+| Backoffice | `/admin/products`, `/admin/products/new`, `/admin/products/:id` | Admin tạo và sửa sản phẩm, SKU, ảnh và kho |
+| Backoffice | `/admin/orders`, `/admin/vouchers`, `/admin/staff`, `/admin/assistant` | Admin quản lý đơn, chương trình và đợt phát hành, nhân sự, yêu cầu xử lý và trợ lý nội bộ |
 
-Các route `/admin` và `/staff` dùng chung khung làm việc theo quyền, trang kích hoạt có layout xác thực riêng và đăng nhập chung qua `/login`. Tách đường dẫn tạo mới khỏi ID sản phẩm. Kho nằm trong ProductEditor, thanh toán và email nằm trong chi tiết đơn. Xem [đặc tả Admin](../design/admin-design.md).
-
-User chatbot widget ở Storefront. Giữ đăng ký, quên mật khẩu, giỏ hiện có và luồng mua ngay. Tách cấu hình xem trước khỏi client dùng API.
+Backoffice nhận thêm các đường dẫn cũ `/internal/login`, `/internal/forgot-password`, `/internal/reset-password` trên chính host nội bộ. Trang nhận token xóa tham số khỏi URL sau khi đọc. Storefront không chuyển tiếp token sang host khác. Xem thêm [thiết kế Admin](../design/admin-design.md).
 
 ## 3. State và API
 
-- Bản Admin local dùng chung dữ liệu mẫu giữa danh sách, chi tiết, Dashboard và trợ lý trong phiên. Giữ bộ lọc khi quay lại, cập nhật các màn liên quan sau thao tác. Tách dữ liệu mẫu khỏi nguồn dữ liệu tích hợp.
-- Server state: TanStack Query, cache theo filter và user/scope; invalidate sau save giá/tồn/ảnh/đơn; clear private cache khi logout/chuyển user.
-- URL query: category, brand, q, price_min/max, has_voucher, release_id, in_stock, page, sort. Các điều kiện áp dụng cùng SKU.
-- Form/local state: React Hook Form + Zod; validation UX không thay validation Backend.
-- Session: HttpOnly cookie, GET /api/v1/me xác định role; CSRF token cho thao tác thay đổi. Không lưu access token/secret vào localStorage. Route guard chỉ UX.
-- OpenAPI generated client; cùng origin /api/v1; Vite proxy local, Nginx proxy demo.
-- Checkout gửi SKU/quantity, voucher_id nếu có, giá, mức giảm và tổng khách vừa xác nhận; server chốt tiền; idempotency key giữ ổn định cho một lần xác nhận. Khi 409 giá/tồn đổi, refresh quote và yêu cầu xác nhận lại.
-- Sau Stripe result, poll đơn với giới hạn/backoff; trạng thái không rõ hiển thị chờ đối soát, không suy đã thu từ URL.
-- Ảnh: URL có hạn từ backend; refresh khi hết hạn, placeholder lỗi; không lưu signed URL như object ID.
-- Chat: tách cache/hội thoại user/admin, hủy request UI khi rời trang, không retry gửi vô hạn; thẻ sản phẩm/bảng số liệu lấy DTO đã xác minh.
+| Phạm vi | Storefront | Backoffice |
+|---|---|---|
+| Danh tính | `AuthProvider`, mã KH | `InternalAuthProvider`, mã NV hoặc QT |
+| Cookie HttpOnly | `veloaxis_session` | `veloaxis_internal_session` |
+| Kiểm tra phiên | `GET /api/v1/me` | `GET /api/v1/internal/me` |
+| API qua proxy | Public và Customer | `internal`, `staff`, `operations`, `admin` dưới `/api/v1/` |
+| Email | `PUBLIC_WEB_URL` | `BACKOFFICE_URL` |
 
-## 4. UX và kiểm thử
+- Hai app dùng đường dẫn tương đối `/api/v1` với proxy Vite hoặc Nginx. Cả hai được dùng `/api/v1/media` theo quyền. Chặn `/internal/v1/*` dành cho dịch vụ. FastAPI tách CORS theo nhóm route, kiểm tra phiên và quyền ở server.
+- Trình duyệt dùng chung cookie giữa các cổng trên cùng host. Proxy Vite lọc cookie phiên mặc định của app còn lại. Môi trường triển khai dùng hai host riêng, không đặt Domain chung. Đăng xuất chỉ xóa phiên và cache của app tương ứng.
+- Client dùng `packages/api-client/generated/schema.ts` do `make contracts` sinh ra. Không lưu secret hoặc token đăng nhập vào `localStorage`.
+- Checkout gửi `Idempotency-Key` cho cả tạo đơn (`POST /api/v1/orders`) và khởi tạo phiên thanh toán (`POST /api/v1/orders/{order_id}/checkout`), đồng thời xác minh origin `https://checkout.stripe.com` trước khi chuyển hướng.
+- Backoffice tách route quản trị qua lazy import (`AdminRoutes.tsx`). Staff mở trang Admin sẽ thấy thông báo thiếu quyền. Phiên nội bộ không cấp quyền mua hàng dù trùng email với khách.
 
-Mobile/desktop, VND, tiếng Việt, keyboard, focus, label, empty/loading/error rõ. Form Admin cho lưu nháp, chỉ rõ trường thiếu theo nhóm và chặn xuất bản khi chưa hợp lệ. Xem [ca thử UI local](../design/admin-design.md#6-phạm-vi-demo-và-nghiệm-thu). Checkout không có ô nhập thẻ, chuyển đến Stripe. E2E login 3 phương thức, catalog, checkout, lịch sử, chatbot và quyền; media lỗi vẫn giữ ảnh hiện tại.
+## 4. Kiểm thử
+
+Theo [Local Setup](../development/local-setup.md), chạy `make test-web-split` để kiểm tra router, liên kết email, phân quyền giao diện và proxy bằng trình duyệt. Chạy `make build-storefront` và `make build-backoffice` để kiểm tra build độc lập từng ứng dụng, cùng các bộ Playwright E2E (`playwright.config.ts`, `playwright.account-live.config.ts`, `playwright.vouchers.config.ts`).

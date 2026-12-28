@@ -3,20 +3,38 @@ on:
   pull_request:
     paths:
       - 'backend/**'
+      - 'contracts/**'
+      - 'functions/**'
+      - 'frontend/apps/*/src/**'
+      - 'frontend/packages/**'
+      - 'frontend/apps/*/.env.example'
+      - 'infrastructure/postgres/Createdb.sql'
+      - 'docs/architecture/erd-v7/ERD-v7.md'
+      - 'docs/architecture/api-permissions.md'
       - '.github/workflows/backend-ci.yml'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'backend/**'
+      - 'contracts/**'
+      - 'functions/**'
+      - 'frontend/apps/*/src/**'
+      - 'frontend/packages/**'
+      - 'frontend/apps/*/.env.example'
+      - 'infrastructure/postgres/Createdb.sql'
+      - 'docs/architecture/erd-v7/ERD-v7.md'
+      - 'docs/architecture/api-permissions.md'
       - '.github/workflows/backend-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test
       TEST_DATABASE_URL: postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test
     services:
       postgres:
@@ -38,6 +56,7 @@ jobs:
           uv sync --locked
           uv run --locked ruff check app alembic scripts tests
           uv run --locked ruff format --check app alembic scripts tests
-          # Mission 03 uses Createdb.sql; isolated integration fixtures initialize it.
-          # There are no schema migrations to run for the current baseline.
-          uv run --locked pytest
+          uv run --locked python -m scripts.isolated_db
+          uv run --locked python -m scripts.seed_erd_v7 --test
+          uv run --locked alembic check
+          uv run --locked pytest -v

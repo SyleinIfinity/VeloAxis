@@ -12,17 +12,17 @@ from app.modules.users.schemas import DefaultAddress
 
 
 def address_dto(row: Mapping[str, Any]) -> AddressDTO:
-    # Existing schema stores the full label; retain it when a provider changes names.
-    parts = row["address"].rsplit(", ", 2)
     return AddressDTO(
         id=row["id"],
-        address_line=row["address_line"] or row["address"],
-        province_code=row["province_code"] or "",
-        ward_code=row["ward_code"] or "",
-        province_name=parts[-1] if len(parts) == 3 else "",
-        ward_name=parts[-2] if len(parts) == 3 else "",
+        recipient_name=row.get("recipient_name"),
+        recipient_phone=row.get("recipient_phone"),
+        address_line=row["address_line"],
+        province_code=row["province_code"],
+        province_name=row["province_name"],
+        ward_code=row["ward_code"],
+        ward_name=row["ward_name"],
         is_default=row["is_default"],
-        created_at=row["created"],
+        created_at=row["created_at"],
     )
 
 
@@ -64,7 +64,8 @@ def save_address(
     values = payload.model_dump() | {
         "owner": owner,
         "id": address_id,
-        "address": f"{payload.address_line}, {ward.name}, {province.name}",
+        "province_name": province.name,
+        "ward_name": ward.name,
         "is_default": not repo.addresses(db, owner),
     }
     saved = repo.save_address(db, values, creating=address_id is None)
@@ -96,8 +97,8 @@ def list_favorites(db: Session, owner: UUID) -> list[FavoriteDTO]:
     return [FavoriteDTO.model_validate(row) for row in repo.favorites(db, owner)]
 
 
-def save_favorite(db: Session, owner: UUID, sku: str, *, saving: bool) -> None:
-    if saving and not repo.variant_exists(db, sku):
+def save_favorite(db: Session, owner: UUID, variant_id: str, *, saving: bool) -> None:
+    if saving and not repo.variant_exists(db, variant_id):
         raise HTTPException(404, "Không tìm thấy phiên bản sản phẩm.")
-    repo.favorite(db, owner, sku, saving=saving)
+    repo.favorite(db, owner, variant_id, saving=saving)
     db.commit()

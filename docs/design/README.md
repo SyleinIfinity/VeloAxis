@@ -4,7 +4,7 @@
 
 ## 1. Phạm vi
 
-VeloAxis sử dụng một ứng dụng React cho Storefront, Staff và Admin, chung nhận diện thương hiệu nhưng tách bố cục theo vai trò.
+[Storefront và Backoffice](../architecture/frontend-architecture.md) dùng chung nhận diện thương hiệu. Mỗi ứng dụng có router và bố cục riêng. Backoffice phục vụ Staff và Admin.
 
 | Tài liệu | Nội dung |
 |---|---|

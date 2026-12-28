@@ -1,32 +1,45 @@
 # Backend Architecture
 
-## 1. Cấu trúc
+## Trạng thái thực thi
+
+Tất cả các module backend được tổ chức theo kiến trúc **FastAPI Modular Monolith** đồng bộ với [ERD v7](erd-v7/ERD-v7.md) (**42 ORM models** đăng ký tại `app/db/registry.py`, chuỗi Alembic `0006` → `0011_erd_v7`), ranh giới module tại [module-boundaries.md](module-boundaries.md) và ma trận quyền tại [api-permissions.md](api-permissions.md).
+
+- Tách hoàn toàn xác thực Khách hàng (`A01–A05`, cookie `veloaxis_session`) và Nội bộ Staff/Admin (`G01–G05`, cookie `veloaxis_internal_session`).
+- Hai ứng dụng web gọi chung FastAPI; `core/web_origins.py` phân nhóm origin Storefront và Backoffice, `/api/v1/media` phục vụ cả hai theo kiểm tra quyền `PUBLIC_CATALOG` / `PRIVATE`.
+- `core/service_auth.py` xác thực Google OIDC Bearer token cho callback nội bộ `POST /internal/v1/payment-events`.
+- Email kích hoạt nhân viên và khôi phục nội bộ sử dụng `BACKOFFICE_URL`; email khôi phục của khách hàng sử dụng `PUBLIC_WEB_URL`. Xem [ADR-0008](../adr/0008-storefront-and-backoffice.md).
+
+## 1. Cấu trúc thư mục
 
 ```text
 backend/
 ├── app/
 │   ├── main.py
-│   ├── core/         # config, auth dependencies, errors, logging
-│   ├── db/           # base, session, registry
-│   ├── api/          # health, v1 router, internal router
+│   ├── api/            # health.py, internal.py, router.py
+│   ├── core/           # config, security, codes, web_origins, customer_mutation, service_auth, logging, exceptions
+│   ├── db/             # base.py, session.py, registry.py
+│   ├── common/         # pagination.py
 │   ├── modules/
 │   │   ├── auth/
 │   │   ├── users/
-│   │   ├── media/
+│   │   ├── staff/
 │   │   ├── catalog/
+│   │   ├── media/
+│   │   ├── inventory/
 │   │   ├── pricing/
 │   │   ├── vouchers/
-│   │   ├── inventory/
 │   │   ├── checkout/
-│   │   ├── orders/
-│   │   ├── payments/
+│   │   ├── orders/     # models, schemas, repository, service, state_machine, customer/operations/admin routers
+│   │   ├── payments/   # models, service, events_router
+│   │   ├── operations/ # schemas, service, router (F04 operational_issues)
 │   │   ├── notifications/
 │   │   ├── reporting/
 │   │   ├── chatbot/
-│   │   └── audit/
-│   ├── integrations/ # oauth, gcs, serverless, ollama
-│   ├── jobs/         # reconcile, expire, outbox, cleanup
-│   └── common/
+│   │   ├── cart/       # I01–I02 models
+│   │   ├── support/    # H01–H03 models (ERD v7)
+│   │   └── audit/      # models, schemas, router (F05 audit_logs)
+│   ├── integrations/   # oauth, gcs, mail, stripe, ollama, locations
+│   └── jobs/           # outbox_dispatcher.py, order_expiry.py
 ├── alembic/versions/
 ├── scripts/
 ├── tests/
@@ -37,72 +50,66 @@ backend/
 └── .env.test.example
 ```
 
-Mỗi module dùng router.py, schemas.py, models.py, repository.py, service.py theo nhu cầu; không tạo file rỗng. Cart module P1. Admin route thuộc module nghiệp vụ, không tách backend admin.
+Mỗi module tổ chức theo tầng `router.py` (hoặc `customer_router.py` / `operations_router.py` / `admin_router.py`), `schemas.py`, `service.py`, `repository.py`, `models.py`, `state_machine.py` tùy theo trách nhiệm thực tế.
 
 ## 2. Ranh giới module
 
 | Module | Dữ liệu sở hữu / chức năng | Public service cung cấp |
 |---|---|---|
-| auth | social_identities, auth_sessions, auth_challenges, staff_invitations | authenticate, authorize, verify_email, activate_staff |
-| users | users | profile, identity lookup, invite_staff, suspend_staff, revoke_staff |
-| media | media_assets | upload, resolve, link eligibility, cleanup |
-| catalog | categories, brands, products, product_variants, product_images | public search/detail, admin catalog |
-| pricing | variant giá (catalog sở hữu ghi model; pricing sở hữu quy tắc) | list_price, validate_price |
-| inventory | inventories, reservations, stock_movements | available, reserve, consume, release |
-| vouchers | voucher_programs, voucher_releases, voucher_recipients, user_vouchers, voucher_redemptions | publish, issue, claim, quote_discount, hold, consume, release |
-| checkout | Không có table riêng P0 | quote, place_order, điều phối catalog, giá, kho, voucher và order |
-| orders | orders, order_items, order_status_history | create, transition, close |
-| payments | payments, payment_events | begin_attempt, reconcile, close_attempt |
-| notifications | email_outbox, email_attempts | enqueue, dispatch, record_result |
-| reporting | Truy vấn đọc | catalog_stats, order_stats, paid_summary |
-| chatbot | chat_sessions, chat_messages | user_chat, admin_chat |
-| audit | audit_logs | append |
+| `auth` | `social_identities`, `customer_sessions`, `customer_challenges`, `internal_sessions`, `internal_challenges` | `customer_auth`, `internal_auth`, `oauth_customer_only`, `verify_email`, `challenges` |
+| `users` | `customers`, `customer_addresses`, `customer_favorites`, `internal_roles`, `internal_accounts` | `customer_profile`, `internal_profile`, `addresses`, `favorites` |
+| `staff` | Vòng đời nhân viên `STAFF` và `staff_invitations` (`G02`, `G03`) | `list_staff`, `create_staff`, `resend_staff_invitation`, `update_staff_status`, `activate_staff` |
+| `media` | `media_assets` (`F01`) | `upload_media`, `_resolve_readable_asset` (`PUBLIC_CATALOG` / `PRIVATE` owner check) |
+| `catalog` | `categories`, `brands`, `products`, `product_variants`, `product_images` | public search/detail, admin catalog CRUD |
+| `pricing` | Quy tắc tính tiền VND nguyên (không ghi DB) | `total_vnd` |
+| `inventory` | `inventories`, `inventory_reservations`, `stock_movements` (`C01`, `C04`, `C05`) | `initialize_stock`, `list_staff_inventory`, `adjust_stock`, `reserve`, `finish` (`CONSUME`/`RELEASE`) |
+| `vouchers` | `voucher_programs`, `voucher_releases`, `voucher_recipients`, `customer_vouchers`, `voucher_redemptions` | `publish`, `claim`, `evaluate_voucher_discount`, `hold_voucher_for_order`, `mark_voucher_used`, `release_voucher_for_order` |
+| `checkout` | Điều phối báo giá và tạo đơn (không có bảng riêng) | `compute_quote`, `create_order` |
+| `orders` | `orders`, `order_items`, `order_status_history`, `order_assignments` | `list_orders`, `build_order_dto`, `transition_order`, `assign_order`, `cancel_order_*` |
+| `payments` | `payments`, `payment_events` (`D01`, `D02`) | `start_order_checkout`, `apply_verified_payment_event`, `reconcile_payment` |
+| `operations` | `operational_issues` (`F04`) | `report_order_issue`, `report_inventory_issue`, `list_issues`, `update_issue` |
+| `notifications` | `email_outbox`, `email_attempts` (`D03`, `D04`) | `enqueue_email`, `cancel_pending_invitation_emails`, `build_send_mail_command`, `dispatch_outbox_entry` |
+| `reporting` | Truy vấn tổng hợp KPI (`schemas.py`, `service.py`, `router.py`) | `get_admin_summary` |
+| `chatbot` | `chat_sessions`, `chat_messages` (`F02`, `F03`; `schemas.py`, `service.py`, `router.py`) | `handle_user_chat`, `get_user_chat_history`, `handle_admin_chat` |
+| `cart` | `carts`, `cart_items` (I01–I02) | Đã có ORM. API giỏ khách hàng chờ triển khai. |
+| `support` | `support_conversations`, `support_assignments`, `support_messages` (`H01–H03`) | Mô hình dữ liệu hội thoại hỗ trợ người thật (ERD v7) |
+| `audit` | `audit_logs` (`F05`) | `record_audit`, `admin_audit_logs` |
 
-Auth và users hợp tác qua service; media không sở hữu liên kết avatar/catalog. Website, chatbot và checkout dùng chung giá niêm yết. Báo cáo dùng số tiền đã thu trên đơn, không tính lại bằng giá mới. Reporting/chatbot chỉ đọc nghiệp vụ; không sửa dữ liệu bên ngoài module.
+Mỗi module sở hữu thao tác ghi bảng của chính mình. Chi tiết sơ đồ phối hợp Checkout → Payments → Notifications/Audit xem tại [module-boundaries.md](module-boundaries.md).
 
 ## 3. Quy tắc tầng
 
-- Router: parse request, auth/role/ownership, trả DTO; không tính giá, tồn hoặc quyết định trạng thái.
-- Service: thực thi business rules, điều phối public service khác trong cùng unit of work.
-- Repository: SQLAlchemy truy vấn và thay đổi dữ liệu, không tự commit.
-- Pydantic tách request/response khỏi ORM. Không xuất password hash, token hash hoặc dữ liệu nội bộ vào schema public.
-- Một registry SQLAlchemy, một lịch sử Alembic; session trên mỗi request/job, rollback nếu lỗi, đóng session.
-- Tách network I/O khỏi DB transaction: không giữ khóa trong lúc chờ Stripe/Mailtrap/GCS/AI.
-- Lỗi nghiệp vụ có error code thống nhất; log correlation ID nhưng lọc secret/PII.
+- **Router:** parse request, xác thực phiên/vai trò/OIDC, kiểm tra CSRF/Origin và trả DTO; không chứa logic tính giá, tồn hay chuyển trạng thái.
+- **Service:** thực thi business rules, kiểm tra quyền bản ghi, điều phối public service của module khác trong cùng `Session`/transaction.
+- **Repository:** truy vấn và ghi SQLAlchemy, không tự `commit`.
+- **State Machine:** gom quy tắc chuyển trạng thái (`NEXT_TRANSITIONS`) và điều kiện hủy đơn an toàn (`is_safe_to_cancel`).
+- **Schemas:** tách Pydantic request/response khỏi ORM; không lộ `password_hash`, `token_hash` hay thông tin nội bộ ra public DTO.
+- **Network vs DB Lock:** không giữ row lock PostgreSQL trong lúc gọi mạng sang Stripe/Mailtrap/GCS/Ollama.
 
 ## 4. Transaction và concurrency
 
 | Use case | Ranh giới |
 |---|---|
 | Checkout quote | Đọc giá niêm yết, tồn và điều kiện ví, chưa giữ |
-| place_order | Kiểm tra lại SKU/giá/visibility, khóa hoặc cập nhật tồn có điều kiện, chốt snapshot, reservations, voucher HELD và history cùng commit |
-| begin_attempt | Khóa order, kiểm tra giữ tồn và at-most-one active attempt; tạo CREATING, commit trước khi gọi function |
-| reconcile | Đọc provider ngoài transaction; khóa order/attempt và reservation, kiểm tra lại trạng thái; ghi khoản thu, phân bổ, tồn, voucher USED, order history, outbox, event cùng transaction |
-| close_order | Chỉ sau bằng chứng không thể thu; khóa lại order/attempt, giải phóng reservation, trả hoặc hết hạn lượt voucher, history |
-| update_media | Tạo asset pending; upload ngoài transaction; update ready/liên kết nguyên tử; cleanup tách |
-| send_email | Claim/lease outbox, commit; gọi function; ghi kết quả riêng |
+| `create_order` | Khóa khách hàng chống lặp idempotency, khóa `inventories` theo thứ tự SKU ID tăng dần, kiểm tra giá/tồn, tạo đơn + gọi `inventory.reservations.reserve` + `vouchers.hold_voucher_for_order` + ghi lịch sử trong 1 commit |
+| `start_order_checkout` | Khóa đơn, kiểm tra at-most-one active attempt, tạo `CREATING` và commit trước khi gọi Stripe Checkout; sau phản hồi khóa lại `Payment` và chỉ chuyển `CREATING -> PENDING` (timeout/502/504 chuyển `REVIEW_REQUIRED`) |
+| `apply_verified_payment_event` / `reconcile_payment` | Xác thực OIDC/Stripe trước; khóa theo thứ tự **`Order` → `Payment`** chống AB-BA deadlock, xác minh môi trường/tiền tệ/số tiền/trạng thái, gọi `inventory.reservations.finish(consume=True)`, `vouchers.mark_voucher_used`, ghi audit + `email_outbox` cùng transaction |
+| `cancel_order_*` / `expire_overdue_orders` | Kiểm tra `state_machine.is_safe_to_cancel`; gọi `inventory.reservations.finish(consume=False)` và `vouchers.release_voucher_for_order` cùng transaction |
+| `upload_media` | Lưu tệp và tạo bản ghi `media_assets` gắn rõ `visibility` (`PUBLIC_CATALOG` hoặc `PRIVATE`) |
+| `dispatch_pending_batch` | Lease các dòng `email_outbox` đến hạn (`SKIP LOCKED`), commit lease rồi mới gọi Mail Function ngoài khóa DB |
 
-Khóa theo thứ tự nhất quán: order (nếu đã tồn tại) → payment attempts → inventories theo SKU ID → reservation liên quan → đợt và lượt voucher → bản ghi giữ voucher. Checkout khóa các row catalog/SKU (kể cả danh mục tổ tiên) rồi inventory theo thứ tự xác định và voucher sau tồn; các thao tác sửa catalog tuân thủ cùng thứ tự; kiểm tra giá và trạng thái dưới khóa; retry deadlock/serialization hữu hạn, không retry lệnh gọi bên ngoài mù. Đảm bảo yêu cầu lặp theo idempotency key + request fingerprint.
+## 5. Background Jobs (`backend/app/jobs/`)
 
-## 5. Worker
+| Job | Module | Mục đích |
+|---|---|---|
+| `reconcile_due` | `jobs/__main__.py` | Kiểm tra từng phiên qua Checkout Function, yêu cầu đóng phiên mở chưa trả tiền khi quá hạn và đối chiếu kết quả qua cùng luồng webhook |
+| `dispatch_pending_batch` | `jobs/outbox_dispatcher.py` | Lease `email_outbox` đến hạn, gửi qua Mail Function ngoài khóa DB và ghi `email_attempts` |
+| `expire_overdue_orders` | `jobs/order_expiry.py` | Tự động hết hạn đơn Stripe quá `payment_deadline` khi an toàn, nhả tồn và hoàn voucher |
 
-| Job | Mục đích |
-|---|---|
-| dispatch_outbox | Claim mail pending đến hạn, lease, gửi, lưu attempt/result |
-| dispatch_vouchers | Mở đợt đã lên lịch, cấp theo danh sách riêng từng người đúng một lần, tạo outbox, đánh dấu hết hạn khi không còn giữ |
-| reconcile_payments | Sự kiện RECEIVED chưa xử lý, attempt không rõ, thu muộn |
-| expire_orders | Chọn đơn đến hạn, đối soát/đóng Stripe rồi giải phóng nếu an toàn |
-| cleanup_media | Thử lại object lỗi/orphan, kiểm tra tham chiếu trước xóa |
-| purge_sessions | Dọn phiên/challenge/hội thoại hết hạn theo retention |
+Worker chạy bằng `python -m app.jobs`, nghỉ 60 giây sau mỗi vòng. Khi đã cấu hình dịch vụ tương ứng, worker đối soát phiên Stripe có mã phiên, xử lý đơn quá hạn an toàn rồi gửi thư đang chờ. Việc mở đợt voucher hẹn giờ, dọn ảnh và dọn phiên chưa thuộc worker này. Xem [hướng dẫn vận hành](../development/deployment-guide.md#worker-và-tài-nguyên-tĩnh).
 
-systemd jobs/timers trên VPS; có lease/khóa để tránh chạy chồng. Không đưa các job quan trọng vào bộ nhớ request hoặc dựa vào tiến trình web restart.
+## 6. Kiểm thử và đối chiếu
 
-## 6. Bootstrap và kiểm thử
-
-Bootstrap config, health (+ DB readiness), session, Alembic, error format, shared adapters, fixture/seed và OpenAPI export trước khi chia module. Tạo migration riêng theo dependency, chỉ merge khi một head; test migration từ DB trống và phiên bản trước. Test unit business rule, integration PostgreSQL, API auth/ownership, contracts và AT trong requirements/business-processes.md.
-
-## Phân quyền và tích hợp
-
-`users` quản lý nhân sự, `auth` quản lý kích hoạt, kiểm tra trạng thái và phiên. Dùng chung service nghiệp vụ cho Admin và Staff, giới hạn truy vấn theo phân công trước khi phân trang. `orders` và `inventory` nhận yêu cầu hỗ trợ trong phạm vi tương ứng. `notifications` chuyển thư mời và thông báo voucher qua outbox. Không để quyền trong giao diện quyết định kết quả ghi.
-
-`catalog` cung cấp truy vấn SKU dùng chung. `pricing` xác thực giá niêm yết, `vouchers` tính khoản giảm trên các dòng đủ điều kiện, `checkout` chốt số tiền. `payments` gọi Function qua adapter, tiếp nhận sự kiện trong router nội bộ và dùng cùng dịch vụ đối soát cho webhook, yêu cầu Admin và worker. Xem [giao dịch Stripe](integration-design.md#4-stripe-checkout).
+- Kiểm thử unit, kiến trúc, hợp đồng, quyền & cấu hình: `tests/unit/` (gồm `test_architecture_rules.py`, `test_api_contracts.py`, `test_api_permissions.py`, `test_serverless_contracts.py`, `test_env_config.py`, `test_ci_cd_configs.py`, `test_split_web.py`, `test_cors.py`, `test_optional_user.py`, `test_voucher_rules.py`, `test_auth_mail.py`, `test_function_contracts.py`).
+- Kiểm thử schema, migration path, transaction/lock và end-to-end PostgreSQL cô lập: `tests/integration/test_schema.py`, `test_migration_path.py`, `test_transactions.py`, `test_erd_v7_e2e.py`, `test_postgres.py`, `test_mock_functions.py`.
+- Chi tiết quy trình tích hợp Stripe/Mailtrap/OAuth xem [integration-design.md](integration-design.md).

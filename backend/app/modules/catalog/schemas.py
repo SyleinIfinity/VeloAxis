@@ -1,3 +1,7 @@
+"""Catalog & Inventory Pydantic schemas (PR #26 Catalog + ERD v7 business codes)."""
+
+from __future__ import annotations
+
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -24,7 +28,7 @@ class Revision(Input):
 
 class CategoryCreate(Input):
     name: Name
-    slug: Slug
+    slug: Slug | None = None
     kind: Kind
     parent_id: str | None = None
     description: str = ""
@@ -45,10 +49,10 @@ class CategoryPatch(Revision):
 
 class BrandCreate(Input):
     name: Name
-    slug: Slug
+    slug: Slug | None = None
     country: str | None = Field(default=None, max_length=100)
     description: str = ""
-    logo_asset_id: UUID | None = None
+    logo_asset_id: UUID
     is_active: bool = True
 
 
@@ -63,9 +67,9 @@ class BrandPatch(Revision):
 
 class ProductCreate(Input):
     name: Name
-    slug: Slug
+    slug: Slug | None = None
     kind: Kind
-    category_id: str
+    category_id: str | None = None
     brand_id: str | None = None
     description: str = ""
     specs: dict[str, JsonValue] = Field(default_factory=dict)
@@ -91,16 +95,19 @@ class ProductPatch(Revision):
 class VariantCreate(Input):
     sku: Sku
     list_price: Price
-    color: Option = ""
-    size: Option = ""
+    barcode: str | None = Field(default=None, max_length=32)
+    color: Option | None = None
+    size: Option | None = None
     option_values: dict[str, JsonValue] = Field(default_factory=dict)
     specs: dict[str, JsonValue] = Field(default_factory=dict)
     status: VariantStatus = "ACTIVE"
+    initial_stock: int = Field(default=0, ge=0, le=2147483647)
 
 
 class VariantPatch(Revision):
     sku: Sku | None = None
     list_price: Price | None = None
+    barcode: str | None = Field(default=None, max_length=32)
     color: Option | None = None
     size: Option | None = None
     option_values: dict[str, JsonValue] | None = None
@@ -120,7 +127,7 @@ class ReplaceImages(Revision):
     images: list[ImageAssignment] = Field(max_length=50)
 
     @model_validator(mode="after")
-    def validate_images(self) -> "ReplaceImages":
+    def validate_images(self) -> ReplaceImages:
         if len({image.asset_id for image in self.images}) != len(self.images):
             raise ValueError("Mỗi ảnh chỉ được gắn một lần.")
         if sum(image.is_primary for image in self.images) > 1:
@@ -151,7 +158,7 @@ class CatalogQuery(BaseModel):
     page_size: int = Field(default=12, ge=1, le=100)
 
     @model_validator(mode="after")
-    def validate_range(self) -> "CatalogQuery":
+    def validate_range(self) -> CatalogQuery:
         if (
             self.price_min is not None
             and self.price_max is not None
@@ -163,6 +170,7 @@ class CatalogQuery(BaseModel):
 
 class PublicCategory(BaseModel):
     id: str
+    category_code: str
     name: str
     slug: str
     kind: Kind
@@ -180,6 +188,7 @@ class Category(PublicCategory):
 
 class PublicBrand(BaseModel):
     id: str
+    brand_code: str
     name: str
     slug: str
     country: str | None
@@ -187,7 +196,7 @@ class PublicBrand(BaseModel):
 
 
 class Brand(PublicBrand):
-    logo_asset_id: UUID | None
+    logo_asset_id: UUID
     description: str | None
     is_active: bool
     version: int
@@ -196,18 +205,21 @@ class Brand(PublicBrand):
 class PublicVariant(BaseModel):
     id: str
     sku: str
+    barcode: str | None = None
     color: str
     size: str
     list_price: int
     image: str
     in_stock: bool
     option_values: JsonValue
+    option_key: str = "DEFAULT"
     specs: JsonValue
     public_release_ids: list[UUID] = Field(default_factory=list)
 
 
 class CatalogItem(BaseModel):
     id: str
+    product_code: str
     slug: str
     name: str
     kind: Kind
@@ -248,12 +260,14 @@ class CatalogPage(BaseModel):
 class AdminVariant(BaseModel):
     id: str
     sku: str
+    barcode: str | None = None
     color: str
     size: str
     list_price: int
     status: VariantStatus
     version: int
     option_values: JsonValue
+    option_key: str = "DEFAULT"
     specs: JsonValue
     on_hand: int
     reserved: int
@@ -267,10 +281,11 @@ class AdminImage(CatalogImage):
 
 class AdminProduct(BaseModel):
     id: str
+    product_code: str
     slug: str
     name: str
     kind: Kind
-    category: str
+    category: str | None
     brand: str | None
     description: str
     specs: JsonValue
@@ -302,3 +317,20 @@ class Inventory(BaseModel):
     reserved: int
     available: int
     version: int
+    movement_code: str | None = None
+
+
+class StaffInventoryDTO(BaseModel):
+    variant_id: str
+    sku: str
+    product_id: str
+    product_code: str
+    product_name: str
+    on_hand: int
+    reserved: int
+    available: int
+    version: int
+
+
+class InventoryIssueRequest(Input):
+    reason: str = Field(min_length=5, max_length=500)

@@ -1,18 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+const office = process.env.E2E_BACKOFFICE_URL ?? "http://127.0.0.1:5180";
+
 for (const width of [390, 768, 1440]) {
   test(`Admin publishes a persisted SKU visible to Storefront at ${width}px`, async ({
     page,
     browser,
   }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
-    const login = await page.request.post("/api/v1/auth/login", {
+    const login = await page.request.post(office + "/api/v1/internal/auth/login", {
       data: { username: "catalog-admin", password: "CatalogE2e123!" },
     });
     expect(login.ok()).toBeTruthy();
     const slug = "catalog-live-" + width;
     const name = "Xe kiểm thử " + width;
-    await page.goto("/admin/products/new");
+    await page.goto(office + "/admin/products/new");
     await page.getByLabel("Tên sản phẩm").fill(name);
     await page.getByLabel("Slug", { exact: true }).fill(slug);
     await page

@@ -5,21 +5,30 @@ on:
       - 'contracts/**'
       - 'backend/**'
       - 'frontend/**'
+      - 'functions/**'
+      - 'docs/architecture/api-permissions.md'
       - 'Makefile'
       - '.github/workflows/contracts-ci.yml'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'contracts/**'
       - 'backend/**'
       - 'frontend/**'
+      - 'functions/**'
+      - 'docs/architecture/api-permissions.md'
       - 'Makefile'
       - '.github/workflows/contracts-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: contracts-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      APP_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -30,5 +39,10 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: make setup
       - working-directory: backend
-        run: uv run --locked pytest tests/unit/test_function_contracts.py
-      - run: make contracts && git diff --exit-code -- contracts/openapi frontend/src/shared/api/generated
+        run: |
+          uv run --locked pytest -v \
+            tests/unit/test_function_contracts.py \
+            tests/unit/test_api_contracts.py \
+            tests/unit/test_serverless_contracts.py \
+            tests/unit/test_api_permissions.py
+      - run: make contracts-check

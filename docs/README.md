@@ -2,9 +2,26 @@
 
 Tài liệu dự án Shop xe đạp và phụ kiện của nhóm Băng Đảng Hai Bánh.
 
+## Phân công backend hiện tại
+
+**Deadline 1** · **18h00 ngày 29/12/2026** (giờ Việt Nam)
+
+Mỗi nhiệm vụ bên dưới ghi đầy đủ phạm vi, thứ tự thực hiện, cách phối hợp và tiêu chí nghiệm thu. Khi hoàn thành, dùng [mẫu báo cáo](team/report/README.md) và giữ số nhiệm vụ của mình.
+
+| Nhiệm vụ | Phụ trách |
+|---|---|
+| Sản phẩm, SKU và ảnh trên GCS | [Huỳnh Minh Dũng · 05](team/mission/05-huynh-minh-dung.md) |
+| Hồ sơ khách hàng và quản lý tài khoản | [Trần Nguyễn Thanh Dương · 03](team/mission/03-tran-nguyen-thanh-duong.md) |
+| Kho hàng, kiểm kê và báo cáo quản trị | [Phan Văn Khánh · 05](team/mission/05-phan-van-khanh.md) |
+| Voucher, email và thông báo cá nhân | [Võ Hoàng Định · 05](team/mission/05-vo-hoang-dinh.md) |
+| Giỏ hàng, đặt hàng, thanh toán và vận hành đơn | [Nguyễn Lương Bin · 03](team/mission/03-nguyen-luong-bin.md) |
+| Tư vấn trực tiếp và chatbot AI cho khách hàng, Admin | [Nguyễn Thành Mạnh · 02](team/mission/02-nguyen-thanh-manh.md) |
+
 ## Thiết kế ngày 26/12/2026
 
 Phạm vi triển khai tiếp theo gồm [quyền User, Staff, Admin và voucher](requirements/roles-and-vouchers.md), [chuẩn hóa DB & voucher của Khánh](team/mission/04-phan-van-khanh.md), [API & trang Khuyến mãi của Định](team/mission/04-vo-hoang-dinh.md), [API Sản phẩm & nối FE của Dũng](team/mission/04-huynh-minh-dung.md), [Storefront và dữ liệu thật](development/catalog-data.md) cùng [thanh toán FastAPI và Stripe](architecture/integration-design.md#4-stripe-checkout). Đây là thiết kế đích. Các nhiệm vụ, báo cáo và mockup cũ phản ánh từng thời điểm.
+
+Xem thêm [quyền hiện có và quyền dự kiến](architecture/api-permissions.md), [phân chia module](architecture/module-boundaries.md) và [vận hành worker](development/deployment-guide.md#worker-và-tài-nguyên-tĩnh).
 
 ## 1. Course
 
@@ -32,7 +49,10 @@ Phạm vi triển khai tiếp theo gồm [quyền User, Staff, Admin và voucher
 | [system-architecture.md](architecture/system-architecture.md) | Kiến trúc tổng thể |
 | [backend-architecture.md](architecture/backend-architecture.md) | Kiến trúc Backend |
 | [frontend-architecture.md](architecture/frontend-architecture.md) | Kiến trúc Frontend |
-| [database-design.md](architecture/database-design.md) | Thiết kế cơ sở dữ liệu |
+| [database-design.md](architecture/database-design.md) | Thiết kế cơ sở dữ liệu (ERD v7 · 42 bảng · 83 FK · 464 cột) |
+| [ERD-v7.md](architecture/erd-v7/ERD-v7.md) | Đặc tả chi tiết & [Sơ đồ ERD-v7.png](architecture/erd-v7/ERD-v7.png) |
+| [module-boundaries.md](architecture/module-boundaries.md) | Phân chia module Backend (Modular Monolith) và hai ứng dụng Frontend |
+| [api-permissions.md](architecture/api-permissions.md) | Ma trận quyền 111 thao tác FastAPI theo vai trò, phiên và tài nguyên |
 | [api-design.md](architecture/api-design.md) | Thiết kế API |
 | [integration-design.md](architecture/integration-design.md) | Tích hợp dịch vụ bên ngoài |
 | [chatbot-design.md](architecture/chatbot-design.md) | Thiết kế chatbot User và Admin |
@@ -50,6 +70,7 @@ Phạm vi triển khai tiếp theo gồm [quyền User, Staff, Admin và voucher
 | [0005-serverless-integrations.md](adr/0005-serverless-integrations.md) | Stripe và Mailtrap Serverless |
 | [0006-shared-ai-inference.md](adr/0006-shared-ai-inference.md) | AI inference dùng chung cho hai chatbot |
 | [0007-staff-and-vouchers.md](adr/0007-staff-and-vouchers.md) | Vai trò Staff và voucher theo đợt |
+| [0008-storefront-and-backoffice.md](adr/0008-storefront-and-backoffice.md) | Tách hai ứng dụng Storefront và Backoffice trên cùng API |
 
 ## 5. Design
 
@@ -85,7 +106,7 @@ Bổ sung theo tiến độ dự án.
 | `team/pages/` | Ảnh chụp giao diện mẫu tham chiếu từ bản lab (`01-home.png` – `21-admin-orders.png`) |
 | `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương · 01](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, Phụ kiện, Khuyến mãi, Giỏ hàng, Checkout)](team/mission/02-tran-nguyen-thanh-duong.md) |
 | `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin · 01](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) |
-| `team/` | Cơ sở dữ liệu & Chatbot RAG · [Nguyễn Thành Mạnh · 01](team/mission/01-nguyen-thanh-manh.md) · [02 (Chatbot bán hàng & Admin RAG)](team/mission/02-nguyen-thanh-manh.md) |
+| `team/` | Cơ sở dữ liệu, tư vấn trực tiếp và chatbot AI · [Nguyễn Thành Mạnh · 01](team/mission/01-nguyen-thanh-manh.md) · [02 (Tư vấn khách hàng, Staff và trợ lý Admin)](team/mission/02-nguyen-thanh-manh.md) |
 | `team/` | Phân công Admin · [Đỗ Thành An · 01](team/mission/01-do-thanh-an.md) · [02 (Gộp Danh mục & Thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Redesign Sản phẩm)](team/mission/03-do-thanh-an.md) · [04 (Redesign Đơn hàng)](team/mission/04-do-thanh-an.md) |
 | `team/` | Hạ tầng, Cloud Run & CSDL · [Phan Văn Khánh · 01](team/mission/01-phan-van-khanh.md) · [02 (Mail Function)](team/mission/02-phan-van-khanh.md) · [03 (Stripe Functions)](team/mission/03-phan-van-khanh.md) · [04 (Chuẩn hóa DB & Voucher)](team/mission/04-phan-van-khanh.md) |
 | [`team/report/`](team/report/README.md) | Báo cáo từng nhiệm vụ theo [mẫu chung](team/report/README.md) · [Báo cáo 01 của Võ Hoàng Định](team/report/01-vo-hoang-dinh-rp.md) |

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import type { components } from "../../../frontend/src/shared/api/generated/schema";
+import type { components } from "../../../frontend/packages/api-client/generated/schema";
 
 type MockUser = components["schemas"]["UserMe"];
 

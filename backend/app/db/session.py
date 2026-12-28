@@ -7,6 +7,8 @@ from sqlalchemy.exc import ArgumentError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import NullPool
 
+from app.db import registry  # noqa: F401  # Register all FK targets even in workers and isolated tests.
+
 
 def postgres_url(value: str) -> URL:
     try:

@@ -8,7 +8,7 @@ on:
       - 'Makefile'
       - '.github/workflows/frontend-ci.yml'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'frontend/**'
       - 'tests/e2e/**'
@@ -17,7 +17,26 @@ on:
       - '.github/workflows/frontend-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [storefront, backoffice]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: npm --prefix frontend run typecheck
+      - run: npm --prefix frontend run build:${{ matrix.app }}
   check:
     runs-on: ubuntu-latest
     steps:
@@ -31,7 +50,7 @@ jobs:
         run: |
           npm ci
           npm run lint
-          npm run build
+          npm run typecheck
       - uses: astral-sh/setup-uv@v7
       - working-directory: backend
         run: uv sync --locked
@@ -39,6 +58,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+          npm test -- --config=playwright.split.config.ts
           npm test
   account-task03:
     runs-on: ubuntu-latest

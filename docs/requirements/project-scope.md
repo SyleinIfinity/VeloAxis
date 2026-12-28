@@ -69,7 +69,7 @@ Ngoài phạm vi cơ sở: marketplace, nhiều kho, COD vận hành, trả góp
 |---|---|
 | Repository | Monorepo; Modular Monolith + Serverless |
 | Backend | FastAPI trên Compute Engine, systemd + Nginx |
-| Frontend | React.js, Customer, Staff và Admin chung ứng dụng; Cloud Run từ repository |
+| Frontend | Hai ứng dụng React dùng chung API, Storefront cho Customer và Backoffice cho Staff/Admin. Build và triển khai độc lập |
 | Database | PostgreSQL; chuẩn bị DB dev cloud từ đầu |
 | Media | Google Cloud Storage; GCS dev dùng chung từ đầu |
 | Tích hợp | Stripe, Mailtrap qua Google Cloud serverless |

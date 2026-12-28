@@ -25,21 +25,25 @@ Không reset, truncate hoặc seed phá hủy dữ liệu shared dev/demo. Test 
 
 ## 3. Cấu hình
 
-| Biến/nhóm cấu hình đề xuất | Nơi dùng |
+| Biến/nhóm cấu hình chuẩn (`Mục 10`) | Nơi dùng |
 |---|---|
-| APP_ENV (dev/test/demo), DATABASE_URL | Backend/worker |
-| PUBLIC_API_URL, PUBLIC_WEB_URL, PUBLIC_WEB_ORIGINS, API_PREFIX=/api/v1, SESSION_SECRET | Backend; xem [URL dịch vụ đã triển khai](../architecture/infrastructure-design.md#url-dịch-vụ-đã-triển-khai) |
-| GCS_BUCKET | Tên thuần của [bucket ảnh shared dev](../architecture/infrastructure-design.md#bucket-ảnh-shared-dev), không có tiền tố `gs://` |
-| GCS_SIGNER_SERVICE_ACCOUNT | Email service account ký URL, thiết lập khi tích hợp signed GET |
-| GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, FACEBOOK_APP_ID, FACEBOOK_APP_SECRET | Cấu hình OAuth phía backend khi tích hợp |
-| CHECKOUT_FUNCTION_URL, MAIL_FUNCTION_URL, AI_SERVICE_URL | Backend/worker; service call có identity |
-| INTEGRATION_MODE (mock/cloud) | Backend/test adapter |
-| STRIPE_SECRET_KEY | Checkout Function |
-| STRIPE_WEBHOOK_SECRET | Webhook Function |
-| MAILTRAP_API_TOKEN, MAILTRAP_INBOX_ID | Mail Function |
-| VITE_API_BASE_URL=/api/v1, API_UPSTREAM | Frontend; không secret (`API_UPSTREAM=https://veloaxis-api.liems.io.vn` cho Nginx Cloud Run) |
+| `APP_ENV` (`dev`/`test`/`demo`), `DATABASE_URL` | Backend/worker (`backend/.env.example`) |
+| `PUBLIC_API_URL`, `PUBLIC_WEB_URL`, `PUBLIC_WEB_ORIGINS` | Backend, liên kết cho khách và origin Storefront được duyệt (HTTPS trong `demo`, loopback cho `dev`/`test`) |
+| `BACKOFFICE_URL` | Backend, origin Backoffice tách biệt hoàn toàn với `PUBLIC_WEB_URL` (mặc định local `http://127.0.0.1:5180`) |
+| `SESSION_COOKIE_NAME`, `INTERNAL_SESSION_COOKIE_NAME`, `SESSION_TTL_HOURS`, `GUEST_CHAT_COOKIE_NAME`, `OAUTH_STATE_COOKIE_NAME`, `OAUTH_STATE_TTL_SECONDS`, `COOKIE_SECURE` | Backend, phiên tách biệt khách hàng / nội bộ và kiểm soát cookie HTTPS |
+| `GCS_BUCKET`, `GCS_SIGNER_SERVICE_ACCOUNT`, `GCS_CREDENTIALS_PATH` | Backend, tên thuần của [bucket ảnh shared dev](../architecture/infrastructure-design.md#bucket-ảnh-shared-dev) (không có `gs://`), SA ký V4 URL |
+| `CHECKOUT_FUNCTION_URL`, `MAIL_FUNCTION_URL`, `PAYMENT_WEBHOOK_SERVICE_ACCOUNT`, `PAYMENT_EVENT_AUDIENCE` | Backend/worker, origin Cloud Run private (không có path) và định danh OIDC xác thực webhook |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_OAUTH_CLIENT_FILE`, `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` | Backend, OAuth Storefront |
+| `PROVINCES_API_URL`, `PROVINCES_TIMEOUT_SECONDS`, `PROVINCES_CACHE_TTL_SECONDS`, `OLLAMA_URL`, `OLLAMA_MODEL`, `GOOGLE_APPLICATION_CREDENTIALS` | Backend, tích hợp địa giới, AI và ADC local |
+| `STRIPE_SECRET_KEY`, `CHECKOUT_SUCCESS_URL`, `CHECKOUT_CANCEL_URL` | Checkout Function (`functions/payment/.env.example`; key đặt trong Secret Manager) |
+| `STRIPE_WEBHOOK_SECRET`, `PAYMENT_EVENT_URL`, `PAYMENT_EVENT_AUDIENCE` | Webhook Function (`functions/payment/.env.example`; secret đặt trong Secret Manager) |
+| `MAILTRAP_MODE`, `MAILTRAP_API_TOKEN`, `MAILTRAP_INBOX_ID`, `MAILTRAP_FROM_EMAIL`, `MAILTRAP_FROM_NAME` | Mail Function (`functions/send-mail/.env.example`; token đặt trong Secret Manager) |
+| `VELOAXIS_API_TARGET` | Đích FastAPI cho Vite của từng app, mặc định `http://127.0.0.1:8000` (không đóng gói vào bundle) |
+| `VITE_CATALOG_MODE` | Storefront dùng `api`. Chỉ dùng `fixture` khi xem thử dữ liệu mẫu |
+| `VITE_STOREFRONT_URL` | Backoffice dùng để mở lại cửa hàng, mặc định local `http://127.0.0.1:5173` |
+| `API_UPSTREAM` | Origin của API trong Nginx của mỗi image, không thêm `/api/v1` hoặc dấu `/` cuối |
 
-Bootstrap thống nhất tên biến trong mỗi .env.example; không lưu giá trị thật. Bảo vệ .env, token, DB credentials, TLS cert/private key; cấp quyền từng thành viên. ADC/impersonation được cấp IAM đúng bucket; không trao file key service account qua nhóm chat.
+Toàn bộ trường trên `app.core.config.Settings` được kiểm tra đồng bộ 100% với `backend/.env.example` và không chứa secret thật trong mọi `.env.example` thông qua `backend/tests/unit/test_env_config.py`. Hàm `Settings.validate_deployment_config()` kiểm tra tiền phát hành cho `demo` (HTTPS, tách origin Storefront/Backoffice, cặp OAuth, `GCS_BUCKET`, webhook OIDC). Bảo vệ `.env`, token, DB credentials, TLS cert/private key; cấp quyền từng thành viên. ADC/impersonation được cấp IAM đúng bucket; không trao file key service account qua nhóm chat.
 
 ### Tệp xác thực local
 
@@ -81,38 +85,53 @@ Chạy các lệnh từ root monorepo. Sao chép mẫu của từng thành phầ
 
 | File mẫu | File local | Cấu hình |
 |---|---|---|
-| `backend/.env.example` | `backend/.env` | Backend, Alembic, Cloud SQL và GCS |
-| `backend/.env.test.example` | `backend/.env.test` | Docker Compose PostgreSQL test |
-| `frontend/.env.example` | `frontend/.env` | Proxy local của Vite |
+| `backend/.env.example` | `backend/.env` | Backend, Alembic, Cloud SQL, GCS, session cookies, serverless URLs và OAuth |
+| `backend/.env.test.example` | `backend/.env.test` | Docker Compose PostgreSQL test cô lập (`veloaxis_test`) |
+| `frontend/apps/storefront/.env.example` | `frontend/apps/storefront/.env` | Proxy Vite và chế độ catalog Storefront |
+| `frontend/apps/backoffice/.env.example` | `frontend/apps/backoffice/.env` | Proxy Vite và liên kết về Storefront |
+| `functions/payment/.env.example` | `functions/payment/.env` | Local test cho Checkout & Webhook Functions (production dùng Secret Manager) |
+| `functions/send-mail/.env.example` | `functions/send-mail/.env` | Local test cho Send-Mail Function (production dùng Secret Manager) |
 
 Backend ưu tiên biến môi trường của tiến trình. Đặt thông tin xác thực và chuỗi kết nối DB trong env backend. Các function duy trì mẫu env riêng theo deployable.
 
-Để chạy với PostgreSQL test cô lập:
+Từ gốc repo, tạo PostgreSQL test riêng. Dùng mật khẩu và cổng khớp với `backend/.env.test` của Compose. Ứng dụng FastAPI chạy thử chỉ nhận URL test trong tiến trình do lệnh cuối khởi động.
 
 ```bash
 make setup
 cp -n backend/.env.test.example backend/.env.test
 make test-db-up
-DATABASE_URL=postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test make dev-api
+export APP_ENV=test
+export TEST_DATABASE_URL=postgresql://veloaxis_test:veloaxis_local_only@127.0.0.1:25432/veloaxis_test
+export PUBLIC_WEB_URL=http://127.0.0.1:5173 BACKOFFICE_URL=http://127.0.0.1:5180
+export MAIL_FUNCTION_URL= CHECKOUT_FUNCTION_URL= OLLAMA_URL=
+(
+  set -e
+  cd backend
+  uv run --locked python -m scripts.isolated_db
+  uv run --locked python -m scripts.seed_erd_v7 --test
+  uv run --locked pytest
+) && DATABASE_URL="$TEST_DATABASE_URL" make dev-api
 ```
 
-URL mẫu dùng đúng giá trị trong `backend/.env.test.example`. Nếu đổi mật khẩu hoặc cổng trong `backend/.env.test`, cập nhật URL tương ứng. Khi dùng Cloud SQL, đặt `DATABASE_URL` riêng trong `backend/.env` theo mục 4 và chạy `make dev-api`.
+DB test cũ đã khởi tạo bằng SQL nhưng thiếu revision cần đối chiếu trước khi chạy. Xem [quy trình migration](database-migration.md). Không chạy seed trên Cloud SQL.
 
-Trong terminal khác chạy `make dev-web` rồi mở `http://127.0.0.1:5173`. Vite proxy `/api/v1` đến `VELOAXIS_API_TARGET` trong `frontend/.env`, mặc định là `http://127.0.0.1:8000`. `GET /api/v1/health/live` kiểm tra tiến trình, `make db-check` kiểm tra kết nối DB qua readiness và `/docs` hiển thị OpenAPI của backend.
+Chạy `make dev-storefront` tại terminal thứ hai và `make dev-backoffice` tại terminal thứ ba. Mở [cửa hàng](http://127.0.0.1:5173) và [đăng nhập nội bộ](http://127.0.0.1:5180/login). `make dev-web` vẫn mở Storefront. Có thể thêm `VELOAXIS_API_TARGET=http://127.0.0.1:5210` trước mỗi lệnh nếu FastAPI local của bạn chạy ở 5210. Khởi động lại Vite và FastAPI khi thay đổi biến môi trường.
 
-Catalog mặc định dùng API FastAPI. Cần schema PostgreSQL `0007` và phiên Admin cho các màn hình `/admin/products`, `/admin/categories` và `/admin/brands`. Chế độ preview dùng fixture khi đặt `VITE_CATALOG_MODE=fixture` trước khi khởi động Vite.
+Dùng cùng tên host cho cả phiên thử. Hai cổng localhost dùng chung cookie jar. Vite lọc cookie phiên theo ứng dụng. Không đưa tài khoản hay secret vào biến `VITE_*`. Kiểm tra FastAPI tại `/api/v1/health/live` và `/docs` trên cổng API. Khi chạy ở chế độ dev có bản build tĩnh, FastAPI chỉ phục vụ thêm Storefront. Backoffice luôn chạy riêng.
 
 ## 7. Kiểm tra và phát triển tích hợp
 
 | Lệnh | Kết quả |
 |---|---|
-| `make check` | Ruff, pytest, ESLint, kiểm tra kiểu và build frontend |
+| `make build-storefront`, `make build-backoffice` | Kiểm tra TypeScript và build riêng mỗi app |
+| `make test-web-split` | Playwright dùng hai cổng 5273, 5280 và API giả lập. Cài trước với `npm --prefix tests/e2e ci` và `(cd tests/e2e && npx playwright install chromium)` |
+| `make check` | Ruff, pytest và build hai app. Chỉ chạy với DB test cô lập qua `TEST_DATABASE_URL` |
 | `make contracts` | Xuất OpenAPI và sinh lại kiểu TypeScript từ contract |
 | `make storage-check` | Thử liệt kê object qua ADC với bucket đã cấu hình |
 | `make dev-functions` | Khởi động HTTP mock tại `127.0.0.1:8081` |
 | `make test-db-down` | Dừng PostgreSQL test |
 
-Đặt `TEST_DATABASE_URL` trỏ đến PostgreSQL test cô lập khi muốn pytest chạy ca readiness với database thật. CI cung cấp database riêng. Alembic đã cấu hình và thư mục versions đang chờ migration nghiệp vụ đầu tiên sau khi schema được duyệt.
+Pytest chỉ dùng `TEST_DATABASE_URL` do tiến trình cung cấp. Thiếu biến thì bỏ qua các test cần DB. URL sai đích làm test thất bại. Chỉ chấp nhận PostgreSQL loopback với tên `veloaxis_test`, không chấp nhận tham số kết nối bổ sung. Hai test migration tạo và xóa DB tạm có tên ngẫu nhiên trên cùng PostgreSQL cô lập, tự bỏ qua nếu user không có CREATEDB. E2E account và voucher dùng lần lượt `ACCOUNT_E2E_DATABASE_URL` và `VOUCHERS_E2E_DATABASE_URL`, tên cố định `veloaxis_account03_e2e_test` và `veloaxis_vouchers04_e2e_test`. Scripts E2E sẽ dọn dữ liệu fixture riêng sau khi chạy Alembic.
 
 Mock functions nhận các command Checkout và Send Mail theo JSON Schema. `POST /mock/payment-events` kiểm tra payload sự kiện đã chuẩn hóa cho phát triển local. Payload trả từ mock có `mock: true`. Mock chỉ chạy trên loopback, lưu phiên trong bộ nhớ và không gọi provider.
 

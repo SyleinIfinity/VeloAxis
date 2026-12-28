@@ -8,3 +8,6 @@ test -x "$release/backend/.venv/bin/uvicorn"
 ln -s "$release" "$root/.rollback-$ref"
 mv -Tf "$root/.rollback-$ref" "$root/current"
 sudo systemctl restart veloaxis-api.service
+if systemctl is-enabled --quiet veloaxis-worker.service; then
+    sudo systemctl restart veloaxis-worker.service
+fi

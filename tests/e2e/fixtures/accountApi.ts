@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import type { components } from "../../../frontend/src/shared/api/generated/schema";
+import type { components } from "../../../frontend/packages/api-client/generated/schema";
 
 export type Address = components["schemas"]["AddressDTO"];
 export type Favorite = components["schemas"]["FavoriteDTO"];

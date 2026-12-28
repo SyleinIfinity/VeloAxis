@@ -37,7 +37,7 @@ AI tham khảo: context 4096, output tối đa 512 token, tối đa 2 vòng côn
 |---|---|
 | NFR-13 | Tiếng Việt, VND, desktop/mobile; hỗ trợ bàn phím, label, focus và tương phản. |
 | NFR-14 | Loading/empty/error rõ; báo lỗi form và giá/tồn thay đổi. |
-| NFR-15 | React chung Customer/Staff/Admin, điều hướng và quyền riêng. |
+| NFR-15 | Storefront và Backoffice có bản build, điều hướng, origin và phiên riêng. Staff và Admin dùng chung Backoffice, FastAPI quyết định quyền. |
 
 ## 5. Bảo trì
 

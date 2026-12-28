@@ -74,6 +74,25 @@ class MailRuntimeTest(TestCase):
                 },
                 "Đang giao hàng",
             ),
+            (
+                "STAFF_INVITATION",
+                {
+                    "invite_url": "https://office.veloaxis.liems.io.vn/staff/activate?token=xyz",
+                    "full_name": "Nguyễn An",
+                    "user_code": "NV-000012",
+                    "expires_minutes": 2880,
+                },
+                "NV-000012",
+            ),
+            (
+                "VOUCHER_GRANTED",
+                {
+                    "voucher_code": "VX-7K9M-2Q8P",
+                    "release_name": "Tri ân khách hàng",
+                    "customer_name": "Khang",
+                },
+                "VX-7K9M-2Q8P",
+            ),
         ]
 
         for event_type, template_data, expected_snippet in cases:

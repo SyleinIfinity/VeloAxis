@@ -57,6 +57,7 @@ blob-report/
 crash.log
 
 # Runtime, DB dumps and editor files
+backend/.local_media/
 *.log
 *.pid
 *.dump
