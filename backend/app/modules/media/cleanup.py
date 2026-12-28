@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
+from itertools import batched
 from uuid import UUID
 
 from sqlalchemy import and_, or_, select, text
@@ -45,6 +46,17 @@ def cleanup_pending(
     """Attempt cleanup outside request transactions; retain failed work for retry."""
     if not storage.bucket or asset_ids == []:
         return
+    batches = [None] if asset_ids is None else batched(dict.fromkeys(asset_ids), limit)
+    for batch in batches:
+        _cleanup_batch(session_factory, storage, batch, limit)
+
+
+def _cleanup_batch(
+    session_factory: Callable[[], Session],
+    storage: MediaStorage,
+    asset_ids: tuple[UUID, ...] | None,
+    limit: int,
+) -> None:
     cutoff = datetime.now(UTC) - ABANDONED_UPLOAD_AGE
     with session_factory() as db:
         statement = (

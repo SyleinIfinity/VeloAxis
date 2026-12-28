@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import text
@@ -39,6 +40,7 @@ class FakeStorage:
         self.deletions: list[ObjectRef] = []
         self.fail_upload = False
         self.fail_delete = False
+        self.failed_keys: set[str] = set()
 
     def upload(self, key: str, data: bytes, content_type: str) -> ObjectRef:
         if self.fail_upload:
@@ -49,7 +51,7 @@ class FakeStorage:
 
     def delete(self, reference: ObjectRef) -> None:
         self.deletions.append(reference)
-        if self.fail_delete:
+        if self.fail_delete or reference.key in self.failed_keys:
             raise StorageUnavailable("Delete interrupted")
         self.objects.pop(reference.key, None)
 
@@ -353,11 +355,12 @@ def _png() -> bytes:
     )
 
 
-def _upload(client, purpose, *, target=None, data=None, mime="image/png"):
+def _upload(client, purpose, *, target=None, data=None, mime="image/png", headers=None):
     return client.post(
         "/api/v1/media",
         data={"purpose": purpose, "target_id": target or ""},
         files={"file": ("fixture.png", _png() if data is None else data, mime)},
+        headers=headers,
     )
 
 
@@ -530,3 +533,314 @@ def test_cleanup_recovers_old_uploads_without_removing_linked_images(api):
         assert db.get(MediaAsset, old_ready).status == "DELETED"
         assert db.get(MediaAsset, old_pending).status == "DELETED"
     assert {reference.generation for reference in storage.deletions} == {"42", None}
+
+
+@pytest.mark.parametrize(
+    ("origin", "sessions", "expected"),
+    [
+        ("http://localhost:5173", "customer", "customer"),
+        ("http://localhost:5180", "internal", "internal"),
+        ("http://localhost:5173", "both", "customer"),
+        ("http://localhost:5180", "both", "internal"),
+        ("http://localhost:5173", "internal", 401),
+        ("http://localhost:5180", "customer", 401),
+        (None, "both", 403),
+        ("https://untrusted.example.test", "both", 403),
+    ],
+)
+def test_avatar_owner_follows_validated_app_origin(api, origin, sessions, expected):
+    client, engine, storage, _, signer, first, _, admin_id, customer_id = api
+    if sessions in {"both", "customer"}:
+        client.cookies.set("veloaxis_session", first)
+    if sessions in {"both", "internal"}:
+        client.cookies.set("veloaxis_internal_session", signer)
+    result = _upload(client, "AVATAR", headers={"Origin": origin} if origin else None)
+    if isinstance(expected, int):
+        assert result.status_code == expected, result.text
+        assert not storage.objects
+        return
+    assert result.status_code == 201, result.text
+    with Session(engine) as db:
+        asset = db.get(MediaAsset, UUID(result.json()["id"]))
+        assert (asset.customer_id, asset.internal_account_id) == (
+            (customer_id, None) if expected == "customer" else (None, admin_id)
+        )
+
+
+def test_brand_logo_upload_before_create_and_failed_claim(api):
+    client, engine, storage, tag, signer, *_ = api
+    client.cookies.set("veloaxis_internal_session", signer)
+    assert _upload(client, "BRAND", target="missing").status_code == 422
+    logo = _upload(client, "BRAND")
+    assert logo.status_code == 201, logo.text
+    asset_id = UUID(logo.json()["id"])
+    assert logo.json()["target_id"] is None
+    brand_name = f"Brand {tag}"
+    assert client.post(ADMIN + "/brands", json={"name": brand_name}).status_code == 422
+    created = client.post(
+        ADMIN + "/brands", json={"name": brand_name, "logo_asset_id": str(asset_id)}
+    )
+    assert created.status_code == 201, created.text
+    brand_id = created.json()["id"]
+    with Session(engine) as db:
+        assert db.get(MediaAsset, asset_id).target_id == brand_id
+
+    wrong = client.post(
+        ADMIN + "/brands",
+        json={"name": f"Other {tag}", "logo_asset_id": str(asset_id)},
+    )
+    assert wrong.status_code == 422, wrong.text
+    orphan = _upload(client, "BRAND")
+    assert orphan.status_code == 201, orphan.text
+    orphan_id = UUID(orphan.json()["id"])
+    duplicate = client.post(
+        ADMIN + "/brands", json={"name": brand_name, "logo_asset_id": str(orphan_id)}
+    )
+    assert duplicate.status_code == 409, duplicate.text
+    with Session(engine) as db, db.begin():
+        asset = db.get(MediaAsset, orphan_id)
+        assert (asset.target_id, asset.status) == (None, "READY")
+        asset.updated_at -= timedelta(days=2)
+    cleanup_pending(lambda: Session(engine), storage)
+    with Session(engine) as db:
+        assert db.get(MediaAsset, orphan_id).status == "DELETED"
+        assert db.get(MediaAsset, asset_id).status == "READY"
+
+
+@pytest.mark.parametrize(("count", "has_failure"), [(26, False), (50, True)])
+def test_replacing_gallery_cleans_every_detached_asset(api, count, has_failure):
+    client, engine, storage, tag, signer, *_ = api
+    client.cookies.set("veloaxis_internal_session", signer)
+    product = _product(client, f"Gallery {tag}", "BIKE")
+    uploads = [_upload(client, "PRODUCT", target=product["id"]) for _ in range(count)]
+    assert all(upload.status_code == 201 for upload in uploads)
+    assets = [UUID(upload.json()["id"]) for upload in uploads]
+    attached = _attach(client, product, assets)
+    assert attached.status_code == 200, attached.text
+    with Session(engine) as db:
+        if has_failure:
+            storage.failed_keys.add(db.get(MediaAsset, assets[0]).object_key)
+    detached = _attach(client, attached.json(), [])
+    assert detached.status_code == 200, detached.text
+    assert len(storage.deletions) == count
+    with Session(engine) as db:
+        statuses = [db.get(MediaAsset, asset_id).status for asset_id in assets]
+    assert statuses == ["DELETE_PENDING" if has_failure else "DELETED"] + [
+        "DELETED"
+    ] * (count - 1)
+    if has_failure:
+        storage.failed_keys.clear()
+        cleanup_pending(lambda: Session(engine), storage, assets)
+    assert not storage.objects
+
+
+def test_gallery_order_defaults_and_explicit_duplicates(api):
+    client, _, _, tag, signer, *_ = api
+    client.cookies.set("veloaxis_internal_session", signer)
+    product = _product(client, f"Order gallery {tag}", "BIKE")
+    path = f"{ADMIN}/products/{product['id']}/images"
+    ids = [
+        _upload(client, "PRODUCT", target=product["id"]).json()["id"] for _ in range(3)
+    ]
+    added = client.put(
+        path,
+        json={
+            "version": product["version"],
+            "images": [
+                {"asset_id": ids[0]},
+                {"asset_id": ids[1]},
+                {"asset_id": ids[2], "sort_order": 1},
+            ],
+        },
+    )
+    assert added.status_code == 200, added.text
+    product = added.json()
+    assert [
+        (image["asset_id"], image["sort_order"]) for image in product["images"]
+    ] == list(zip((ids[0], ids[2], ids[1]), (0, 1, 2), strict=True))
+    failed = client.put(
+        path,
+        json={
+            "version": product["version"],
+            "images": [{"asset_id": asset, "sort_order": 7} for asset in ids[:2]],
+        },
+    )
+    assert failed.status_code == 422
+    assert failed.json()["details"][0]["loc"] == ["body", "images", 1, "sort_order"]
+    saved = client.get(path.removesuffix("/images")).json()
+    assert saved["images"] == product["images"]
+    assert saved["version"] == product["version"]
+
+
+def test_sku_fallback_excludes_other_variants_primary_image(api):
+    client, engine, _, tag, signer, *_ = api
+    client.cookies.set("veloaxis_internal_session", signer)
+    category = _category(client, f"Bike {tag}", "BIKE")
+    created = client.post(
+        ADMIN + "/products",
+        json={
+            "name": f"Paint {tag}",
+            "kind": "BIKE",
+            "description": "Paint colors",
+            "category_id": category["id"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    product = created.json()
+    path = f"{ADMIN}/products/{product['id']}"
+    variants = [
+        client.post(
+            path + "/variants",
+            json={
+                "sku": f"{color}-{tag}",
+                "color": color,
+                "list_price": 100000,
+            },
+        )
+        for color in ("red", "blue")
+    ]
+    assert all(variant.status_code == 201 for variant in variants)
+    red, blue = [variant.json()["id"] for variant in variants]
+    red_image, shared = [
+        _upload(client, "PRODUCT", target=product["id"]).json()["id"] for _ in range(2)
+    ]
+    red_link = {"asset_id": red_image, "variant_id": red, "is_primary": True}
+    attached = client.put(
+        path + "/images",
+        json={
+            "version": product["version"],
+            "images": [red_link, {"asset_id": shared}],
+        },
+    )
+    assert attached.status_code == 200, attached.text
+    published = client.post(
+        path + "/publish", json={"version": attached.json()["version"]}
+    )
+    assert published.status_code == 200, published.text
+
+    for expected_image in (shared, None):
+        if expected_image is None:
+            changed = client.put(
+                path + "/images",
+                json={
+                    "version": published.json()["version"],
+                    "images": [red_link],
+                },
+            )
+            assert changed.status_code == 200, changed.text
+        expected_url = (
+            f"/api/v1/media/{expected_image}/url?redirect=true"
+            if expected_image
+            else ""
+        )
+        listing = client.get(
+            "/api/v1/products", params={"q": tag, "color": "blue"}
+        ).json()["items"][0]
+        detail = client.get(f"/api/v1/products/{product['slug']}").json()
+        assert listing["primary_image"] == expected_url
+        assert listing["variants"][0]["image"] == expected_url
+        details_by_id = {
+            variant["id"]: variant["image"] for variant in detail["variants"]
+        }
+        assert details_by_id == {
+            red: f"/api/v1/media/{red_image}/url?redirect=true",
+            blue: expected_url,
+        }
+        with Session(engine) as db:
+            resolved = get_public_skus(db, [red, blue])
+            assert resolved[red].image_asset_id == UUID(red_image)
+            assert resolved[blue].image_asset_id == (
+                UUID(expected_image) if expected_image else None
+            )
+
+
+@pytest.mark.parametrize("purpose", ["BRAND", "CATEGORY"])
+def test_taxonomy_cleanup_after_commit_keeps_shared_and_retries(
+    api, purpose, monkeypatch
+):
+    client, engine, storage, tag, signer, *_ = api
+    client.cookies.set("veloaxis_internal_session", signer)
+    table, field = (
+        ("brands", "logo_asset_id") if purpose == "BRAND" else ("categories", "cover")
+    )
+    base = f"{ADMIN}/{table}"
+    if purpose == "BRAND":
+        original = _upload(client, purpose).json()["id"]
+        first = client.post(base, json={"name": f"First {tag}", field: original}).json()
+        other_logo = _upload(client, purpose).json()["id"]
+        second = client.post(
+            base, json={"name": f"Other {tag}", field: other_logo}
+        ).json()
+        # Existing shared logo references must survive a replacement.
+        with Session(engine) as db, db.begin():
+            db.execute(
+                text("UPDATE brands SET logo_asset_id=:asset WHERE id=:id"),
+                {
+                    "asset": original,
+                    "id": second["id"],
+                },
+            )
+        candidate = _upload(client, purpose, target=first["id"]).json()["id"]
+        next_second = _upload(client, purpose, target=second["id"]).json()["id"]
+    else:
+        first = _category(client, f"First {tag}", "BIKE")
+        second = _category(client, f"Other {tag}", "BIKE")
+        original = _upload(client, purpose, target=first["id"]).json()["id"]
+        first = client.patch(
+            f"{base}/{first['id']}", json={"version": first["version"], field: original}
+        ).json()
+        second = client.patch(
+            f"{base}/{second['id']}",
+            json={"version": second["version"], field: original},
+        ).json()
+        candidate = _upload(client, purpose, target=first["id"]).json()["id"]
+        next_second = None
+
+    if purpose == "BRAND":
+        wrong = client.patch(
+            f"{base}/{second['id']}",
+            json={"version": second["version"], field: candidate},
+        )
+        assert wrong.status_code == 422, wrong.text
+    failed = client.patch(
+        f"{base}/{first['id']}",
+        json={
+            "version": first["version"],
+            "slug": second["slug"],
+            field: candidate,
+        },
+    )
+    assert failed.status_code == 409, failed.text
+    assert not storage.deletions
+    with Session(engine) as db:
+        assert db.get(MediaAsset, UUID(original)).status == "READY"
+    updated = client.patch(
+        f"{base}/{first['id']}", json={"version": first["version"], field: candidate}
+    )
+    assert updated.status_code == 200, updated.text
+    assert not storage.deletions
+
+    def fail_audit(*args, **kwargs):
+        raise HTTPException(503, "fixture audit write failed")
+
+    second_path = f"{base}/{second['id']}"
+    replacement = {"version": second["version"], field: next_second}
+    with monkeypatch.context() as patch:
+        patch.setattr("app.modules.catalog.service.record_audit", fail_audit)
+        failed = client.patch(second_path, json=replacement)
+    assert failed.status_code == 503, failed.text
+    assert not storage.deletions
+    with Session(engine) as db:
+        assert db.get(MediaAsset, UUID(original)).status == "READY"
+
+    storage.fail_delete = True
+    updated = client.patch(second_path, json=replacement)
+    assert updated.status_code == 200, updated.text
+    assert len(storage.deletions) == 1
+    with Session(engine) as db:
+        assert db.get(MediaAsset, UUID(original)).status == "DELETE_PENDING"
+    storage.fail_delete = False
+    cleanup_pending(lambda: Session(engine), storage, [UUID(original)])
+    assert len(storage.deletions) == 2
+    with Session(engine) as db:
+        assert db.get(MediaAsset, UUID(original)).status == "DELETED"

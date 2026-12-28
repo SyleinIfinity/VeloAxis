@@ -155,11 +155,7 @@ def image_for_variant(images: list[Row], variant_id: str) -> Row | None:
     if matching:
         return min(matching, key=lambda image: (image["sort_order"], image["asset_id"]))
     return next(
-        (
-            image
-            for image in images
-            if image["is_primary"] or image["variant_id"] is None
-        ),
+        (image for image in images if image["variant_id"] is None),
         None,
     )
 

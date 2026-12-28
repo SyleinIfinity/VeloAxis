@@ -48,10 +48,12 @@ Toàn bộ **111 thao tác API** (**109 đường dẫn OpenAPI** + `POST /inter
 | DELETE /me/social/{provider} | Session + CSRF | → UserMe. Từ chối gỡ cách đăng nhập cuối cùng (400). |
 | POST /me/password/send-otp | Session + CSRF | Gửi OTP đến email đã xác minh. |
 | POST /me/password | Session + CSRF | otp_code, new_password, confirm_password → UserMe. Khi đã có mật khẩu cần current_password, khi đặt lần đầu có thể chọn new_username. Thu hồi các phiên khác. |
-| POST /media | Session + CSRF | Multipart gồm file, purpose và target_id. Admin dùng ID danh mục, hãng, sản phẩm hoặc SKU. Avatar lấy chủ sở hữu từ phiên. → 201 MediaDTO |
+| POST /media | Session + CSRF | Multipart gồm file, purpose và target_id. Tạo hãng mới dùng `BRAND` và bỏ trống target_id. Avatar chọn phiên theo Origin đã được cho phép. → 201 MediaDTO |
 | PATCH /me/avatar | Session | asset_id hoặc null → UserMe |
 | GET /media/{id}/url | Public hoặc session | → id, url, expires_at; `redirect=true` trả 307 |
 | GET /media/{id}/raw | Public hoặc session | → 307 tới URL GCS đã ký hoặc 200 với ảnh cũ phục vụ từ tệp |
+
+Khi tải avatar, Origin Storefront yêu cầu phiên khách hàng và Origin Backoffice yêu cầu phiên nội bộ. Nếu Origin không xác định được ứng dụng, yêu cầu chỉ được chấp nhận khi có đúng một phiên hợp lệ. Hai phiên mà thiếu ngữ cảnh phân biệt trả `403`.
 
 [Nhiệm vụ 02 của Bin](../team/mission/02-nguyen-luong-bin.md) bổ sung `has_password` và `linked_providers` (google/facebook) vào UserMe, cho phép full_name null. Giữ id, username, email, email_verified, phone, role, status, avatar_url và default_address. Các thao tác ghi cần phiên ở bảng trên dùng `X-Requested-With: VeloAxis` và kiểm tra Origin. Mã OTP theo email và mục đích có hiệu lực 5 phút, tối đa 5 lần sai. Giãn cách gửi 60 giây, tối đa 5 lượt mỗi giờ. Mã mới thay mã cũ.
 
@@ -128,8 +130,8 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 | GET /products/{slug} | Public | → ProductDetail và danh sách SKU hiển thị. Ẩn hoặc không tồn tại trả 404 |
 | GET/POST /admin/categories | Admin | List/create |
 | PATCH /admin/categories/{id} | Admin | Tên, slug, parent, cover, active |
-| GET/POST /admin/brands | Admin | List/create |
-| PATCH /admin/brands/{id} | Admin | Tên, logo, active |
+| GET/POST /admin/brands | Admin | Danh sách hoặc tạo hãng với `logo_asset_id` bắt buộc. Tải logo BRAND trước rồi dùng ID ảnh trả về. |
+| PATCH /admin/brands/{id} | Admin | Tên, logo, active. Có thể tải logo mới với `target_id` là ID hãng. |
 | GET/POST /admin/products | Admin | GET lọc q (tên/SKU), kind, status, category_id, brand_id, page, page_size. POST kind, name, thông tin tùy chọn → 201 nháp có id, version |
 | GET/PATCH /admin/products/{id} | Admin | Detail/update, version bắt buộc |
 | POST /admin/products/{id}/variants | Admin | SKU, option, specs, giá |
@@ -139,6 +141,8 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 | POST /admin/products/{id}/hide | Admin | → ProductDetail |
 | POST /admin/products/{id}/discontinue | Admin | → ProductDetail |
 | POST /admin/variants/{id}/stock-adjustments | Admin | delta_on_hand, reason, idempotency key → InventoryDTO |
+
+Khi bỏ trống `sort_order`, API dùng vị trí bắt đầu từ 0 hoặc số trống kế tiếp, ưu tiên giữ các thứ tự đã nhập. Thứ tự nhập trùng trả `422` tại `details[].loc` dạng `["body", "images", chỉ_số, "sort_order"]` và giữ gallery cũ.
 
 `ProductSummary` gồm id, slug, name, kind, brand, primary_image, price_min/max theo giá niêm yết các SKU khớp, in_stock, matched_variant_ids, has_voucher. `ProductDetail` thêm description, specs, images và variants [{id,sku,color,size,options,specs,list_price,in_stock,public_release_ids}]. Chỉ đợt công khai đang nhận mới ảnh hưởng bộ lọc voucher. Giá, màu, size, tồn và voucher phải khớp cùng SKU. Admin DTO thêm tồn on_hand/reserved/available, nguồn, status, version. Public không lộ tồn chính xác, SKU ẩn, thông tin nội bộ hoặc lượt tặng riêng.
 

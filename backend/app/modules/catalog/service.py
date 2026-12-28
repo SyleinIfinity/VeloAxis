@@ -7,7 +7,7 @@ import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import text
@@ -160,7 +160,7 @@ def save_category(
     payload: s.CategoryCreate | s.CategoryPatch,
     actor: InternalAccount,
     key: str | None = None,
-) -> Row:
+) -> tuple[Row, list[UUID]]:
     with transaction(db):
         db.execute(text("LOCK TABLE categories IN SHARE ROW EXCLUSIVE MODE"))
         old = require_row(db, "categories", key, lock=True) if key is not None else {}
@@ -202,8 +202,10 @@ def save_category(
             if new_cover:
                 media_service.lock_catalog_asset(db, new_cover, "CATEGORY")
         saved = repo.write(db, "categories", data, key)
-        if previous_cover and previous_cover != new_cover:
-            media_service.queue_unreferenced(db, [previous_cover])
+        detached = (
+            [previous_cover] if previous_cover and previous_cover != new_cover else []
+        )
+        queued = media_service.queue_unreferenced(db, detached)
         record_audit(
             db,
             actor_type="INTERNAL",
@@ -214,7 +216,7 @@ def save_category(
             entity_id=saved["id"],
             changes={"category_code": saved["category_code"], "slug": saved["slug"]},
         )
-        return repo.taxonomy(db, "categories", public=False, key=saved["id"])[0]
+        return repo.taxonomy(db, "categories", public=False, key=saved["id"])[0], queued
 
 
 def save_brand(
@@ -222,7 +224,7 @@ def save_brand(
     payload: s.BrandCreate | s.BrandPatch,
     actor: InternalAccount,
     key: str | None = None,
-) -> Row:
+) -> tuple[Row, list[UUID]]:
     with transaction(db):
         old = require_row(db, "brands", key, lock=True) if key is not None else {}
         data = (
@@ -234,6 +236,7 @@ def save_brand(
         if key is None:
             data["slug"] = data.get("slug") or _slugify(data["name"])
             data["brand_code"] = next_brand_code(db)
+            data["id"] = str(uuid4())
         elif "slug" in data and data["slug"] is None:
             raise HTTPException(422, "Trường slug không được để trống.")
         previous_logo = old.get("logo_asset_id")
@@ -243,10 +246,17 @@ def save_brand(
                 db, {asset for asset in (previous_logo, new_logo) if asset}
             )
             if new_logo:
-                media_service.lock_catalog_asset(db, new_logo, "BRAND")
+                media_service.bind_brand_logo(
+                    db,
+                    new_logo,
+                    brand_id=key if key is not None else data["id"],
+                    uploader_id=actor.id,
+                )
         saved = repo.write(db, "brands", data, key)
-        if previous_logo and previous_logo != new_logo:
-            media_service.queue_unreferenced(db, [previous_logo])
+        detached = (
+            [previous_logo] if previous_logo and previous_logo != new_logo else []
+        )
+        queued = media_service.queue_unreferenced(db, detached)
         record_audit(
             db,
             actor_type="INTERNAL",
@@ -257,7 +267,7 @@ def save_brand(
             entity_id=saved["id"],
             changes={"brand_code": saved["brand_code"], "slug": saved["slug"]},
         )
-        return repo.taxonomy(db, "brands", public=False, key=saved["id"])[0]
+        return repo.taxonomy(db, "brands", public=False, key=saved["id"])[0], queued
 
 
 def admin_product(db: Session, key: str) -> Row:

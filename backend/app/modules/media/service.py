@@ -65,6 +65,8 @@ def prepare_upload(
     internal: InternalAccount | None,
 ) -> UploadPlan:
     if purpose == "AVATAR":
+        if customer and internal:
+            raise HTTPException(403, "Không xác định được phiên dùng để tải avatar.")
         if customer:
             return prepare_private_upload(
                 db,
@@ -93,7 +95,10 @@ def prepare_upload(
         "CATEGORY": "SELECT id FROM categories WHERE id=:target",
         "BRAND": "SELECT id FROM brands WHERE id=:target",
     }
-    object_owner = db.scalar(text(target_queries[purpose]), {"target": target_id})
+    if purpose == "BRAND" and target_id is None:
+        object_owner = "pending"
+    else:
+        object_owner = db.scalar(text(target_queries[purpose]), {"target": target_id})
     if object_owner is None:
         raise HTTPException(422, "Chọn đối tượng catalog hợp lệ trước khi tải ảnh.")
     return _prepare(
@@ -207,6 +212,25 @@ def lock_catalog_asset(db: Session, asset_id: UUID, purpose: str) -> MediaAsset:
     ):
         raise HTTPException(422, "Ảnh không hợp lệ hoặc chưa sẵn sàng.")
     return asset
+
+
+def bind_brand_logo(
+    db: Session, asset_id: UUID, *, brand_id: str, uploader_id: UUID
+) -> None:
+    """Claim an unassigned brand upload or verify its existing brand target."""
+    asset = lock_catalog_asset(db, asset_id, "BRAND")
+    if asset.target_id == brand_id:
+        return
+    if (
+        asset.target_id is not None
+        or asset.internal_account_id != uploader_id
+        or not asset.object_key.startswith("brands/pending/")
+        or has_references(db, asset.id)
+    ):
+        raise HTTPException(422, "Logo chưa được cấp cho thương hiệu này.")
+    asset.target_id = brand_id
+    asset.updated_at = datetime.now(UTC)
+    db.flush()
 
 
 def lock_assets(db: Session, asset_ids: set[UUID]) -> None:

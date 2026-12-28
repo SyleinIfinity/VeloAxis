@@ -73,7 +73,9 @@ def upload_media(
     storage: Storage,
     file: UploadFile = File(...),
     purpose: str = Form(default="PRODUCT"),
-    target_id: str | None = Form(default=None),
+    target_id: str | None = Form(
+        default=None, description="ID đích catalog. Bỏ trống khi tải logo cho hãng mới."
+    ),
     customer: Customer | None = Depends(get_optional_customer),
     internal: InternalAccount | None = Depends(get_optional_internal),
     db: Session = Depends(get_db),
@@ -88,8 +90,17 @@ def upload_media(
             raise HTTPException(401, "Vui lòng đăng nhập quản trị nội bộ.")
         if internal.role_code != "ADMIN":
             raise HTTPException(403, "Chỉ Admin mới được tải ảnh catalog.")
-    elif customer is None and internal is None:
-        raise HTTPException(401, "Vui lòng đăng nhập trước khi tải ảnh đại diện.")
+    else:
+        origin = request.headers.get("origin")
+        settings = request.app.state.settings
+        office = origin in settings.office_origins()
+        storefront = origin in settings.allowed_web_origins()
+        if office and not storefront:
+            customer = None
+        elif storefront and not office:
+            internal = None
+        if customer is None and internal is None:
+            raise HTTPException(401, "Vui lòng đăng nhập trước khi tải ảnh đại diện.")
 
     data, metadata = validate_image(file.file)
     try:

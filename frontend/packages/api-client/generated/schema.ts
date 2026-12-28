@@ -2140,7 +2140,10 @@ export interface components {
              * @default PRODUCT
              */
             purpose: string;
-            /** Target Id */
+            /**
+             * Target Id
+             * @description ID đích catalog. Bỏ trống khi tải logo cho hãng mới.
+             */
             target_id?: string | null;
         };
         /** Brand */
@@ -2703,9 +2706,9 @@ export interface components {
             is_primary: boolean;
             /**
              * Sort Order
-             * @default 0
+             * @description Nếu bỏ trống, dùng vị trí bắt đầu từ 0 hoặc số trống kế tiếp.
              */
-            sort_order: number;
+            sort_order?: number;
             /** Variant Id */
             variant_id?: string | null;
         };

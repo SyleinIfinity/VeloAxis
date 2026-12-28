@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import (
     APIRouter,
@@ -35,9 +36,24 @@ admin = APIRouter(
 )
 DB = Annotated[Session, Depends(get_db)]
 Admin = Annotated[InternalAccount, Depends(require_admin)]
+Storage = Annotated[MediaStorage, Depends(get_storage)]
 write = [Depends(customer_mutation)]
 
 __all__ = ["router"]
+
+
+def _cleanup_after_commit(
+    result: tuple[dict, list[UUID]],
+    request: Request,
+    background: BackgroundTasks,
+    storage: MediaStorage,
+) -> dict:
+    row, queued = result
+    if queued:
+        background.add_task(
+            cleanup_pending, request.app.state.database_session, storage, queued
+        )
+    return row
 
 
 @router.get("/categories", response_model=list[s.PublicCategory])
@@ -88,12 +104,23 @@ def admin_categories(db: DB) -> list[dict]:
     "/categories", response_model=s.Category, status_code=201, dependencies=write
 )
 def create_category(db: DB, actor: Admin, payload: s.CategoryCreate) -> dict:
-    return service.save_category(db, payload, actor)
+    result, _ = service.save_category(db, payload, actor)
+    return result
 
 
 @admin.patch("/categories/{id}", response_model=s.Category, dependencies=write)
-def update_category(db: DB, actor: Admin, id: str, payload: s.CategoryPatch) -> dict:
-    return service.save_category(db, payload, actor, id)
+def update_category(
+    db: DB,
+    actor: Admin,
+    id: str,
+    payload: s.CategoryPatch,
+    request: Request,
+    background: BackgroundTasks,
+    storage: Storage,
+) -> dict:
+    return _cleanup_after_commit(
+        service.save_category(db, payload, actor, id), request, background, storage
+    )
 
 
 @admin.get("/brands", response_model=list[s.Brand])
@@ -103,12 +130,23 @@ def admin_brands(db: DB) -> list[dict]:
 
 @admin.post("/brands", response_model=s.Brand, status_code=201, dependencies=write)
 def create_brand(db: DB, actor: Admin, payload: s.BrandCreate) -> dict:
-    return service.save_brand(db, payload, actor)
+    result, _ = service.save_brand(db, payload, actor)
+    return result
 
 
 @admin.patch("/brands/{id}", response_model=s.Brand, dependencies=write)
-def update_brand(db: DB, actor: Admin, id: str, payload: s.BrandPatch) -> dict:
-    return service.save_brand(db, payload, actor, id)
+def update_brand(
+    db: DB,
+    actor: Admin,
+    id: str,
+    payload: s.BrandPatch,
+    request: Request,
+    background: BackgroundTasks,
+    storage: Storage,
+) -> dict:
+    return _cleanup_after_commit(
+        service.save_brand(db, payload, actor, id), request, background, storage
+    )
 
 
 @admin.get("/products", response_model=s.AdminPage)
@@ -193,14 +231,11 @@ def replace_images(
     payload: s.ReplaceImages,
     request: Request,
     background: BackgroundTasks,
-    storage: Annotated[MediaStorage, Depends(get_storage)],
+    storage: Storage,
 ) -> dict:
-    result, queued = service.replace_images(db, id, payload, actor)
-    if queued:
-        background.add_task(
-            cleanup_pending, request.app.state.database_session, storage, queued
-        )
-    return result
+    return _cleanup_after_commit(
+        service.replace_images(db, id, payload, actor), request, background, storage
+    )
 
 
 router.include_router(admin)
