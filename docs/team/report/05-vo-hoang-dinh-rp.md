@@ -76,20 +76,29 @@ Chưa kiểm chứng email thực vào Gmail/Mailtrap, webhook COD/nguồn giao 
 
 ### Cloud SQL theo quyền trong request changes
 
-- Hai lần đầu khi xử lý review bị timeout. Lượt kiểm tra lại ngày 28/12: DNS phân giải được và TCP tới endpoint cấu hình đã thông. Các probe SQL nạp cấu hình backend qua Settings và ép `default_transaction_read_only=on`, connect/statement/lock timeout; không in hoặc sao chép DSN, secret, host hay dữ liệu cá nhân.
-- **Blocker hiện tại: thiếu CA xác minh TLS.** Cấu hình đang dùng `sslmode=verify-ca`, không chỉ định CA riêng; libpq không tìm thấy file CA mặc định trên máy Windows. Probe trả OperationalError, không có SQLSTATE, được phân loại `missing_or_unreadable_server_ca`. Chưa vượt qua TLS để kiểm chứng tài khoản/quyền DB; không kết luận rằng mật khẩu hoặc quyền DB đang sai. Chưa chạy được truy vấn schema/revision hay đối chiếu dữ liệu trên `veloaxis_lab`; không suy revision thực tế từ local/tài liệu.
-- **Chưa chạy** migration 0011 → 0012, seed, test ghi hoặc worker trên Cloud SQL. Chưa được cung cấp tên DB thử riêng đã được cấp. TCP hiện đã thông nên chưa có bằng chứng cần mở thêm mạng; không tự sửa Authorized networks/IAM hoặc hạ sslmode để vượt qua lỗi CA.
-- Không sửa `scripts/isolated_db.py` hoặc guard loopback/tên DB của bộ test local/CI. Dữ liệu test và các ca đã đạt ở trên đều thuộc PostgreSQL local cô lập, không phải Cloud SQL. Không gửi email thật.
-- **Chưa kết luận đáp ứng toàn bộ review** khi kiểm thử Cloud SQL còn bị chặn. Cần chạy lại phần đọc trên DB chung và migration/các ca ghi trên DB thử riêng sau khi Khánh cấp kết nối, rồi leader review lại.
+Lượt đọc sau khi người dùng cung cấp CA và [phản hồi tiếp của leader](https://github.com/SyleinIfinity/VeloAxis/pull/29#pullrequestreview-6529980355):
+
+| Kiểm tra trực tiếp Cloud SQL | Kết quả thực tế |
+|---|---|
+| CA/TLS | Đặt CA đã nhận tại `secret/server-ca.pem` được Git ignore, chỉ đặt PGSSLROOTCERT trong tiến trình kiểm tra; giữ `sslmode=verify-ca`. Kết nối **SSL=true, TLSv1.3, 256 bit** |
+| Biên an toàn | Đích xác nhận là `veloaxis_lab`, `transaction_read_only=on`; timeout kết nối/truy vấn/khóa. Không in hoặc lưu DSN, host, chứng chỉ, thông tin đăng nhập hay dữ liệu cá nhân trong Git/PR |
+| Revision/schema | **0011_erd_v7; 42 bảng, 464 cột, 83 FK**. Chưa có customer_notifications, đúng baseline trước migration 0012 |
+| Đối chiếu ORM ở PR head | Chỉ hai khác biệt mong đợi: thêm bảng customer_notifications và index customer_notifications_customer_created_idx. Đây là kết quả autogenerate compare chỉ đọc, không thực thi DDL |
+| Quyền tài khoản được cấp | CONNECT vào DB=true, USAGE public=true; SELECT=true với alembic_version, voucher_releases, customer_vouchers, voucher_recipients, voucher_redemptions, email_outbox, email_attempts, orders, customers |
+| Đối chiếu dữ liệu tổng hợp | 0 đợt lệch issued_count với số ví thực tế; 0 ví mồ côi khách/đợt; 0 redemption lệch chủ ví/đơn; 0 thư voucher mồ côi. Chỉ đọc số tổng hợp, không xuất hàng dữ liệu cá nhân; kết quả này không thay thế kiểm thử ghi |
+| DB thử riêng | Leader xác nhận **chưa được cấp**; truy vấn danh mục cũng chưa thấy DB ứng dụng khác ngoài DB dùng chung và các DB hệ thống. Không tự tạo DB hoặc suy tên đích thử |
+| Migration/test ghi/worker | **Chưa chạy trên Cloud SQL**, tiếp tục chờ Khánh xác nhận DB riêng theo review. Không chạy migration/seed/reset/worker thử trên veloaxis_lab, không gửi email thật |
+
+Hai lần timeout và lỗi CA ở các lượt trước đã được phân biệt: mạng TCP đã thông; dùng CA được cung cấp đã khắc phục lỗi TLS và xác nhận được quyền đọc như trên. Không cần yêu cầu thêm quyền đọc trên các bảng đã kiểm tra. Không đổi .env, IAM, Authorized networks hoặc hạ TLS. Giữ nguyên guard loopback/tên DB của bộ test local/CI.
+
+Phần đọc Cloud SQL đã hoàn tất và sẵn sàng review lại. Các ca migration 0011 → 0012, retry/worker ghi dữ liệu trên Cloud SQL vẫn chưa được nghiệm thu vì DB thử riêng chưa cấp; các ca tương ứng chỉ có kết quả local/CI. Không tự coi việc đọc thành công là phép nâng cấp DB đang phục vụ app.
 
 ## Phối hợp tiếp
 
-- **Khánh / Cloud SQL — cần cấp/xác nhận để mở chặn**:
-  - Cấp CA server hiện hành/chuỗi CA đúng instance (ví dụ server-ca.pem), hướng dẫn cấu hình libpq qua `PGSSLROOTCERT` hoặc `sslrootcert` trong cấu hình backend; giữ `verify-ca` hoặc `verify-full`. Chứng chỉ DBeaver cấu hình riêng không tự áp dụng cho Python/libpq. Không cần đưa giá trị kết nối, secret hay private key lên PR.
-  - Xác nhận tên DB kiểm thử riêng trên cùng instance, baseline `0011_erd_v7` và dữ liệu tổng hợp; cấp CONNECT cùng quyền schema/đối tượng test đủ cho Alembic 0011 → 0012 và DML/REFERENCES cần thiết trong DB này. Không yêu cầu superuser hoặc quyền tạo/xóa DB khác.
-  - Xác nhận role được cấp có CONNECT vào `veloaxis_lab`, USAGE schema và SELECT tối thiểu trên alembic_version/các bảng, cột hoặc view được phép đối chiếu chỉ đọc; không cần đọc thông tin xác thực hay dữ liệu cá nhân. Quyền DB chưa kiểm chứng vì TLS chưa thành công.
-  - Nếu chuyển sang Proxy/đường private thay vì kết nối hiện tại, Khánh cung cấp hướng dẫn qua kênh nội bộ và xác nhận Cloud SQL Client/đường VPN phù hợp; chỉ cần khi chọn cách đó, không yêu cầu thêm IAM cho đường trực tiếp đã thông TCP.
-  - Sau khi cấp CA + DB thử, Định kiểm tra lại schema/revision trên DB chung chỉ đọc, thử migration và các ca ghi với fake mail trên DB thử riêng, ghi kết quả riêng với local/CI rồi bàn giao leader review. Blocker Cloud SQL chưa được thay bằng kết quả local.
+- **Khánh / Cloud SQL — phần còn cần cấp/xác nhận**:
+  - CA và quyền đọc hiện đã hoạt động; chỉ cần tiếp tục dùng CA hiện hành qua PGSSLROOTCERT trong đúng tiến trình Python/libpq, không đưa CA/credential vào frontend hoặc Git.
+  - Cấp/xác nhận **tên DB thử riêng trên cùng instance**, baseline `0011_erd_v7` và dữ liệu tổng hợp; role có CONNECT cùng quyền schema/đối tượng test đủ cho Alembic 0011 → 0012, DML/REFERENCES cần thiết trong DB đó. Không cần superuser hoặc quyền ghi veloaxis_lab.
+  - Leader đã nêu DB thử riêng chưa cấp; không tự dùng veloaxis_lab thay thế. Sau khi có DB riêng, Định kiểm tra đích trước khi chạy migration/các ca ghi với fake mail, rồi bổ sung kết quả riêng với local/CI và yêu cầu review tiếp.
 
 - **Bin**: ghép `enqueue_order_business_event` sau khi ghi sự kiện giao thất bại/thu đủ COD đã xác minh bền vững, cùng Session và trước commit; source ID do server lấy từ sự kiện, không từ client. Ghép `delivery_status_for_order` sau kiểm tra quyền đơn; không mở sender riêng. ERD v7 chưa có ledger giao thất bại/thu COD chuyên biệt, cần Bin/leader chốt nguồn bằng chứng. Không coi helper local là luồng COD đã hoàn tất.
 - **Dương**: review route Staff được giao và duy trì revoke Staff thu hồi assignment đang có trong `staff/service.py`; ghép giao diện inbox/badge/read hoặc lịch sử email khi được giao. Hai API inbox và dữ liệu backend đã sẵn sàng; không thêm màn hình ngoài phạm vi Task 05.
