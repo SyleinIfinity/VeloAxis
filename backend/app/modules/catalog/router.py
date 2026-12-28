@@ -1,3 +1,7 @@
+"""Catalog public & admin router (categories, brands, products, variants, images)."""
+
+from __future__ import annotations
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -5,19 +9,24 @@ from sqlalchemy.orm import Session
 
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_optional_user, require_admin
+from app.modules.auth.dependencies import (
+    get_optional_customer,
+    require_admin,
+)
 from app.modules.catalog import repository as repo
 from app.modules.catalog import schemas as s
 from app.modules.catalog import service
-from app.modules.users.models import User, user_role
+from app.modules.users.models import Customer, InternalAccount
 
 router = APIRouter(prefix="/api/v1", tags=["catalog"])
 admin = APIRouter(
     prefix="/admin", tags=["admin-catalog"], dependencies=[Depends(require_admin)]
 )
 DB = Annotated[Session, Depends(get_db)]
-Admin = Annotated[User, Depends(require_admin)]
+Admin = Annotated[InternalAccount, Depends(require_admin)]
 write = [Depends(customer_mutation)]
+
+__all__ = ["router"]
 
 
 @router.get("/categories", response_model=list[s.PublicCategory])
@@ -35,10 +44,10 @@ def products(
     db: DB,
     filters: Annotated[s.CatalogQuery, Query()],
     response: Response,
-    user: User | None = Depends(get_optional_user),
+    customer: Customer | None = Depends(get_optional_customer),
 ) -> dict:
     response.headers["Cache-Control"] = "private, no-store"
-    customer_id = user.id if user and user_role(user) == "CUSTOMER" else None
+    customer_id = customer.id if customer else None
     return service.public_catalog(db, filters, customer_id=customer_id)
 
 
@@ -67,13 +76,13 @@ def admin_categories(db: DB) -> list[dict]:
 @admin.post(
     "/categories", response_model=s.Category, status_code=201, dependencies=write
 )
-def create_category(db: DB, payload: s.CategoryCreate) -> dict:
-    return service.save_category(db, payload)
+def create_category(db: DB, actor: Admin, payload: s.CategoryCreate) -> dict:
+    return service.save_category(db, payload, actor)
 
 
 @admin.patch("/categories/{id}", response_model=s.Category, dependencies=write)
-def update_category(db: DB, id: str, payload: s.CategoryPatch) -> dict:
-    return service.save_category(db, payload, id)
+def update_category(db: DB, actor: Admin, id: str, payload: s.CategoryPatch) -> dict:
+    return service.save_category(db, payload, actor, id)
 
 
 @admin.get("/brands", response_model=list[s.Brand])
@@ -82,13 +91,13 @@ def admin_brands(db: DB) -> list[dict]:
 
 
 @admin.post("/brands", response_model=s.Brand, status_code=201, dependencies=write)
-def create_brand(db: DB, payload: s.BrandCreate) -> dict:
-    return service.save_brand(db, payload)
+def create_brand(db: DB, actor: Admin, payload: s.BrandCreate) -> dict:
+    return service.save_brand(db, payload, actor)
 
 
 @admin.patch("/brands/{id}", response_model=s.Brand, dependencies=write)
-def update_brand(db: DB, id: str, payload: s.BrandPatch) -> dict:
-    return service.save_brand(db, payload, id)
+def update_brand(db: DB, actor: Admin, id: str, payload: s.BrandPatch) -> dict:
+    return service.save_brand(db, payload, actor, id)
 
 
 @admin.get("/products", response_model=s.AdminPage)
@@ -104,7 +113,13 @@ def admin_products(
 ) -> dict:
     return repo.admin_products(
         db,
-        dict(q=q, kind=kind, status=status, category_id=category_id, brand_id=brand_id),
+        {
+            "q": q,
+            "kind": kind,
+            "status": status,
+            "category_id": category_id,
+            "brand_id": brand_id,
+        },
         page,
         page_size,
     )
@@ -119,29 +134,29 @@ def admin_product(db: DB, id: str) -> dict:
     "/products", response_model=s.AdminProduct, status_code=201, dependencies=write
 )
 def create_product(db: DB, actor: Admin, payload: s.ProductCreate) -> dict:
-    return service.save_product(db, payload, actor.id)
+    return service.save_product(db, payload, actor)
 
 
 @admin.patch("/products/{id}", response_model=s.AdminProduct, dependencies=write)
 def update_product(db: DB, actor: Admin, id: str, payload: s.ProductPatch) -> dict:
-    return service.save_product(db, payload, actor.id, id)
+    return service.save_product(db, payload, actor, id)
 
 
 @admin.post("/products/{id}/publish", response_model=s.AdminProduct, dependencies=write)
 def publish(db: DB, actor: Admin, id: str, payload: s.Revision) -> dict:
-    return service.set_status(db, id, payload.version, "ACTIVE", actor.id)
+    return service.set_status(db, id, payload.version, "ACTIVE", actor)
 
 
 @admin.post("/products/{id}/hide", response_model=s.AdminProduct, dependencies=write)
 def hide(db: DB, actor: Admin, id: str, payload: s.Revision) -> dict:
-    return service.set_status(db, id, payload.version, "HIDDEN", actor.id)
+    return service.set_status(db, id, payload.version, "HIDDEN", actor)
 
 
 @admin.post(
     "/products/{id}/discontinue", response_model=s.AdminProduct, dependencies=write
 )
 def discontinue(db: DB, actor: Admin, id: str, payload: s.Revision) -> dict:
-    return service.set_status(db, id, payload.version, "DISCONTINUED", actor.id)
+    return service.set_status(db, id, payload.version, "DISCONTINUED", actor)
 
 
 @admin.post(
@@ -150,25 +165,18 @@ def discontinue(db: DB, actor: Admin, id: str, payload: s.Revision) -> dict:
     status_code=201,
     dependencies=write,
 )
-def create_variant(db: DB, id: str, payload: s.VariantCreate) -> dict:
-    return service.save_variant(db, payload, product_id=id)
+def create_variant(db: DB, actor: Admin, id: str, payload: s.VariantCreate) -> dict:
+    return service.save_variant(db, payload, actor, product_id=id)
 
 
 @admin.patch("/variants/{id}", response_model=s.AdminVariant, dependencies=write)
-def update_variant(db: DB, id: str, payload: s.VariantPatch) -> dict:
-    return service.save_variant(db, payload, key=id)
+def update_variant(db: DB, actor: Admin, id: str, payload: s.VariantPatch) -> dict:
+    return service.save_variant(db, payload, actor, key=id)
 
 
 @admin.put("/products/{id}/images", response_model=s.AdminProduct, dependencies=write)
 def replace_images(db: DB, actor: Admin, id: str, payload: s.ReplaceImages) -> dict:
-    return service.replace_images(db, id, payload, actor.id)
-
-
-@admin.post(
-    "/variants/{id}/stock-adjustments", response_model=s.Inventory, dependencies=write
-)
-def adjust_stock(db: DB, actor: Admin, id: str, payload: s.StockAdjustment) -> dict:
-    return service.adjust_stock(db, id, payload, actor.id)
+    return service.replace_images(db, id, payload, actor)
 
 
 router.include_router(admin)

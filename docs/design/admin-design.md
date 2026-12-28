@@ -4,15 +4,15 @@
 
 ## 1. Điều hướng
 
-Dùng chung ứng dụng React và `/login` với cửa hàng. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
+Staff và Admin đăng nhập tại `/login` của Backoffice bằng tài khoản nội bộ. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩm · Đơn hàng · Voucher · Nhân viên · Trợ lý AI**. Staff có **Đơn được giao · Tra cứu kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Trong menu tài khoản có lối vào khu làm việc theo quyền.
+Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩm · Đơn hàng · Voucher · Nhân viên · Trợ lý AI**. Staff có **Đơn được giao · Tra cứu kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
 
 | Đường dẫn giao diện | Mục đích | Yêu cầu |
 |---|---|---|
 | `/admin` | Tổng quan, chọn kỳ và mở đơn hoặc SKU cần xử lý | FR-B03 |
-| `/admin/catalog?tab=categories` | Danh mục xe, phụ kiện và ảnh đại diện | FR-C01, C04 |
-| `/admin/catalog?tab=brands` | Thương hiệu và logo | FR-C01, C04 |
+| `/admin/categories` | Danh mục xe, phụ kiện và ảnh đại diện | FR-C01, C04 |
+| `/admin/brands` | Thương hiệu và logo | FR-C01, C04 |
 | `/admin/products` | Danh sách mẫu, tìm SKU, chỉnh giá nhanh | FR-C01–05 |
 | `/admin/products/new` | Tạo mẫu và lưu nháp | FR-C01, C05 |
 | `/admin/products/:id` | Sửa mẫu, ảnh, SKU, giá, kho và trạng thái bán | FR-C01–05 |

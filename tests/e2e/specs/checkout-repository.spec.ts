@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { paymentView } from "../../../frontend/packages/domain/order-model";
 
 const modulePath = "/src/features/orders/api/localRepository.ts";
 const owner = { id: "local-password", email: "an@example.com" };
@@ -127,21 +128,18 @@ test("overdue unpaid order expires and cannot be paid", async ({ page }) => {
   expect(result).toEqual(["EXPIRED", false, "NOT_ELIGIBLE"]);
 });
 
-test("payment view follows the spec priority", async ({ page }) => {
-  const views = await page.evaluate(async () => {
-    const path = "/src/features/orders/model.ts";
-    const { paymentView } = await import(path);
-    return [
-      ["PENDING_PAYMENT", "PENDING"],
-      ["CONFIRMED", "SUCCEEDED"],
-      ["PENDING_PAYMENT", "SUCCEEDED"],
-      ["EXPIRED", "SUCCEEDED"],
-      ["PENDING_PAYMENT", "REVIEW_REQUIRED"],
-      ["PENDING_PAYMENT", "FAILED"],
-      ["CANCELLED", "CANCELLED"],
-      ["EXPIRED", "EXPIRED"],
-    ].map(([status, payment_status]) => paymentView({ status, payment_status }));
-  });
+test("payment view follows the spec priority", () => {
+  const cases = [
+    ["PENDING_PAYMENT", "PENDING"],
+    ["CONFIRMED", "SUCCEEDED"],
+    ["PENDING_PAYMENT", "SUCCEEDED"],
+    ["EXPIRED", "SUCCEEDED"],
+    ["PENDING_PAYMENT", "REVIEW_REQUIRED"],
+    ["PENDING_PAYMENT", "FAILED"],
+    ["CANCELLED", "CANCELLED"],
+    ["EXPIRED", "EXPIRED"],
+  ] as const;
+  const views = cases.map(([status, payment_status]) => paymentView({ status, payment_status }));
   expect(views).toEqual([
     "confirming",
     "success",

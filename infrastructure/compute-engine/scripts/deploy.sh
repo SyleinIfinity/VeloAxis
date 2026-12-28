@@ -16,7 +16,9 @@ mv -Tf "$root/.deploy-$ref" "$root/current"
 if sudo systemctl restart veloaxis-api.service &&
     curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 1 \
         http://127.0.0.1:8000/api/v1/health/ready; then
-    exit 0
+    if ! systemctl is-enabled --quiet veloaxis-worker.service || sudo systemctl restart veloaxis-worker.service; then
+        exit 0
+    fi
 fi
 if [[ -n "$previous" ]]; then
     bash "$release/infrastructure/compute-engine/scripts/rollback.sh" "${previous##*/}"

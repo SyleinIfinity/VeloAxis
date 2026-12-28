@@ -1,0 +1,77 @@
+.staff-portal {
+  margin: auto;
+  width: min(1200px, 94%);
+  padding: 32px 0;
+}
+.staff-portal :is(header, nav, li, .staff-actions) {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.staff-portal :is(header, li) {
+  justify-content: space-between;
+}
+.staff-portal header p {
+  color: #9a3412;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.staff-portal nav {
+  margin: 20px 0;
+}
+.staff-portal :is(button, a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  background: white;
+  border-radius: 8px;
+  padding: 10px 16px;
+  font-weight: 600;
+  color: #182232;
+}
+.staff-portal :is(button, a):hover {
+  border-color: #b83d0a;
+}
+.staff-portal button[aria-pressed="true"] {
+  color: white;
+  background: #ad3809;
+  border-color: #ad3809;
+}
+.staff-card {
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  border-radius: 12px;
+  overflow-x: auto;
+}
+.staff-card h2 {
+  margin-bottom: 16px;
+}
+.staff-card table {
+  width: 100%;
+  text-align: left;
+  min-width: 650px;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+.staff-card th {
+  color: #475569;
+  background: #f8fafc;
+}
+.staff-card :is(th, td, li) {
+  border-bottom: 1px solid #e2e8f0;
+  padding: 12px 8px;
+}
+.staff-card ul {
+  padding: 0;
+  list-style: none;
+}
+.staff-card li p {
+  color: #475569;
+  margin-top: 4px;
+}
+.staff-card [role="alert"] {
+  color: #9f221c;
+}

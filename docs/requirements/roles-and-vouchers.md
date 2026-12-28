@@ -21,6 +21,7 @@ User là khách mua hàng, mã API `CUSTOMER` để giữ tương thích. `STAFF
 | Tạo, sửa, lưu trữ hoặc tái sử dụng chương trình voucher | — | — | Xem chương trình được giao | Có |
 | Chọn khách, đặt hạn mức, phát hành, lên lịch, tiếp tục hoặc kết thúc đợt | — | — | — | Có |
 | Vận hành đợt đã phát hành | — | — | Xem hạn mức, tra trạng thái đã che email, tạm dừng cấp mới có lý do, xử lý lỗi gửi xác định trong đợt được giao | Toàn bộ |
+| Tạm khóa hoặc mở lại tài khoản khách hàng | — | — | — | Có, phải ghi lý do và nhật ký |
 | Tạo, gửi lại lời mời, khóa, mở lại, thu hồi tài khoản nhân viên | — | — | — | Chỉ quản lý Staff |
 | Tổng thu, báo cáo toàn cửa hàng, chatbot quản trị, nhật ký toàn hệ thống | — | — | — | Chỉ đọc |
 
@@ -30,7 +31,7 @@ Dấu — là từ chối. FastAPI chỉ cho phép hành động đã khai báo 
 
 1. Admin nhập họ tên, tên đăng nhập và địa chỉ Gmail nhận lời mời. FastAPI chuẩn hóa, kiểm tra trùng, cố định `STAFF` và tạo tài khoản `INVITED` cùng lời mời và yêu cầu gửi thư trong một giao dịch. Email đã có tài khoản trả xung đột. Không tự chuyển User thành Staff.
 2. Mail Function gửi tới Gmail tên đăng nhập, liên kết kích hoạt một lần và thời hạn. Nhân viên tự đặt mật khẩu. Không gửi mật khẩu, không tạo tài khoản Google hay cấp quyền IAM. Bảng lời mời chỉ lưu dấu băm của mã. [Outbox](../architecture/database-design.md#8-email) giữ phần cần gửi dưới dạng mã hóa ngắn hạn. Dùng hạn cấu hình, không ghi URL đầy đủ vào log hoặc lịch sử gửi.
-3. Mở trang chỉ hiển thị form. Khi xác nhận hợp lệ, tiêu thụ mã một lần, xác minh email, đặt mật khẩu, chuyển `ACTIVE` và cho đăng nhập qua `/login`. Lời mời đã dùng, hết hạn, bị thu hồi hoặc tài khoản bị khóa không kích hoạt được.
+3. Mở trang chỉ hiển thị form. Khi xác nhận hợp lệ, tiêu thụ mã một lần, xác minh email, đặt mật khẩu, chuyển `ACTIVE` và cho đăng nhập qua `/login` của Backoffice. Lời mời đã dùng, hết hạn, bị thu hồi hoặc tài khoản bị khóa không kích hoạt được.
 4. Admin có thể gửi lại cho tài khoản đang chờ. Vô hiệu mã cũ, giới hạn tần suất và lưu trạng thái gửi. Mail lỗi vẫn giữ tài khoản chờ. Hủy lời mời hoặc thu hồi nhân sự chuyển `REVOKED`. Tạm khóa `SUSPENDED` có thể mở lại về `ACTIVE` nếu đã kích hoạt. Thu hồi hoặc khóa phải chấm dứt phiên, hủy mã còn hiệu lực, trả việc về hàng chờ để phân công lại và giữ lịch sử. Không cho đăng nhập qua đăng ký social hoặc reset để bỏ qua kích hoạt.
 
 ## 3. BP-05 · Chương trình và đợt phát hành

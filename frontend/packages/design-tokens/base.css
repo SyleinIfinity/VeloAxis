@@ -1,0 +1,124 @@
+@import "tailwindcss" source(none);
+@theme {
+  --color-brand: #c2410c;
+  --color-ink: #111827;
+  --color-muted: #475569;
+  --color-line: #cbd5e1;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Be Vietnam Pro";
+  src: url("/fonts/BeVietnamPro-ExtraBoldItalic.ttf") format("truetype");
+  font-weight: 800;
+  font-style: italic;
+  font-display: swap;
+}
+:root {
+  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
+  color: var(--color-ink);
+  background: #fff;
+  font-synthesis: none;
+  font-size: 15px;
+  line-height: 1.6;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+input,
+select {
+  font: inherit;
+}
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+button,
+input,
+select {
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+}
+input,
+select {
+  padding: 10px 12px;
+  background: white;
+  min-width: 0;
+}
+button {
+  background: white;
+  padding: 9px 14px;
+}
+button:hover:not(:disabled) {
+  border-color: #c2410c;
+}
+a:hover {
+  color: #c2410c;
+}
+:focus-visible {
+  outline: 3px solid #c2410c;
+  outline-offset: 4px;
+}
+main:focus {
+  outline: none;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+h1 {
+  font-size: 48px;
+  font-weight: 800;
+}
+h2 {
+  font-size: 25px;
+  font-weight: 750;
+}
+h3 {
+  font-size: 21px;
+  font-weight: 750;
+}
+p {
+  color: #475569;
+}

@@ -33,6 +33,7 @@ def webhook(request):
         "version": 1,
         "request_id": event.id,
         "provider": "STRIPE",
+        "payment_mode": "TEST",
         "environment": os.getenv("APP_ENV", "dev"),
         "provider_event_id": event.id,
         "event_type": event.type,
@@ -43,8 +44,25 @@ def webhook(request):
         payload["session_id"] = obj["id"]
         if obj.get("payment_intent"):
             payload["intent_id"] = obj["payment_intent"]
+        if isinstance(obj.get("amount_total"), int) and not isinstance(
+            obj.get("amount_total"), bool
+        ):
+            payload["amount_total"] = obj["amount_total"]
+        if isinstance(obj.get("currency"), str) and len(obj["currency"].strip()) == 3:
+            payload["currency"] = obj["currency"].strip().upper()
+        if isinstance(obj.get("payment_status"), str) and obj["payment_status"]:
+            payload["payment_status"] = obj["payment_status"]
     elif obj["object"] == "payment_intent":
         payload["intent_id"] = obj["id"]
+        amt = obj.get("amount_received")
+        if not isinstance(amt, int) or isinstance(amt, bool):
+            amt = obj.get("amount")
+        if isinstance(amt, int) and not isinstance(amt, bool):
+            payload["amount_total"] = amt
+        if isinstance(obj.get("currency"), str) and len(obj["currency"].strip()) == 3:
+            payload["currency"] = obj["currency"].strip().upper()
+        if isinstance(obj.get("status"), str) and obj["status"]:
+            payload["payment_status"] = obj["status"]
     for field in ("order_id", "payment_id"):
         if metadata.get(field):
             payload[field] = metadata[field]

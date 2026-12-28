@@ -1,3 +1,7 @@
+"""Separate Auth routers for Customer (/api/v1/auth/*) and Internal (/api/v1/internal/auth/*)."""
+
+from __future__ import annotations
+
 from urllib.parse import urlsplit
 
 from fastapi import (
@@ -10,6 +14,7 @@ from fastapi import (
     status,
 )
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -18,7 +23,7 @@ from app.db.session import get_db
 from app.integrations.oauth.client import OAuthProvider, exchange_code_for_profile
 from app.modules.auth import challenges
 from app.modules.auth import service as auth_service
-from app.modules.auth.dependencies import get_current_user
+from app.modules.auth.dependencies import get_current_customer
 from app.modules.auth.schemas import (
     AuthMessage,
     AuthProvidersResponse,
@@ -29,9 +34,14 @@ from app.modules.auth.schemas import (
     ResetPasswordRequest,
 )
 from app.modules.auth.service import OAuthExchangeFn, OAuthIntent
-from app.modules.users.schemas import UserMe
+from app.modules.users.schemas import InternalMe, UserMe
 
-router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
+router = APIRouter(prefix="/api/v1", tags=["auth"])
+
+
+class ForgotPasswordResponse(BaseModel):
+    message: str
+    reset_token_preview: str | None = None
 
 
 def _settings(request: Request) -> Settings:
@@ -69,15 +79,16 @@ def _cookie_secure(request: Request, settings: Settings) -> bool:
     return _request_scheme(request) == "https"
 
 
-def _set_session_cookie(
+def _set_cookie(
     response: Response,
     *,
+    cookie_name: str,
     raw_token: str,
     request: Request,
     settings: Settings,
 ) -> None:
     response.set_cookie(
-        key=settings.session_cookie_name,
+        key=cookie_name,
         value=raw_token,
         httponly=True,
         secure=_cookie_secure(request, settings),
@@ -122,37 +133,51 @@ def _resolve_callback_url(
     return f"{base}/api/v1/auth/{provider}/callback"
 
 
-@router.post("/register/send-otp", operation_id="sendRegistrationOtp")
+# ============================================================================
+# Customer Auth (/api/v1/auth/*) — A01–A04 ONLY
+# ============================================================================
+@router.post("/auth/register/send-otp", operation_id="sendRegistrationOtp")
 def send_registration_otp(
     payload: EmailRequest, request: Request, db: Session = Depends(get_db)
 ) -> AuthMessage:
-    challenges.send_otp(db, _settings(request), challenges.REGISTER, payload.email)
+    challenges.send_customer_otp(
+        db, _settings(request), challenges.REGISTER, payload.email
+    )
     return AuthMessage(message="Đã gửi mã OTP. Mã có hiệu lực trong 5 phút.")
 
 
-@router.post("/password/forgot", operation_id="forgotPassword")
+@router.post(
+    "/auth/password/forgot",
+    response_model=ForgotPasswordResponse,
+    operation_id="forgotPassword",
+)
 def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
     tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-) -> AuthMessage:
-    challenges.forgot_password(db, _settings(request), payload.email, tasks)
-    return AuthMessage(
-        message="Nếu email khớp với một tài khoản, bạn sẽ nhận được liên kết đặt lại mật khẩu có hiệu lực trong 15 phút."
+) -> ForgotPasswordResponse:
+    preview = challenges.forgot_customer_password(
+        db, _settings(request), payload.email, tasks
+    )
+    return ForgotPasswordResponse(
+        message="Nếu email khớp với tài khoản khách hàng, bạn sẽ nhận được liên kết đặt lại mật khẩu trong 15 phút.",
+        reset_token_preview=preview,
     )
 
 
-@router.post("/password/reset", operation_id="resetPassword")
+@router.post("/auth/password/reset", operation_id="resetPassword")
 def reset_password(
     payload: ResetPasswordRequest, db: Session = Depends(get_db)
 ) -> AuthMessage:
-    challenges.reset_password(db, payload)
-    return AuthMessage(message="Đã đặt lại mật khẩu. Vui lòng đăng nhập lại.")
+    challenges.reset_customer_password(db, payload)
+    return AuthMessage(
+        message="Đã đặt lại mật khẩu khách hàng. Vui lòng đăng nhập lại."
+    )
 
 
 @router.post(
-    "/register",
+    "/auth/register",
     response_model=UserMe,
     status_code=status.HTTP_201_CREATED,
     operation_id="register",
@@ -164,14 +189,18 @@ def register(
     db: Session = Depends(get_db),
 ) -> UserMe:
     settings = _settings(request)
-    user_me, raw_token = auth_service.register_user(db, payload, settings)
-    _set_session_cookie(
-        response, raw_token=raw_token, request=request, settings=settings
+    user_me, raw_token = auth_service.register_customer(db, payload, settings)
+    _set_cookie(
+        response,
+        cookie_name=settings.session_cookie_name,
+        raw_token=raw_token,
+        request=request,
+        settings=settings,
     )
     return user_me
 
 
-@router.post("/login", response_model=UserMe, operation_id="login")
+@router.post("/auth/login", response_model=UserMe, operation_id="login")
 def login(
     payload: LoginRequest,
     request: Request,
@@ -180,21 +209,25 @@ def login(
 ) -> UserMe:
     settings = _settings(request)
     client_ip = request.client.host if request.client else "unknown"
-    user_me, raw_token = auth_service.login_user(
+    user_me, raw_token = auth_service.login_customer(
         db,
         payload,
         settings=settings,
         rate_limiter=_rate_limiter(request),
         client_ip=client_ip,
     )
-    _set_session_cookie(
-        response, raw_token=raw_token, request=request, settings=settings
+    _set_cookie(
+        response,
+        cookie_name=settings.session_cookie_name,
+        raw_token=raw_token,
+        request=request,
+        settings=settings,
     )
     return user_me
 
 
 @router.get(
-    "/providers",
+    "/auth/providers",
     response_model=AuthProvidersResponse,
     operation_id="getAuthProviders",
 )
@@ -203,7 +236,7 @@ def get_providers(request: Request) -> AuthProvidersResponse:
 
 
 @router.get(
-    "/{provider}",
+    "/auth/{provider}",
     status_code=status.HTTP_302_FOUND,
     operation_id="startOAuth",
 )
@@ -217,14 +250,14 @@ def start_oauth(
     settings = _settings(request)
     web_origin = _resolve_web_origin(request, settings)
     redirect_uri = _resolve_callback_url(request, provider, settings)
-    link_user = get_current_user(request, db) if intent == "link" else None
+    link_customer = get_current_customer(request, db) if intent == "link" else None
     authorize_url, browser_nonce = auth_service.start_oauth(
         db,
         provider=provider,
         intent=intent,
-        link_user=link_user,
+        link_customer=link_customer,
         session_hash=hash_token(request.cookies[settings.session_cookie_name])
-        if link_user
+        if link_customer
         else None,
         return_to=return_to,
         web_origin=web_origin,
@@ -245,7 +278,7 @@ def start_oauth(
 
 
 @router.get(
-    "/{provider}/callback",
+    "/auth/{provider}/callback",
     status_code=status.HTTP_302_FOUND,
     operation_id="oauthCallback",
 )
@@ -275,14 +308,18 @@ def oauth_callback(
     redirect = RedirectResponse(url=redirect_url, status_code=status.HTTP_302_FOUND)
     redirect.delete_cookie(key=settings.oauth_state_cookie_name, path="/api/v1/auth")
     if session_token:
-        _set_session_cookie(
-            redirect, raw_token=session_token, request=request, settings=settings
+        _set_cookie(
+            redirect,
+            cookie_name=settings.session_cookie_name,
+            raw_token=session_token,
+            request=request,
+            settings=settings,
         )
     return redirect
 
 
 @router.post(
-    "/logout",
+    "/auth/logout",
     status_code=status.HTTP_204_NO_CONTENT,
     operation_id="logout",
 )
@@ -293,7 +330,94 @@ def logout(
 ) -> Response:
     settings = _settings(request)
     raw_token = request.cookies.get(settings.session_cookie_name)
-    auth_service.logout_user(db, raw_token)
+    auth_service.logout_customer(db, raw_token)
     response.delete_cookie(key=settings.session_cookie_name, path="/")
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
+
+
+# ============================================================================
+# Internal Auth (/api/v1/internal/auth/*) — G02 / G04 / G05 ONLY
+# ============================================================================
+@router.post(
+    "/internal/auth/login",
+    response_model=InternalMe,
+    operation_id="internalLogin",
+    tags=["internal-auth"],
+)
+def internal_login(
+    payload: LoginRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> InternalMe:
+    settings = _settings(request)
+    client_ip = request.client.host if request.client else "unknown"
+    internal_me, raw_token = auth_service.login_internal(
+        db,
+        payload,
+        settings=settings,
+        rate_limiter=_rate_limiter(request),
+        client_ip=client_ip,
+    )
+    _set_cookie(
+        response,
+        cookie_name=settings.internal_session_cookie_name,
+        raw_token=raw_token,
+        request=request,
+        settings=settings,
+    )
+    return internal_me
+
+
+@router.post(
+    "/internal/auth/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="internalLogout",
+    tags=["internal-auth"],
+)
+def internal_logout(
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> Response:
+    settings = _settings(request)
+    raw_token = request.cookies.get(settings.internal_session_cookie_name)
+    auth_service.logout_internal(db, raw_token)
+    response.delete_cookie(key=settings.internal_session_cookie_name, path="/")
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@router.post(
+    "/internal/auth/password/forgot",
+    response_model=ForgotPasswordResponse,
+    operation_id="internalForgotPassword",
+    tags=["internal-auth"],
+)
+def internal_forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> ForgotPasswordResponse:
+    preview = challenges.forgot_internal_password(
+        db, _settings(request), payload.email, tasks
+    )
+    return ForgotPasswordResponse(
+        message="Nếu email khớp với tài khoản nội bộ đang hoạt động, bạn sẽ nhận được liên kết đặt lại mật khẩu trong 15 phút.",
+        reset_token_preview=preview,
+    )
+
+
+@router.post(
+    "/internal/auth/password/reset",
+    operation_id="internalResetPassword",
+    tags=["internal-auth"],
+)
+def internal_reset_password(
+    payload: ResetPasswordRequest,
+    db: Session = Depends(get_db),
+) -> AuthMessage:
+    challenges.reset_internal_password(db, payload)
+    return AuthMessage(message="Đã đặt lại mật khẩu nội bộ. Vui lòng đăng nhập lại.")

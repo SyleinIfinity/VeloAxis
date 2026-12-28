@@ -66,12 +66,8 @@ def upgrade() -> None:
     if exists:
         return
 
-    sql_path = (
-        Path(__file__).resolve().parents[3]
-        / "infrastructure"
-        / "postgres"
-        / "Createdb.sql"
-    )
+    # Pin the original 0006 schema. Only the snapshot path changed.
+    sql_path = Path(__file__).resolve().parents[1] / "sql" / "0006.sql"
     if not sql_path.exists():
         raise RuntimeError(f"Baseline SQL not found: {sql_path}")
     raw_sql = sql_path.read_text(encoding="utf-8")

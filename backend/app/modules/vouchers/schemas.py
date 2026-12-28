@@ -1,5 +1,9 @@
+"""Domain E (E01–E05) Voucher Pydantic schemas (PR #27 Định + ERD v7 business codes)."""
+
+from __future__ import annotations
+
 from datetime import datetime
-from typing import Literal, Self
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -55,6 +59,7 @@ class ProgramPatch(Input):
 class ProgramDTO(ProgramInput):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
+    program_code: str
     version: int
     archived_at: datetime | None
 
@@ -62,6 +67,7 @@ class ProgramDTO(ProgramInput):
 class ReleaseInput(Input):
     title: str = Field(min_length=1, max_length=160)
     channel: Channel
+    promo_code: str | None = Field(default=None, max_length=64)
     starts_at: AwareDatetime
     ends_at: AwareDatetime
     quota: int = Field(gt=0, le=1_000_000)
@@ -71,6 +77,10 @@ class ReleaseInput(Input):
     def valid_window(self) -> Self:
         if self.starts_at >= self.ends_at:
             raise ValueError("Ngày kết thúc phải sau ngày bắt đầu.")
+        if self.promo_code == "":
+            self.promo_code = None
+        if self.channel == "TARGETED" and self.promo_code is not None:
+            raise ValueError("Đợt tặng riêng (TARGETED) không được gắn mã quảng bá.")
         return self
 
 
@@ -78,6 +88,7 @@ class ReleasePatch(Input):
     version: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=160)
     channel: Channel | None = None
+    promo_code: str | None = Field(default=None, max_length=64)
     starts_at: AwareDatetime | None = None
     ends_at: AwareDatetime | None = None
     quota: int | None = Field(default=None, gt=0, le=1_000_000)
@@ -122,7 +133,7 @@ class ScopeItem(BaseModel):
 class ScopeDTO(BaseModel):
     scope_type: Literal["ALL", "CATEGORY", "PRODUCT", "VARIANT"]
     scope_ids: list[str]
-    items: list[ScopeItem]
+    items: list[ScopeItem] = Field(default_factory=list)
 
 
 class RuleDTO(BaseModel):
@@ -134,6 +145,8 @@ class RuleDTO(BaseModel):
 
 class PromotionDTO(BaseModel):
     id: UUID
+    code: str
+    promo_code: str | None = None
     title: str
     program_name: str
     description: str
@@ -152,6 +165,7 @@ class PromotionDTO(BaseModel):
 
 class WalletVoucherDTO(BaseModel):
     id: UUID
+    voucher_code: str
     release_id: UUID
     title: str
     channel: Channel
@@ -165,6 +179,9 @@ class WalletVoucherDTO(BaseModel):
 
 class ReleaseDTO(BaseModel):
     id: UUID
+    code: str
+    release_code: str
+    promo_code: str | None = None
     program_id: UUID
     title: str
     channel: Channel
@@ -175,12 +192,12 @@ class ReleaseDTO(BaseModel):
     quota: int
     issued_count: int
     assigned_staff_id: UUID | None
-    rule_snapshot: dict
-    scope_snapshot: dict
+    rule_snapshot: dict[str, Any]
+    scope_snapshot: dict[str, Any]
     held_count: int = 0
     used_count: int = 0
     expired_count: int = 0
-    recipients: list[dict] = Field(default_factory=list)
+    recipients: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class BasketItem(Input):
@@ -209,6 +226,7 @@ class Page[T](BaseModel):
 
 class AudienceCustomerDTO(BaseModel):
     id: UUID
+    customer_code: str
     name: str | None
     email: str
     completed_orders: int

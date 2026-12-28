@@ -21,7 +21,9 @@ Monorepo theo kiến trúc Modular Monolith + Serverless. Các thư mục chính
 | Thư mục | Trách nhiệm |
 |---|---|
 | `backend/` | API và nghiệp vụ |
-| `frontend/` | React cho Customer và Admin |
+| `frontend/apps/storefront/` | Website mua hàng cho khách |
+| `frontend/apps/backoffice/` | Cổng làm việc cho Staff và Admin |
+| `frontend/packages/` | Client OpenAPI, UI, kiểu dữ liệu, định dạng và cấu hình chung |
 | `secret/` | [Tệp xác thực local](docs/development/local-setup.md#tệp-xác-thực-local) trên máy được cấp quyền, Git bỏ qua thư mục này |
 | `functions/` | Stripe Checkout/Webhook và Mailtrap |
 | `contracts/` | OpenAPI, commands và events |
@@ -42,7 +44,15 @@ Công cụ: Git, GNU Make, Python + uv, Node.js + npm, Docker Compose và Google
 - Development: chạy ứng dụng local, kết nối Cloud SQL và bucket GCS dev đã tạo theo [Local Setup](docs/development/local-setup.md).
 - Test/CI: dùng PostgreSQL cô lập, không dùng dữ liệu hay credentials shared dev/demo.
 
-Bootstrap hiện có FastAPI, React, PostgreSQL test và hợp đồng API. Cài dependency với `make setup`, rồi chạy `make dev-api` và `make dev-web` trong hai terminal. Chạy `make help` để xem lệnh kiểm tra và khởi động PostgreSQL test. Cấu hình database đích theo Local Setup.
+Dự án dùng [hai ứng dụng web](docs/architecture/frontend-architecture.md) trên cùng FastAPI và PostgreSQL ERD-v7. Chọn DB local đúng schema theo [Local Setup](docs/development/local-setup.md) rồi chạy `make setup`. Mở từng tiến trình ở một terminal.
+
+| Lệnh | URL mặc định |
+|---|---|
+| `make dev-api` | http://127.0.0.1:8000/docs |
+| `make dev-storefront` hoặc `make dev-web` | http://127.0.0.1:5173 |
+| `make dev-backoffice` | http://127.0.0.1:5180/login |
+
+Chạy `make build-storefront` và `make build-backoffice` để kiểm tra từng app.
 
 [Functions](functions/README.md) có mock local và các entrypoint riêng cho Stripe Checkout, Stripe Webhook và Mailtrap Sandbox. Cấu hình Cloud Build, Terraform và Compute Engine nằm trong `infrastructure/`.
 

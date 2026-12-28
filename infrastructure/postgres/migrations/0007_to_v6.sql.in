@@ -1,0 +1,105 @@
+-- One-off transition of the reviewed veloaxis_lab dataset only.
+-- The runner inserts the v6 snapshot body at the marker inside ONE transaction.
+SET LOCAL lock_timeout = '4s';
+SET LOCAL statement_timeout = '60s';
+SET LOCAL search_path = public;
+CREATE SCHEMA legacy_0007;
+REVOKE ALL ON SCHEMA legacy_0007 FROM PUBLIC;
+DO $$
+DECLARE
+    t text;
+    expected text[] := string_to_array('alembic_version audit_logs auth_challenges auth_sessions brands categories chat_messages chat_sessions email_attempts email_outbox favorites inventories inventory_reservations media_assets order_items order_status_history orders payment_events payments product_images product_variants products roles social_identities stock_movements user_addresses user_vouchers users voucher_programs voucher_recipients voucher_redemptions voucher_releases',' ');
+    present boolean;
+BEGIN
+    IF (SELECT array_agg(tablename::text ORDER BY tablename COLLATE "C") FROM pg_tables WHERE schemaname='public') IS DISTINCT FROM expected
+        OR (SELECT array_agg(viewname::text ORDER BY viewname) FROM pg_views WHERE schemaname='public') IS DISTINCT FROM ARRAY['order_details','variants'] THEN
+        RAISE EXCEPTION 'Unexpected schema';
+    END IF;
+    FOREACH t IN ARRAY expected LOOP
+        EXECUTE format('LOCK TABLE public.%I IN ACCESS EXCLUSIVE MODE NOWAIT',t);
+        IF t NOT IN ('alembic_version','auth_challenges','auth_sessions','brands','categories','inventories','product_variants','products','roles','social_identities','users') THEN
+            EXECUTE format('SELECT EXISTS(SELECT FROM public.%I)',t) INTO present;
+            IF present THEN RAISE EXCEPTION 'Unmapped data in %',t; END IF;
+        END IF;
+    END LOOP;
+    IF (SELECT version_num FROM alembic_version) IS DISTINCT FROM '0007'
+        OR (SELECT count(*) FROM users) <> 4
+        OR (SELECT count(*) FROM users WHERE role_code='USER' AND NOT admin) <> 2
+        OR (SELECT count(*) FROM users WHERE role_code='ADMIN' AND admin AND verified) <> 1
+        OR (SELECT count(*) FROM users WHERE role_code='ADMIN' AND NOT admin AND email IS NULL AND NOT verified) <> 1
+        OR EXISTS (SELECT FROM users WHERE avatar IS NOT NULL)
+        OR EXISTS (SELECT FROM products WHERE created_by IS NOT NULL OR updated_by IS NOT NULL)
+        OR EXISTS (SELECT FROM inventories WHERE reserved <> 0)
+        OR EXISTS (SELECT FROM categories WHERE cover IS NOT NULL)
+        OR EXISTS (SELECT FROM brands WHERE logo_asset_id IS NOT NULL)
+    THEN RAISE EXCEPTION 'Legacy data differs from approved migration'; END IF;
+    IF EXISTS (SELECT FROM users u WHERE NOT u.admin AND u.role_code='ADMIN' AND
+        (EXISTS (SELECT FROM auth_sessions WHERE owner=u.id) OR EXISTS (SELECT FROM auth_challenges WHERE user_id=u.id)
+        OR EXISTS (SELECT FROM social_identities WHERE user_id=u.id))) THEN
+        RAISE EXCEPTION 'Conflicting account now has dependent records';
+    END IF;
+    DELETE FROM users WHERE role_code='ADMIN' AND NOT admin AND email IS NULL AND NOT verified;
+    ALTER VIEW public.variants SET SCHEMA legacy_0007;
+    ALTER VIEW public.order_details SET SCHEMA legacy_0007;
+    FOREACH t IN ARRAY expected LOOP
+        EXECUTE format('ALTER TABLE public.%I SET SCHEMA legacy_0007',t);
+    END LOOP;
+END $$;
+
+-- V6_SNAPSHOT_BODY
+
+SET LOCAL search_path = public;
+INSERT INTO internal_accounts(id,employee_code,role_code,username,email,password_hash,full_name,phone,status,email_verified_at)
+SELECT id,'QT-'||lpad(nextval('seq_employee_code_qt')::text,6,'0'),'ADMIN',username,email,password,name,nullif(phone,''),'ACTIVE',now()
+FROM legacy_0007.users WHERE admin AND role_code='ADMIN';
+INSERT INTO customers(id,customer_code,username,email,password_hash,full_name,phone,email_verified_at)
+SELECT id,'KH-'||lpad(nextval('seq_customer_code_kh')::text,6,'0'),username,email,password,name,nullif(phone,''),CASE WHEN verified THEN now() END
+FROM legacy_0007.users WHERE NOT admin AND role_code='USER' ORDER BY id;
+INSERT INTO social_identities(id,customer_id,provider,provider_user_id)
+SELECT id,user_id,upper(provider),subject FROM legacy_0007.social_identities;
+
+INSERT INTO media_assets(bucket,object_key,original_filename,content_type,purpose,target_id,internal_account_id)
+SELECT 'veloaxis-static','public/brands/'||b.id||'.svg',b.id||'.svg','image/svg+xml','BRAND',b.id,a.id
+FROM legacy_0007.brands b CROSS JOIN internal_accounts a;
+INSERT INTO brands(id,brand_code,logo_asset_id,name,slug,description,country,is_active,version,created_at,updated_at)
+SELECT b.id,'TH-'||lpad(nextval('seq_brand_code')::text,4,'0'),m.id,b.name,b.slug,b.description,b.country,b.is_active,b.version,b.created_at,b.updated_at
+FROM legacy_0007.brands b JOIN media_assets m ON m.target_id=b.id AND m.purpose='BRAND' ORDER BY b.id;
+INSERT INTO categories(id,category_code,parent_id,kind,name,slug,description,sort_order,is_active,version,created_at,updated_at)
+SELECT id,'DM-'||lpad(nextval('seq_category_code')::text,4,'0'),parent_id,kind,name,slug,description,sort_order,is_active,version,created_at,updated_at
+FROM legacy_0007.categories ORDER BY id;
+INSERT INTO products(id,product_code,category_id,brand_id,kind,name,slug,model_name,model_year,short_description,description,specifications,source_info,warranty_months,status,version,created_by,updated_by,created_at,updated_at)
+SELECT p.id,'SP-'||lpad(nextval('seq_product_code')::text,6,'0'),category,brand,kind,p.name,slug,model_name,model_year,short_description,description,specs,source_info,warranty_months,p.status,p.version,a.id,a.id,p.created_at,p.updated_at
+FROM legacy_0007.products p CROSS JOIN internal_accounts a ORDER BY p.id;
+INSERT INTO product_variants(id,product_id,sku,color,size,option_values,option_key,specifications,list_price,status,version,created_at,updated_at)
+SELECT id,product,sku,color,size,option_values,option_key,specs,list_price,status,version,created_at,updated_at FROM legacy_0007.product_variants;
+INSERT INTO media_assets(bucket,object_key,original_filename,content_type,purpose,internal_account_id)
+SELECT DISTINCT 'veloaxis-static','public'||image,regexp_replace(image,'^.*/',''),CASE WHEN image LIKE '%.png' THEN 'image/png' ELSE 'image/jpeg' END,'PRODUCT',a.id
+FROM legacy_0007.product_variants CROSS JOIN internal_accounts a WHERE image IS NOT NULL;
+WITH photos AS (
+    SELECT product,image,CASE WHEN count(*)=1 THEN min(id) END AS variant_id,
+           row_number() OVER(PARTITION BY product ORDER BY count(*) DESC,image)-1 AS pos
+    FROM legacy_0007.product_variants WHERE image IS NOT NULL GROUP BY product,image
+)
+INSERT INTO product_images(product_id,variant_id,asset_id,sort_order,is_primary)
+SELECT product,variant_id,m.id,pos,pos=0 FROM photos JOIN media_assets m ON m.object_key='public'||image;
+INSERT INTO inventories(variant_id,on_hand,reserved,version,updated_at)
+SELECT id,stock,reserved,version,updated_at FROM legacy_0007.inventories;
+INSERT INTO stock_movements(variant_id,internal_account_id,kind,delta_on_hand,delta_reserved,reason,request_key)
+SELECT variant_id,a.id,'IMPORT',on_hand,0,'Số dư đầu kỳ từ 0007','0007:'||variant_id
+FROM inventories CROSS JOIN internal_accounts a WHERE on_hand>0;
+
+DO $$
+BEGIN
+    IF (SELECT count(*) FROM customers)<>2 OR (SELECT count(*) FROM internal_accounts)<>1
+        OR (SELECT count(*) FROM social_identities)<>1 OR (SELECT count(*) FROM brands)<>12
+        OR (SELECT count(*) FROM categories)<>12 OR (SELECT count(*) FROM products)<>17
+        OR (SELECT count(*) FROM product_variants)<>34 OR (SELECT count(*) FROM inventories)<>34
+        OR (SELECT sum(on_hand) FROM inventories)<>365
+        OR EXISTS (SELECT id,sku,list_price FROM legacy_0007.product_variants EXCEPT SELECT id,sku,list_price FROM product_variants)
+        OR EXISTS (SELECT id,stock,reserved FROM legacy_0007.inventories EXCEPT SELECT variant_id,on_hand,reserved FROM inventories)
+        OR EXISTS (SELECT id,email,password FROM legacy_0007.users EXCEPT
+            (SELECT id,email,password_hash FROM customers UNION ALL SELECT id,email,password_hash FROM internal_accounts))
+        OR EXISTS (SELECT product,'public'||image FROM legacy_0007.product_variants WHERE image IS NOT NULL EXCEPT
+            SELECT product_id,object_key FROM product_images JOIN media_assets ON asset_id=id)
+    THEN RAISE EXCEPTION 'Post-migration reconciliation failed'; END IF;
+END $$;

@@ -7,18 +7,15 @@
     "node": "^22.13.0 || >=24"
   },
   "scripts": {
-    "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "npm run typecheck && vite build",
-    "generate:api": "node --experimental-strip-types openapi-ts.config.ts",
-    "lint": "eslint ."
-  },
-  "dependencies": {
-    "@tanstack/react-query": "^5.108.9",
-    "openapi-fetch": "^0.14.0",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "react-router": "^7.18.8"
+    "dev": "npm run dev -w @veloaxis/storefront --",
+    "dev:storefront": "npm run dev -w @veloaxis/storefront --",
+    "dev:backoffice": "npm run dev -w @veloaxis/backoffice --",
+    "build": "npm run build:storefront && npm run build:backoffice",
+    "build:storefront": "npm run build -w @veloaxis/storefront",
+    "build:backoffice": "npm run build -w @veloaxis/backoffice",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "eslint .",
+    "generate:api": "node --experimental-strip-types openapi-ts.config.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -33,5 +30,9 @@
     "typescript": "~5.9.0",
     "typescript-eslint": "^8.76.0",
     "vite": "^7.0.0"
-  }
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

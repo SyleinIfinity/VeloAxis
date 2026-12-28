@@ -17,6 +17,9 @@
     "provider": {
       "const": "STRIPE"
     },
+    "payment_mode": {
+      "const": "TEST"
+    },
     "provider_event_id": {
       "type": "string",
       "minLength": 1
@@ -48,6 +51,19 @@
     "payment_id": {
       "type": "string",
       "minLength": 1
+    },
+    "amount_total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3
+    },
+    "payment_status": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [
@@ -58,7 +74,8 @@
     "provider_event_id",
     "event_type",
     "object_id",
-    "event_created_at"
+    "event_created_at",
+    "payment_mode"
   ],
   "additionalProperties": false
 }

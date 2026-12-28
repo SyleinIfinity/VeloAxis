@@ -1,64 +1,88 @@
 # Coding Standards
 
+Quy chuẩn áp dụng thống nhất cho toàn monorepo VeloAxis (FastAPI Modular Monolith + Split Storefront/Backoffice theo [ADR-0008](../adr/0008-storefront-and-backoffice.md) + ERD v7 42 bảng). Các quy tắc kiến trúc quan trọng được kiểm tra tự động qua `ruff`, `eslint`, `tsc --noEmit` và [test_architecture_rules.py](../../backend/tests/unit/test_architecture_rules.py).
+
 ## 1. Quy tắc chung
 
-- Requirements v0.2 xác định nghiệp vụ; Architecture xác định ranh giới và contract. Nếu mâu thuẫn, báo nhóm trưởng, không tự đổi schema, trạng thái hoặc scope.
-- Mỗi thay đổi giải quyết một nhiệm vụ, ưu tiên P0; không thêm công nghệ hoặc P1 ngoài phạm vi.
-- Đặt tên tiếng Anh có nghĩa; nội dung UI tiếng Việt, tiền VND. Không lặp logic price, stock, payment, reporting.
-- Không commit secret, .env, dữ liệu thật, DB dump, file generated tạm, node_modules, .venv hoặc log. Commit lockfile, migration, OpenAPI/TS client generated theo quy ước.
+- `docs/requirements/` xác định nghiệp vụ; `docs/architecture/` (gồm [module-boundaries.md](../architecture/module-boundaries.md), [api-permissions.md](../architecture/api-permissions.md), [erd-v7/ERD-v7.md](../architecture/erd-v7/ERD-v7.md)) xác định ranh giới và contract. Nếu mâu thuẫn, báo nhóm trưởng; không tự đổi schema, trạng thái hoặc phạm vi.
+- Mỗi thay đổi giải quyết đúng phạm vi nhiệm vụ, ưu tiên P0; không tự cài thêm framework, linter hoặc dependency ngoài phạm vi đã khóa trong `uv.lock` và `package-lock.json`.
+- Code, định danh bảng/cột và API viết tiếng Anh có nghĩa; nội dung giao diện người dùng (UI) và thông báo lỗi nghiệp vụ bằng tiếng Việt; tiền tệ là số nguyên `VND`. Không lặp logic `pricing`, `inventory`, `payments`, `vouchers` hay `reporting`.
+- Không commit secret, `.env`, dữ liệu thật, DB dump, file generated tạm, `node_modules`, `.venv`, `.local_media` hay `test-results`. Luôn commit lockfile, Alembic migration, và contract sinh từ `make contracts`.
 
-## 2. Backend
+### Quy ước mã nghiệp vụ (Business Codes — ERD v7)
 
-| Hạng mục | Quy chuẩn |
+| Thực thể | Tiền tố | Quy ước |
+|---|---|---|
+| Khách hàng / Nhân viên / Quản trị | `KH-` / `NV-` / `QT-` | Bất biến sau khi cấp (`app/core/codes.py`), không dùng làm FK thay UUID |
+| Danh mục / Thương hiệu / Sản phẩm | `DM-` / `TH-` / `SP-` | Sinh tuần tự bằng PostgreSQL sequence |
+| Biến thể SKU / Mã vạch | SKU / `barcode` | `sku` bắt buộc duy nhất; `barcode` tùy chọn duy nhất |
+| Đơn hàng / Giao dịch / Yêu cầu | `VA-` / `GD-` / `YC-` | Dùng cho tra cứu vận hành và đối soát |
+| Chương trình / Đợt / Voucher ví | `KM-` / `PH-` / `VX-` | `VX-` sinh ngẫu nhiên có kiểm trùng |
+| Biến động kho / Hội thoại hỗ trợ | `BDK-` / `TV-` | Định dạng chuẩn từ mã/sequence |
+
+## 2. Backend (`backend/` & `functions/`)
+
+| Thành phần | Trách nhiệm bắt buộc |
 |---|---|
-| Module | backend/app/modules/<domain>/; router, schemas, models, repository, service theo nhu cầu |
-| Router | HTTP, Pydantic, auth/ownership; không viết nghiệp vụ dài |
-| Service | Business rules, transaction, phối hợp public service khác |
-| Repository | Truy vấn SQLAlchemy, không tự commit |
-| Model | Bám database-design.md và Alembic; không tạo bảng lúc app start |
-| Naming | snake_case cho biến/hàm/file, PascalCase class, UPPER_CASE hằng số/enum |
-| Quality | Type hints, Ruff, pytest; cấu hình lint/format thống nhất |
+| `router.py` / `*_router.py` | HTTP, kiểm tra quyền đầu vào (`Depends`), cookie/header và ánh xạ DTO; không viết truy vấn hay nghiệp vụ dài trực tiếp |
+| `schemas.py` | Pydantic request/response, validation và chuẩn hóa dữ liệu |
+| `service.py` | Business rules, kiểm tra quyền trên bản ghi, quản lý transaction (`commit`/`rollback`), phối hợp public service module khác |
+| `repository.py` | Truy vấn SQLAlchemy thuần; **tuyệt đối không gọi `.commit()`** |
+| `models.py` | Ánh xạ ORM khớp ERD v7 và Alembic; không tự tạo bảng lúc khởi động |
+| `state_machine.py` | Quy tắc chuyển trạng thái và điều kiện hủy đơn an toàn |
+| `integrations/` | Giao tiếp dịch vụ ngoài (`oauth`, `gcs`, `mail`, `stripe`, `ollama`, `locations`); kiểm tra HTTPS origin |
+| `jobs/` | Tác vụ nền ngoài vòng đời HTTP (`outbox_dispatcher`, `order_expiry`) |
 
-Một session/request hoặc job; service quản lý commit/rollback. Không giữ DB transaction trong lúc gọi Stripe, Mailtrap, GCS, AI. Sử dụng query tham số hóa, khóa và idempotency theo thiết kế. Không tự ghi dữ liệu module khác.
+### Quy tắc phụ thuộc và kiểm soát tự động
 
-## 3. Frontend
+- **Đặt tên:** `snake_case` cho file/hàm/biến, `PascalCase` cho class/DTO, `UPPER_CASE` cho hằng số/enum. Dùng type hints Python 3.12+ (PEP 695 generic `class X[T]:` / `def fn[T](...):`).
+- **Quyền sở hữu ghi bảng:** Chỉ `inventory` được ghi `Inventory`/`StockMovement`/`InventoryReservation`; chỉ `notifications` được ghi `EmailOutbox`/`EmailAttempt`; chỉ `payments` được ghi `Payment`/`PaymentEvent`; chỉ `vouchers` được ghi các bảng voucher. Module khác phải gọi public service tương ứng trong cùng `Session`.
+- **Không import chéo router:** Module A không import `router` hoặc `*_router` của module B.
+- **Tách biệt Serverless:** `functions/**` không bao giờ import `app.*`, `sqlalchemy`, `psycopg` hay `alembic`.
+- **Logging:** Dùng `logging.getLogger(...)` trong `backend/app/`; cấm `print()`. Không log OTP, mật khẩu, token, hay bí mật provider.
+- **Transaction:** Một session/request; không giữ row lock/transaction DB khi gọi Stripe, Mailtrap, GCS hay Ollama; luôn khóa theo thứ tự `Order -> Payment -> InventoryReservation -> InventoryStock`.
+- **Lint (`backend/pyproject.toml`):** `ruff check` (`E4, E7, E9, F, I, B, UP, W, C4, PIE`, bỏ qua `B008` cho `Depends/Query/Header`) + `ruff format --check` trên cả `backend/` và `functions/`.
 
-- Khi làm [UI Admin](../design/admin-design.md), kiểm tra cả danh sách và chi tiết sau thao tác. Tách dữ liệu mẫu local khỏi luồng tích hợp và ghi rõ phần mô phỏng trong báo cáo.
-- TypeScript strict; PascalCase component, camelCase biến/hàm/hook; colocate theo feature, shared chỉ khi dùng chung.
-- Route/layout theo quyền; API từ generated client, TanStack Query quản lý server state, React Hook Form/Zod cho form.
-- Không tính giá authoritative, quyết định đã thanh toán, phân quyền hoặc tồn khả dụng từ frontend.
-- Clear private cache khi logout/chuyển user; tách User/Admin Chatbot. Không lưu session token trong localStorage.
-- Loading/empty/error, form validation, mobile/keyboard/focus; kiểm tra lại price/tồn khi Checkout thay đổi.
-- ESLint, Prettier, Vitest; Playwright cho luồng xuyên hệ thống.
+## 3. Frontend (`frontend/`)
 
-## 4. API và tích hợp
+- Hai ứng dụng React/Vite độc lập (`apps/storefront`, `apps/backoffice`) dùng chung `packages/@veloaxis/*` (`api-client`, `config`, `design-tokens`, `domain`, `ui`, `utils`).
+- **Ranh giới import (khóa cứng bằng [eslint.config.js](../../frontend/eslint.config.js) và AST test):**
+  - `apps/storefront/**` cấm import từ `apps/backoffice/**` hoặc `@veloaxis/backoffice`.
+  - `apps/backoffice/**` cấm import từ `apps/storefront/**` hoặc `@veloaxis/storefront`.
+  - `packages/**` cấm import từ `apps/**`.
+- **Đặt tên & cấu trúc feature:** `PascalCase` cho component/page, `camelCase` cho biến/hàm/hook (`use*`). Tổ chức theo `pages/`, `features/<domain>/{api,components,hooks,index.ts}`, `shared/`.
+- **TypeScript strict & API:** Luôn dùng `@veloaxis/api-client` (kiểu sinh từ OpenAPI, không sửa tay `generated/schema.ts`), TanStack Query quản lý server state. Parse lỗi qua `ApiError` (`code`, `message`, `details`, `requestId`).
+- **Bảo mật & trạng thái UI:**
+  - Không tính giá cuối cùng, tồn khả dụng hay trạng thái thanh toán làm nguồn sự thật từ frontend.
+  - Cấm lưu token phiên, mật khẩu hay bí mật xác thực vào `localStorage` (bị chặn bởi ESLint `no-restricted-syntax` và test tự động). Luôn xóa cache riêng khi đăng xuất hoặc đổi tài khoản.
+  - Mọi màn hình phân biệt rõ `loading`, `empty`, `error` (`ErrorState` + nút thử lại), từ chối quyền và `success` — không nuốt lỗi thành mảng rỗng.
+- **Kiểm tra tự động:** `npm --prefix frontend run lint`, `npm --prefix frontend run typecheck`, `make build-storefront`, `make build-backoffice`, và Playwright E2E (`make test-web-split`, `account-live`, `vouchers-live`).
 
-- Public/user/admin prefix /api/v1; /internal/v1 chỉ service caller đã xác thực, không proxy từ frontend.
-- UUID, VND integer, timestamp UTC ISO 8601, enum uppercase. Lỗi theo {code, message, details?, request_id}; null/optional nhất quán.
-- Contract FastAPI/Pydantic → OpenAPI → TS client; cập nhật cả producer/consumer. Không sửa generated code thủ công.
-- Functions dùng JSON Schema v1 trong contracts/commands, contracts/events; dependency riêng; không import code Backend hay truy cập DB.
-- GCS chỉ lưu ảnh; DB lưu metadata. Không lưu signed URL vào DB. Log loại bỏ token/secret/thông tin thẻ, dữ liệu nhạy cảm.
-- Kiểm tra quyền ở Backend; không dùng role/giá/SQL thô từ client hoặc LLM. Mutation yêu cầu CSRF nếu dùng cookie session; webhook xác thực riêng.
+## 4. API, Hợp đồng và Môi trường
+
+- Public/customer/staff/admin dùng prefix `/api/v1`; internal service dùng `/internal/v1` (xác thực OIDC Service Account, không proxy từ frontend).
+- Error envelope thống nhất `{code, message, details?, request_id}` trên mọi lỗi HTTP và `422 VALIDATION_ERROR` (loại bỏ `input` gốc của Pydantic để không phản chiếu PII).
+- Hợp đồng FastAPI/Pydantic → `make contracts` → `contracts/openapi/openapi.json` & `frontend/packages/api-client/generated/schema.ts` phải đạt **0 drift**.
+- Functions dùng JSON Schema v1 trong `contracts/commands/` và `contracts/events/`.
+- Toàn bộ trường của `app.core.config.Settings` phải được khai báo trong `backend/.env.example`; mọi `.env.example` không chứa secret thật (khóa bằng `tests/unit/test_env_config.py`).
 
 ## 5. Kiểm thử tối thiểu
 
-| Thay đổi | Test bắt buộc |
+| Thay đổi | Kiểm tra bắt buộc |
 |---|---|
-| Business rule | Unit cho luồng đúng, lỗi, biên |
-| DB/transaction | Integration PostgreSQL cô lập, constraint, rollback |
-| API | Request hợp lệ/sai, 401/403/404/409, ownership |
-| Provider | Contract + mock lỗi timeout, retry, lặp |
-| UI | Form, loading/error, quyền điều hướng; E2E luồng chính |
-| Migration | Nâng cấp từ DB trống và schema trước |
+| Business rule / kiến trúc | Unit test (`tests/unit/` gồm `test_architecture_rules.py`, `test_api_contracts.py`, `test_api_permissions.py`, `test_env_config.py`) |
+| DB / transaction / khóa | Integration trên PostgreSQL cô lập `veloaxis_test` (`test_transactions.py`, `test_erd_v7_e2e.py`, `test_schema.py`) |
+| Serverless / provider | `test_serverless_contracts.py` + `functions/payment` & `functions/send-mail` unittest |
+| Migration | `test_migration_path.py` (nâng cấp từ DB trống & schema cũ) |
+| Frontend / E2E | `eslint`, `tsc --noEmit`, `build-storefront`, `build-backoffice`, Playwright (`test-web-split`, `account-live`, `vouchers-live`) |
 
-Không cho test CI dùng shared dev/demo credentials. Nghiệm thu theo mã FR/BR/AT liên quan trong Requirements; không tuyên bố pass khi chưa chạy.
+Không cho test/CI dùng credentials shared dev/demo. Không tuyên bố pass khi chưa chạy lệnh kiểm chứng thực tế.
 
 ## 6. Quy tắc AI Coding Agent
 
-AGENTS.md ở repo root quy định các nguyên tắc sau; tạo thêm file phạm vi app chỉ khi thực sự cần.
-
-1. Đọc Requirements và Architecture đúng phần nhiệm vụ, sau đó dùng knowledge khi cần.
-2. Chỉ sửa module/file liên quan; không tự tái cấu trúc toàn repo, đổi dependency, scope, schema hoặc contracts chưa duyệt.
-3. Không ghi secret hoặc thực thi lệnh reset, migration shared, deploy, Terraform apply khi chưa được giao quyền.
-4. Bổ sung test, chạy kiểm tra phù hợp, báo file thay đổi và lỗi/chưa kiểm chứng.
-5. Thành viên review và hiểu code do AI tạo; chịu trách nhiệm về PR của mình.
+[AGENTS.md](../../AGENTS.md) ở gốc repo quy định nguyên tắc bắt buộc:
+1. Đọc tài liệu Requirements và Architecture đúng phần nhiệm vụ trước khi sửa code.
+2. Chỉ sửa module/file liên quan; không tự đổi stack, dependency, scope, schema hoặc contract chưa duyệt.
+3. Không lộ secret hoặc thực thi reset, migration shared, deploy, Terraform apply khi chưa có quyền.
+4. Bổ sung test phù hợp, chạy đầy đủ lint/test/build/contract check, báo cáo rõ file thay đổi và kết quả thực tế.
+5. Thành viên review và chịu trách nhiệm về PR của mình.

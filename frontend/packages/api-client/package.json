@@ -1,0 +1,13 @@
+{
+  "name": "@veloaxis/api-client",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./client.ts",
+    "./schema": "./generated/schema.ts"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.14.0"
+  }
+}

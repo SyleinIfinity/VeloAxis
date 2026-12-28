@@ -7,21 +7,30 @@ on:
       - 'backend/uv.lock'
       - 'backend/pyproject.toml'
       - 'backend/tests/integration/test_mock_functions.py'
+      - 'backend/tests/unit/test_serverless_contracts.py'
+      - 'backend/tests/unit/test_architecture_rules.py'
       - '.github/workflows/functions-ci.yml'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'functions/**'
       - 'contracts/**'
       - 'backend/uv.lock'
       - 'backend/pyproject.toml'
       - 'backend/tests/integration/test_mock_functions.py'
+      - 'backend/tests/unit/test_serverless_contracts.py'
+      - 'backend/tests/unit/test_architecture_rules.py'
       - '.github/workflows/functions-ci.yml'
 permissions:
   contents: read
+concurrency:
+  group: functions-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      APP_ENV: test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -30,10 +39,14 @@ jobs:
           uv run --project backend --locked ruff check --config backend/pyproject.toml functions
           uv run --project backend --locked ruff format --check --config backend/pyproject.toml functions
       - working-directory: backend
-        run: uv run --locked pytest tests/integration/test_mock_functions.py
+        run: |
+          uv run --locked pytest -v \
+            tests/integration/test_mock_functions.py \
+            tests/unit/test_serverless_contracts.py \
+            tests/unit/test_architecture_rules.py
       - run: |
           for component in payment send-mail; do
             uv venv --python 3.12 "$RUNNER_TEMP/veloaxis-$component"
             uv pip sync --python "$RUNNER_TEMP/veloaxis-$component/bin/python" "functions/$component/requirements.txt"
-            (cd "functions/$component" && "$RUNNER_TEMP/veloaxis-$component/bin/python" -m unittest discover -s tests)
+            (cd "functions/$component" && "$RUNNER_TEMP/veloaxis-$component/bin/python" -m unittest discover -s tests -v)
           done

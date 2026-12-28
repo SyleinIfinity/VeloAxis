@@ -1,171 +1,276 @@
-from collections.abc import Mapping
+from __future__ import annotations
+
 from datetime import UTC, datetime
-from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.modules.orders import repository as repo
-from app.modules.orders.schemas import (
-    OrderDTO,
-    OrderHistoryDTO,
-    OrderLineDTO,
-    OrderPageDTO,
-    OrderStatus,
-    PaymentStatus,
-    RecipientDTO,
-    ShippingAddressDTO,
+from app.core.codes import format_order_code
+from app.modules.audit.models import record_audit
+from app.modules.inventory import reservations
+from app.modules.notifications import service as notif_service
+from app.modules.orders.models import (
+    Order,
+    OrderAssignment,
+    OrderStatusHistory,
 )
-
-_STATUS: dict[str, OrderStatus] = {
-    "pending": "PENDING_PAYMENT",
-    "paid": "CONFIRMED",
-    "confirmed": "CONFIRMED",
-    "shipping": "SHIPPING",
-    "completed": "COMPLETED",
-    "cancelled": "CANCELLED",
-    "expired": "EXPIRED",
-}
-_PAYMENT: dict[str, PaymentStatus] = {
-    "creating": "CREATING",
-    "pending": "PENDING",
-    "processing": "PROCESSING",
-    "succeeded": "SUCCEEDED",
-    "paid": "SUCCEEDED",
-    "failed": "FAILED",
-    "expired": "EXPIRED",
-    "cancelled": "CANCELLED",
-    "review_required": "REVIEW_REQUIRED",
-}
+from app.modules.orders.repository import build_order_dto
+from app.modules.orders.schemas import OrderDTO
+from app.modules.orders.state_machine import NEXT_TRANSITIONS, is_safe_to_cancel
+from app.modules.payments.models import Payment
+from app.modules.users.models import Customer, InternalAccount
+from app.modules.vouchers import service as voucher_service
 
 
-def safe_to_cancel(payment: Mapping[str, Any] | None) -> bool:
-    # A recorded session/creating attempt needs provider inspection by checkout.
-    if payment is None:
-        return True
-    state = payment["status"].lower()
-    if payment["paid_at"] is not None:
-        return False
-    return state in {"expired", "cancelled"} or (
-        state == "failed" and not payment["session_id"]
-    )
-
-
-def build_order(db: Session, row: Mapping[str, Any]) -> OrderDTO:
-    payment = repo.payment(db, row["id"])
-    payment_status = (
-        _PAYMENT.get(payment["status"].lower(), "REVIEW_REQUIRED")
-        if payment
-        else "PENDING"
-    )
-    if payment and payment["paid_at"] and payment_status != "SUCCEEDED":
-        payment_status = "REVIEW_REQUIRED"
-    if payment_status == "FAILED" and payment and payment["session_id"]:
-        # A failed attempt with a provider session may still be able to collect.
-        payment_status = "REVIEW_REQUIRED"
-    if payment_status == "PENDING" and payment and not payment["session_id"]:
-        payment_status = "REVIEW_REQUIRED"
-    lines = [
-        OrderLineDTO(
-            variant_id=i["sku"],
-            sku=i["sku"],
-            product_name=i["name"],
-            product_slug=i["product"],
-            color=i["color"],
-            size=i["size"],
-            image=i["image"],
-            unit_price=i["price"],
-            quantity=i["qty"],
-            line_total=i["price"] * i["qty"],
-        )
-        for i in repo.items(db, row["id"])
-    ]
-    subtotal = sum(i.line_total for i in lines)
-    eligible_state = row["state"] == "pending" or (
-        row["payment_method"] == "cod" and row["state"] == "confirmed"
-    )
-    return OrderDTO(
-        id=row["id"],
-        number=f"VA-{row['code']:06d}",
-        status=_STATUS[row["state"]],
-        items=lines,
-        subtotal=subtotal,
-        shipping_fee=max(0, row["total"] - subtotal),
-        total=row["total"],
-        recipient=RecipientDTO(full_name=row["recipient"], phone=row["phone"]),
-        shipping_address=ShippingAddressDTO(street_address=row["address"]),
-        # Legacy orders have no email snapshot column; do not substitute today's profile.
-        email="",
-        created_at=row["created"],
-        payment_deadline=row["expires"].isoformat() if row["expires"] else "",
-        payment_method=row["payment_method"],
-        stripe_mode=row["stripe_mode"],
-        payment_status=payment_status,
-        paid_at=payment["paid_at"] if payment else None,
-        history=[
-            OrderHistoryDTO(status=_STATUS[h["state"]], at=h["created"])
-            for h in repo.history(db, row["id"])
-        ],
-        checkout_eligible=row["state"] == "pending"
-        and row["payment_method"] == "stripe"
-        and row["expires"] > datetime.now(UTC)
-        and (payment is None or payment_status in {"PENDING", "FAILED"}),
-        cancel_eligible=eligible_state
-        and safe_to_cancel(payment)
-        and not repo.has_sold_reservations(db, row["id"]),
-    )
-
-
-def list_orders(
+def _cancel_order_impl(
     db: Session,
-    owner: UUID,
-    status: OrderStatus | None,
-    q: str,
-    page: int,
-    page_size: int,
-) -> OrderPageDTO:
-    rows, total = repo.list_orders(db, owner, status, q, page, page_size)
-    return OrderPageDTO(
-        items=[build_order(db, r) for r in rows],
-        page=page,
-        page_size=page_size,
-        total=total,
-    )
-
-
-def get_order(db: Session, owner: UUID, order_id: UUID) -> OrderDTO:
-    row = repo.get_order(db, owner, order_id)
-    if row is None:
+    *,
+    order_id: UUID,
+    customer: Customer | None,
+    admin: InternalAccount | None,
+    reason: str,
+) -> OrderDTO:
+    stmt = select(Order).where(Order.id == order_id).with_for_update()
+    if customer is not None:
+        stmt = stmt.where(Order.customer_id == customer.id)
+    order = db.scalar(stmt)
+    if order is None:
         raise HTTPException(404, "Không tìm thấy đơn hàng.")
-    return build_order(db, row)
-
-
-def cancel_order(db: Session, owner: UUID, order_id: UUID) -> OrderDTO:
-    row = repo.get_order(db, owner, order_id, lock=True)
-    if row is None:
-        raise HTTPException(404, "Không tìm thấy đơn hàng.")
-    if row["state"] == "cancelled":
-        result = build_order(db, row)
-        db.commit()
-        return result
-    if row["state"] != "pending" and not (
-        row["payment_method"] == "cod" and row["state"] == "confirmed"
+    if order.status == "CANCELLED":
+        return build_order_dto(db, order)
+    if order.status != "PENDING_PAYMENT" and not (
+        order.payment_method == "COD" and order.status == "CONFIRMED"
     ):
         raise HTTPException(409, "Đơn hàng không còn đủ điều kiện hủy.")
-    payment = repo.payment(db, order_id, lock=True)
-    if not safe_to_cancel(payment):
+
+    payments = list(
+        db.scalars(
+            select(Payment).where(Payment.order_id == order.id).with_for_update()
+        )
+    )
+    if not is_safe_to_cancel(payments):
         raise HTTPException(
             409, "Cần đối soát và đóng phiên thanh toán trước khi hủy đơn."
         )
-    if any(r["state"] == "sold" for r in repo.reservations(db, order_id)):
-        raise HTTPException(
-            409, "Tồn kho đã ghi nhận bán; cần người phụ trách kiểm tra."
-        )
-    repo.cancel(db, order_id)
-    from app.modules.vouchers.service import release_voucher_redemption
 
-    release_voucher_redemption(db, order_id)
-    result = get_order(db, owner, order_id)
+    now = datetime.now(UTC)
+    old_status = order.status
+    order.status = "CANCELLED"
+    order.version += 1
+    order.updated_at = now
+
+    reservations.finish(
+        db, order, now, consume=False, actor_id=admin.id if admin else None
+    )
+    voucher_service.release_voucher_for_order(db, order_id=order.id)
+    if customer is not None:
+        db.add(
+            OrderStatusHistory(
+                order_id=order.id,
+                actor_type="CUSTOMER",
+                internal_account_id=None,
+                customer_id=customer.id,
+                from_status=old_status,
+                to_status="CANCELLED",
+                reason=reason,
+                created_at=now,
+            )
+        )
+        record_audit(
+            db,
+            actor_type="CUSTOMER",
+            customer_id=customer.id,
+            actor_role="CUSTOMER",
+            action="ORDER_CANCELLED",
+            entity_type="ORDER",
+            entity_id=str(order.id),
+            changes={"from_status": old_status, "to_status": "CANCELLED"},
+            reason=reason,
+        )
+    else:
+        assert admin is not None
+        db.add(
+            OrderStatusHistory(
+                order_id=order.id,
+                actor_type="INTERNAL",
+                internal_account_id=admin.id,
+                customer_id=None,
+                from_status=old_status,
+                to_status="CANCELLED",
+                reason=reason,
+                created_at=now,
+            )
+        )
+        record_audit(
+            db,
+            actor_type="INTERNAL",
+            internal_account_id=admin.id,
+            actor_role=admin.role_code,
+            action="ORDER_CANCELLED",
+            entity_type="ORDER",
+            entity_id=str(order.id),
+            changes={"from_status": old_status, "to_status": "CANCELLED"},
+            reason=reason,
+        )
+    notif_service.enqueue_email(
+        db,
+        event_type="ORDER_STATUS_UPDATED",
+        dedup_key=f"order_status:{order.id}:CANCELLED:v{order.version}",
+        recipient=order.customer_email,
+        payload={
+            "order_number": format_order_code(order.order_number),
+            "status": "CANCELLED",
+            "customer_name": order.customer_name,
+            "note": reason,
+        },
+        order_id=order.id,
+    )
     db.commit()
-    return result
+    return build_order_dto(db, order)
+
+
+def cancel_order_by_customer(
+    db: Session,
+    *,
+    customer: Customer,
+    order_id: UUID,
+    reason: str = "Khách hàng hủy đơn",
+) -> OrderDTO:
+    return _cancel_order_impl(
+        db, order_id=order_id, customer=customer, admin=None, reason=reason
+    )
+
+
+def cancel_order_by_admin(
+    db: Session,
+    *,
+    admin: InternalAccount,
+    order_id: UUID,
+    reason: str = "Admin hủy đơn",
+) -> OrderDTO:
+    return _cancel_order_impl(
+        db, order_id=order_id, customer=None, admin=admin, reason=reason
+    )
+
+
+def transition_order(
+    db: Session,
+    *,
+    actor: InternalAccount,
+    order_id: UUID,
+    to_status: str,
+    version: int,
+    reason: str,
+) -> OrderDTO:
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order is None:
+        raise HTTPException(404, "Không tìm thấy đơn hàng.")
+    if actor.role_code == "STAFF" and order.assigned_staff_id != actor.id:
+        raise HTTPException(404, "Không tìm thấy đơn hàng trong phạm vi phân công.")
+    if order.version != version:
+        raise HTTPException(409, "VERSION_CONFLICT")
+    allowed = NEXT_TRANSITIONS.get(order.status, set())
+    if to_status not in allowed:
+        raise HTTPException(
+            409, f"Không thể chuyển đơn từ {order.status} sang {to_status}."
+        )
+    now = datetime.now(UTC)
+    old = order.status
+    if order.payment_method == "COD" and to_status == "SHIPPING":
+        reservations.finish(db, order, now, consume=True, actor_id=actor.id)
+        voucher_service.mark_voucher_used(db, order_id=order.id)
+    order.status = to_status
+    order.version += 1
+    order.updated_at = now
+    db.add(
+        OrderStatusHistory(
+            order_id=order.id,
+            actor_type="INTERNAL",
+            internal_account_id=actor.id,
+            customer_id=None,
+            from_status=old,
+            to_status=to_status,
+            reason=reason,
+            created_at=now,
+        )
+    )
+    record_audit(
+        db,
+        actor_type="INTERNAL",
+        internal_account_id=actor.id,
+        actor_role=actor.role_code,
+        action="ORDER_STATUS_TRANSITION",
+        entity_type="ORDER",
+        entity_id=str(order.id),
+        changes={"from_status": old, "to_status": to_status},
+        reason=reason,
+    )
+    notif_service.enqueue_email(
+        db,
+        event_type="ORDER_STATUS_UPDATED",
+        dedup_key=f"order_status:{order.id}:{to_status}:v{order.version}",
+        recipient=order.customer_email,
+        payload={
+            "order_number": format_order_code(order.order_number),
+            "status": to_status,
+            "customer_name": order.customer_name,
+            "note": reason,
+        },
+        order_id=order.id,
+    )
+    db.commit()
+    return build_order_dto(db, order)
+
+
+def assign_order(
+    db: Session,
+    *,
+    admin: InternalAccount,
+    order_id: UUID,
+    staff_id: UUID | None,
+    version: int,
+    reason: str,
+) -> OrderDTO:
+    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    if order is None:
+        raise HTTPException(404, "Không tìm thấy đơn hàng.")
+    if order.version != version:
+        raise HTTPException(409, "VERSION_CONFLICT")
+    if staff_id is not None:
+        staff = db.get(InternalAccount, staff_id)
+        if staff is None or staff.role_code != "STAFF" or staff.status != "ACTIVE":
+            raise HTTPException(422, "Nhân viên được phân công phải đang hoạt động.")
+
+    old_staff = order.assigned_staff_id
+    now = datetime.now(UTC)
+    order.assigned_staff_id = staff_id
+    order.version += 1
+    order.updated_at = now
+    db.add(
+        OrderAssignment(
+            order_id=order.id,
+            from_staff_id=old_staff,
+            to_staff_id=staff_id,
+            assigned_by=admin.id,
+            reason=reason,
+            created_at=now,
+        )
+    )
+    record_audit(
+        db,
+        actor_type="INTERNAL",
+        internal_account_id=admin.id,
+        actor_role=admin.role_code,
+        action="ORDER_ASSIGNED",
+        entity_type="ORDER",
+        entity_id=str(order.id),
+        changes={
+            "from_staff_id": str(old_staff) if old_staff else None,
+            "to_staff_id": str(staff_id) if staff_id else None,
+        },
+        reason=reason,
+    )
+    db.commit()
+    return build_order_dto(db, order)

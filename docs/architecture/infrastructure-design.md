@@ -8,7 +8,7 @@
 | Test/CI | Container, test runner | PostgreSQL tạm, mock hoặc test bucket | Mock/sandbox cô lập |
 | Demo | API VPS, frontend Cloud Run | PostgreSQL veloaxis_demo + demo bucket | Function/demo credentials riêng |
 
-Cloud SQL dev đã được tạo và nhóm trưởng xác nhận kết nối DBeaver tới database mặc định `postgres`. Tên database nghiệp vụ dự kiến là `veloaxis_dev`. Region, tier, phiên bản PostgreSQL và cấu hình backup cần xác nhận trên Console. Không dùng DB/bucket demo cho local test reset, không dùng dữ liệu/tiền thật.
+Cloud SQL dev đang vận hành cơ sở dữ liệu `veloaxis_lab` (đã nâng cấp lên **ERD v7 / Alembic `0011_erd_v7`**, giữ schema sao lưu `legacy_0007`). Không dùng DB/bucket dev/demo cho local test reset, không dùng dữ liệu/tiền thật.
 
 ### Bucket ảnh shared dev
 
@@ -26,7 +26,9 @@ Bucket đã được tạo để lưu ảnh sản phẩm, ảnh danh mục và a
 
 ```mermaid
 flowchart TD
-    I["Browser / Internet"] -->|"HTTPS"| W["Cloud Run Web"]
+    I["Khách hàng"] -->|"HTTPS"| W["Cloud Run Storefront"]
+    O["Staff / Admin"] -->|"Truy cập nội bộ"| BO["Cloud Run Backoffice"]
+    BO -->|"Direct VPC egress"| N
     W -->|"Direct VPC egress"| N["GCE private Nginx"]
     N -->|"Loopback"| A["FastAPI systemd"]
     A -->|"Kết nối DB được cấp quyền"| D[("PostgreSQL")]
@@ -36,8 +38,8 @@ flowchart TD
     A --> G["GCS private"]
 ```
 
-- Web Cloud Run public, Nginx serve React build + SPA fallback; proxy /api/v1 tới private API, không expose /internal/v1. Trên host API, tách riêng đường nhận sự kiện thanh toán theo [hướng dẫn triển khai](../development/deployment-guide.md). Local Vite dùng /api/v1. Proxy giữ host/scheme có kiểm soát cho callback/cookie.
-- Direct VPC egress từ Web và Webhook; private DNS + TLS Nginx (CA tin cậy), firewall giới hạn source subnet/service tags và port. Web API proxy chỉ cho API public/user/admin; internal listener/route riêng, kiểm tra service identity. FastAPI bind loopback sau Nginx.
+- Mỗi web dùng Nginx riêng, phục vụ bản build tương ứng và proxy nhóm `/api/v1` theo [kiến trúc frontend](frontend-architecture.md). Cả hai chặn `/internal/v1`. Trên host API, tách riêng đường nhận sự kiện thanh toán theo [hướng dẫn triển khai](../development/deployment-guide.md). Local Vite dùng /api/v1. Proxy giữ host/scheme có kiểm soát cho callback/cookie.
+- Direct VPC egress từ Web và Webhook; private DNS + TLS Nginx (CA tin cậy), firewall giới hạn source subnet/service tags và port. Hai web dùng danh sách đường dẫn riêng, internal listener/route riêng, kiểm tra service identity. FastAPI bind loopback sau Nginx.
 - BASE_URL browser = origin frontend + /api/v1; local = Vite proxy. Thành viên truy cập API qua SSH/IAP được cấp quyền hoặc HTTPS API có xác thực nếu được duyệt.
 - Kết nối trực tiếp Cloud SQL dev dùng Public IP, TCP `5432`, TLS và Authorized networks theo IPv4 `/32`. Cấp tài khoản riêng cho thành viên và tách role migrator, runtime, readonly. Thao tác DBeaver được ghi trong [Local Setup](../development/local-setup.md#4-kết-nối-postgresql-dev).
 
@@ -49,6 +51,7 @@ flowchart TD
 | GCE | veloaxis-worker.service + timers | Outbox, reconcile, expiry, cleanup |
 | GCE | veloaxis-backup.service/.timer | DB backup ra storage độc lập |
 | Cloud Run | veloaxis-web | Public HTTPS |
+| Cloud Run | veloaxis-backoffice | Cấu hình dự kiến, mặc định private IAM. Chưa triển khai từ bản thử |
 | Cloud Run | veloaxis-payment-checkout | Private IAM |
 | Cloud Run | veloaxis-payment-webhook | Public HTTPS, signature |
 | Cloud Run | veloaxis-send-mail | Private IAM |
@@ -108,28 +111,28 @@ Compute Engine nếu dùng chung VM identity, các tiến trình trên VM có th
 infrastructure/
 ├── terraform/         # modules, envs/dev, envs/demo
 ├── compute-engine/    # systemd, nginx, release, bootstrap
-├── cloud-run/         # web, checkout, webhook, mail, ai
-└── postgres/          # role, backup/restore policy
+├── cloud-run/         # web, backoffice, checkout, webhook, mail, ai
+└── postgres/          # Createdb.sql (ERD v7), role, migrations, backup/restore policy
 ```
 
 Terraform VPC/subnet/firewall, bucket, IAM, VM/disk, Cloud Run, Artifact Registry, Secret Manager (resource, không secret value trong state), ngân sách/alert. Remote state bảo vệ, khóa/cấp quyền riêng dev/demo; migration chỉ qua Alembic. Không tự tái tạo VM Minecraft dùng chung; import/quản lý tài nguyên hiện có hoặc tách scope có duyệt.
 
-Local Compose API/Web + PostgreSQL test profile; DB/GCS dev shared mặc định qua kết nối được phép. Env example không secret. Lệnh make: setup, dev, dev-api, dev-web, db-check, migrate-local, migrate-dev, seed, storage-check, contracts, lint, format, test, test-e2e, build, down. Reset chỉ isolated test. Migration shared một người chạy sau review, không auto apply từ mọi máy.
+Compose cung cấp PostgreSQL test cô lập. Chạy FastAPI, Storefront và Backoffice theo [Local Setup](../development/local-setup.md). Xem `make help` để biết lệnh có sẵn. Không reset hoặc migrate DB dùng chung khi chưa duyệt.
 
 ## 6. CI/CD
 
-| Path | Pipeline |
-|---|---|
-| backend/** | Ruff, typecheck/test, migration từ trống/bản trước, contract export, release VPS |
-| frontend/** | Lint, typecheck, Vitest/build; Cloud Build từ repository deploy Cloud Run |
-| functions/payment/** | Unit/contract test, deploy checkout + webhook độc lập |
-| functions/send-mail/** | Test, deploy mail |
-| contracts/** | Producer/consumer, generated-client drift |
-| infrastructure/** | Terraform validate/plan; apply phê duyệt |
-| tests/e2e/** | E2E môi trường cô lập |
-| docs/**, knowledge/** | Không deploy |
+Tất cả 5 workflow CI (`.github/workflows/*-ci.yml`) chạy trên cả `pull_request` lẫn `push` vào `main` và `dev`, sử dụng quyền tối thiểu `contents: read` và nhóm `concurrency` hủy lượt chạy cũ:
 
-GitHub Actions check PR; Cloud Build sở hữu deploy web, pipeline khác không deploy trùng. main ổn định, feature branch/PR; nhánh develop tùy nhóm quyết. Release VPS theo commit SHA, /opt/veloaxis/api/releases/<sha> và symlink current; chạy migration đúng một lần, health/smoke, rollback code khi schema tương thích. Cloud Run revision/tag; không rollback schema tùy tiện. WIF cho CI, không static SA key.
+| Workflow | Phạm vi & kiểm tra tự động |
+|---|---|
+| `backend-ci.yml` | Ruff strict lint/format, `isolated_db` + `seed_erd_v7 --test` trên PostgreSQL 17 cô lập (`veloaxis_test`), toàn bộ `pytest -v` (unit, AST architecture, API/serverless contracts, env/CI config, transactions, migration path, ERD v7 E2E) |
+| `frontend-ci.yml` | Matrix build độc lập `[storefront, backoffice]` + `tsc --noEmit`, `eslint` (khóa ranh giới workspace), Playwright `split` + `account-live` + `vouchers-live` trên DB cô lập |
+| `contracts-ci.yml` | Kiểm thử `test_function_contracts`, `test_api_contracts`, `test_serverless_contracts`, `test_api_permissions` và `make contracts-check` (0 drift cho `openapi.json` & `schema.ts`) |
+| `functions-ci.yml` | Ruff trên `functions/`, `test_mock_functions`, `test_serverless_contracts`, `test_architecture_rules` và unittest trong venv Python 3.12 cô lập cho `payment` & `send-mail` |
+| `infrastructure-ci.yml` | `terraform fmt -check`, `terraform validate`, `bash -n` toàn bộ script trong `infrastructure/` và `scripts/`, `make test-db-config`, `test_ci_cd_configs.py` và `test_env_config.py` |
+| `backend-deploy.yml` | Chạy thủ công (`workflow_dispatch`) chỉ trên `main`; chạy job `pre-deploy-gate` (Ruff + `pytest tests/unit`) trước khi dùng WIF đẩy release SHA lên VM |
+
+Cloud Build sở hữu triển khai tách biệt từng dịch vụ trên Cloud Run (`web/cloudbuild.yaml` public cho `veloaxis-web`, `backoffice/cloudbuild.yaml` private IAM cho `veloaxis-backoffice`, `checkout`, `webhook`, `mail`, `ai`). Release VPS theo commit SHA tại `/opt/veloaxis/api/releases/<sha>` và symlink `current`, kiểm tra `/api/v1/health/ready` và tự rollback code khi lỗi. Không rollback schema tùy tiện; WIF cho CI, không dùng static SA key.
 
 ## 7. Vận hành
 

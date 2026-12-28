@@ -1,21 +1,29 @@
+"""Unified FastAPI error envelopes ({code, message, details?, request_id})."""
+
+from __future__ import annotations
+
 from fastapi import Request
-from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 
+def _request_id(request: Request) -> str:
+    return str(getattr(request.state, "request_id", ""))
+
+
 async def http_error(request: Request, error: HTTPException) -> JSONResponse:
     detail = error.detail if isinstance(error.detail, dict) else {}
+    body: dict[str, object] = {
+        "code": detail.get("code", getattr(error, "code", f"HTTP_{error.status_code}")),
+        "message": detail.get("message")
+        or (error.detail if isinstance(error.detail, str) else "Request rejected"),
+        "request_id": _request_id(request),
+    }
+    if "details" in detail and detail["details"] is not None:
+        body["details"] = detail["details"]
     return JSONResponse(
-        {
-            "code": detail.get(
-                "code", getattr(error, "code", f"HTTP_{error.status_code}")
-            ),
-            "message": detail.get("message")
-            or (error.detail if isinstance(error.detail, str) else "Request rejected"),
-            "request_id": request.state.request_id,
-        },
+        body,
         status_code=error.status_code,
         headers=error.headers,
     )
@@ -24,20 +32,18 @@ async def http_error(request: Request, error: HTTPException) -> JSONResponse:
 async def validation_error(
     request: Request, error: RequestValidationError
 ) -> JSONResponse:
-    # FastAPI includes the raw input (sometimes the entire body) on invalid fields.
-    if request.url.path.startswith(
-        ("/api/v1/auth/", "/api/v1/me/password", "/api/v1/me/email/")
-    ):
-        return JSONResponse(
-            status_code=422,
-            content={
-                "code": "HTTP_422",
-                "message": "Vui lòng kiểm tra lại thông tin đã nhập.",
-                "request_id": request.state.request_id,
-                "detail": [
-                    {key: issue[key] for key in ("loc", "msg", "type")}
-                    for issue in error.errors()
-                ],
-            },
-        )
-    return await request_validation_exception_handler(request, error)
+    """Return a uniform 422 error envelope without echoing raw request input values."""
+    issues = [
+        {"loc": list(issue["loc"]), "msg": issue["msg"], "type": issue["type"]}
+        for issue in error.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content={
+            "code": "VALIDATION_ERROR",
+            "message": "Vui lòng kiểm tra lại thông tin đã nhập.",
+            "details": issues,
+            "detail": issues,
+            "request_id": _request_id(request),
+        },
+    )

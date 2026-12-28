@@ -1,4 +1,6 @@
-# Voucher — tích hợp Task 04
+# Tích hợp voucher theo ERD v7
+
+[ERD v7](../architecture/erd-v7/ERD-v7.md) tách khách hàng (`A01 customers`, cookie `veloaxis_session`) và tài khoản nội bộ (`G02 internal_accounts`, cookie `veloaxis_internal_session`). Ví dùng bảng `customer_vouchers` (`E04`, mã `VX-`). `voucher_redemptions` (`E05`) dùng `customer_id`, `status` và hai FK ghép `F1`/`F2`. `audit_logs` ghi chuẩn 12 cột (`actor_type='INTERNAL'`).
 
 Phạm vi của [04 · Võ Hoàng Định](../team/mission/04-vo-hoang-dinh.md). Backend quyết định quyền, hạn, lượt và tiền giảm. `/promotions`, `/khuyen-mai`, `/account/vouchers` luôn gọi API thật, kể cả khi Catalog chạy preview local.
 

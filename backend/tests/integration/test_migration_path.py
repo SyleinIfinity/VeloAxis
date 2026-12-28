@@ -1,0 +1,111 @@
+"""Exercise historical upgrades on disposable databases owned by this test."""
+
+from contextlib import contextmanager
+from uuid import uuid4
+
+import psycopg
+import pytest
+from alembic.config import Config
+from psycopg import sql
+
+from alembic import command
+from app.db.session import postgres_url
+from scripts.isolated_db import BACKEND
+
+
+@contextmanager
+def disposable_database(test_database_url):
+    url = postgres_url(test_database_url.get_secret_value()).set(
+        drivername="postgresql"
+    )
+    name = f"veloaxis_test_{uuid4().hex}"
+    identifier = sql.Identifier(name)
+    with psycopg.connect(
+        url.render_as_string(hide_password=False), autocommit=True
+    ) as admin:
+        if not admin.execute(
+            "SELECT rolcreatedb OR rolsuper FROM pg_roles WHERE rolname=current_user"
+        ).fetchone()[0]:
+            pytest.skip(
+                "Disposable migration tests require CREATEDB on local PostgreSQL"
+            )
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(identifier))
+        try:
+            dsn = url.set(database=name).render_as_string(hide_password=False)
+            cfg = Config(str(BACKEND / "alembic.ini"))
+            cfg.attributes["isolated_dsn"] = dsn
+            with psycopg.connect(dsn, autocommit=True) as conn:
+                yield cfg, conn
+        finally:
+            admin.execute(sql.SQL("DROP DATABASE {}").format(identifier))
+
+
+def structure(conn):
+    return (
+        conn.execute("""
+        SELECT table_name, column_name, ordinal_position::text, data_type, is_nullable,
+               column_default, character_maximum_length::text, is_identity, identity_start
+        FROM information_schema.columns WHERE table_schema='public'
+        ORDER BY table_name, ordinal_position
+    """).fetchall(),
+        conn.execute("""
+        SELECT conname, conrelid::regclass::text, pg_get_constraintdef(oid)
+        FROM pg_constraint WHERE connamespace='public'::regnamespace
+        ORDER BY 1, 2
+    """).fetchall(),
+        conn.execute("""
+        SELECT indexdef FROM pg_indexes WHERE schemaname='public' ORDER BY 1
+    """).fetchall(),
+        conn.execute("""
+        SELECT pg_get_triggerdef(oid) FROM pg_trigger
+        WHERE NOT tgisinternal AND tgrelid IN
+            (SELECT oid FROM pg_class WHERE relnamespace='public'::regnamespace)
+        ORDER BY 1
+    """).fetchall(),
+        conn.execute("""
+        SELECT pg_get_functiondef(oid) FROM pg_proc
+        WHERE pronamespace='public'::regnamespace AND proname='reject_lookup_code_change'
+    """).fetchall(),
+        conn.execute("""
+        SELECT sequencename, start_value, increment_by FROM pg_sequences
+        WHERE schemaname='public' ORDER BY 1
+    """).fetchall(),
+    )
+
+
+def test_legacy_records_block_upgrade_without_data_loss(test_database_url):
+    with disposable_database(test_database_url) as (cfg, db):
+        command.upgrade(cfg, "0008")
+        db.execute("INSERT INTO public.users(username) VALUES ('legacy')")
+        with pytest.raises(RuntimeError, match="Legacy data in users"):
+            command.upgrade(cfg, "head")
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == (
+            "0008",
+        )
+        assert db.execute("SELECT username FROM users").fetchall() == [("legacy",)]
+
+
+def test_snapshot_matches_upgrade_and_reversible_last_step(test_database_url):
+    with disposable_database(test_database_url) as (cfg, db):
+        command.upgrade(cfg, "0008")
+        command.upgrade(cfg, "0001_erd_v5")
+        old = structure(db)
+        command.upgrade(cfg, "head")
+        current = structure(db)
+        assert old != current
+        version = db.execute("SELECT version_num FROM alembic_version").fetchone()
+        command.downgrade(cfg, "0001_erd_v5")
+        assert structure(db) == old
+        command.upgrade(cfg, "head")
+        assert structure(db) == current
+        command.check(cfg)
+    with disposable_database(test_database_url) as (cfg, db):
+        db.execute(
+            (BACKEND.parent / "infrastructure/postgres/Createdb.sql").read_text(
+                encoding="utf-8"
+            )
+        )
+        assert (
+            db.execute("SELECT version_num FROM alembic_version").fetchone() == version
+        )
+        assert structure(db) == current

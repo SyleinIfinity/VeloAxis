@@ -9,9 +9,9 @@
 | Nhiệm vụ | Tài liệu chính |
 |---|---|
 | Nghiệp vụ | [Requirements](docs/requirements/project-scope.md), FR, BR, BP, AT liên quan |
-| Backend / Frontend | [Architecture](docs/architecture/system-architecture.md) và thiết kế thành phần |
-| Database | [Database Design](docs/architecture/database-design.md), [Migration](docs/development/database-migration.md) |
-| API / tích hợp | [API Design](docs/architecture/api-design.md), [Integration Design](docs/architecture/integration-design.md) |
+| Backend / Frontend | [Architecture](docs/architecture/system-architecture.md), [Module Boundaries](docs/architecture/module-boundaries.md) và thiết kế thành phần |
+| Database | [Database Design](docs/architecture/database-design.md), [ERD v7](docs/architecture/erd-v7/ERD-v7.md), [Migration](docs/development/database-migration.md) |
+| API / tích hợp | [API Design](docs/architecture/api-design.md), [API Permissions](docs/architecture/api-permissions.md), [Integration Design](docs/architecture/integration-design.md) |
 | AI | [Chatbot Design](docs/architecture/chatbot-design.md) |
 | Hạ tầng / deploy | [Infrastructure Design](docs/architecture/infrastructure-design.md), [Deployment](docs/development/deployment-guide.md) |
 | Quy chuẩn | [Coding Standards](docs/development/coding-standards.md), [Git Workflow](docs/development/git-workflow.md) |
@@ -24,7 +24,7 @@ Khi giao việc, đọc các báo cáo liên quan trong `docs/team/report/`, g�
 
 ## 2. Architecture Boundaries
 
-- Một FastAPI Modular Monolith; một React SPA cho Customer/Admin; Stripe và Mailtrap qua serverless.
+- Một FastAPI Modular Monolith phục vụ hai React SPA theo [ADR-0008](docs/adr/0008-storefront-and-backoffice.md). Storefront dành cho khách hàng, Backoffice cho Staff và Admin. Hai app chỉ chia sẻ mã qua `frontend/packages/`. Stripe và Mailtrap qua serverless.
 - Backend sở hữu nghiệp vụ, quyền, giá, tồn kho, đơn hàng và transaction. Router xử lý HTTP; service xử lý nghiệp vụ; repository không tự commit.
 - Module trao đổi qua public service; deployable trao đổi qua contract versioned, không import source lẫn nhau.
 - Functions và AI không truy cập DB trực tiếp. Hai chatbot tách scope/lịch sử, chung inference; tool truy vấn chỉ đọc theo quyền, không chạy SQL do model sinh.
@@ -53,7 +53,7 @@ Khi giao việc, đọc các báo cáo liên quan trong `docs/team/report/`, g�
 - Kế hoạch nhiệm vụ chỉ được ghi tạm trong `docs/`. Xóa trước khi commit hoặc bàn giao, không để lại ở bất kỳ thư mục nào trong repo.
 - Khi viết báo cáo nhiệm vụ, dùng [mẫu báo cáo](docs/team/report/README.md) và giữ nguyên số nhiệm vụ đang làm (`02-ho-ten.md` → `02-ho-ten-rp.md`). Đính kèm ảnh minh chứng vào PR khi cần, không lưu trong repo.
 
-- Dùng lệnh hiện có trong Makefile (`make help`); không giả định target chưa triển khai đã chạy. Xem [Local Setup](docs/development/local-setup.md).
-- Bổ sung test phù hợp FR/BR/AT; chạy lint, test, build, migration hoặc contract check theo phạm vi.
+- Dùng lệnh hiện có trong Makefile (`make help`, `make contracts-check`, `make test-functions`, `make test-web-split`, `make check`); không giả định target chưa triển khai đã chạy. Xem [Local Setup](docs/development/local-setup.md).
+- Duy trì xanh toàn bộ bộ test khóa kiến trúc & hợp đồng (`test_architecture_rules.py`, `test_api_contracts.py`, `test_api_permissions.py`, `test_serverless_contracts.py`, `test_env_config.py`, `test_ci_cd_configs.py`, `test_transactions.py`) cùng kiểm thử FR/BR/AT, lint, build và migration theo phạm vi.
 - Không báo pass khi chưa chạy; ghi rõ blocker, rủi ro và phần chưa kiểm chứng.
 - Khi hoàn thành: tóm tắt thay đổi, file chính, kết quả kiểm tra và việc còn lại. Không tự commit/push/deploy nếu không được yêu cầu.

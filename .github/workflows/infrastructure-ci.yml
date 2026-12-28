@@ -3,23 +3,31 @@ on:
   pull_request:
     paths:
       - 'infrastructure/**'
-      - 'frontend/Dockerfile'
-      - 'frontend/nginx.conf.template'
-      - '.github/workflows/infrastructure-ci.yml'
+      - 'scripts/**'
+      - 'compose.yaml'
+      - 'frontend/apps/*/Dockerfile'
+      - 'frontend/apps/*/nginx.conf.template'
+      - '.github/workflows/**'
   push:
-    branches: [main]
+    branches: [main, dev]
     paths:
       - 'infrastructure/**'
-      - 'frontend/Dockerfile'
-      - 'frontend/nginx.conf.template'
-      - '.github/workflows/infrastructure-ci.yml'
+      - 'scripts/**'
+      - 'compose.yaml'
+      - 'frontend/apps/*/Dockerfile'
+      - 'frontend/apps/*/nginx.conf.template'
+      - '.github/workflows/**'
 permissions:
   contents: read
+concurrency:
+  group: infrastructure-ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -recursive infrastructure/terraform
       - run: |
@@ -27,4 +35,9 @@ jobs:
             terraform -chdir="$directory" init -backend=false
             terraform -chdir="$directory" validate
           done
-      - run: find infrastructure -type f -name '*.sh' -exec bash -n {} \;
+      - run: find infrastructure scripts -type f -name '*.sh' -exec bash -n {} \;
+      - run: TEST_ENV_FILE=backend/.env.test.example make test-db-config
+      - working-directory: backend
+        run: |
+          uv sync --locked
+          uv run --locked pytest -v tests/unit/test_ci_cd_configs.py tests/unit/test_env_config.py

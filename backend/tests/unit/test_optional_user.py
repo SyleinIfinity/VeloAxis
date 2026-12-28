@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.modules.auth import dependencies
-from app.modules.users.models import User
+from app.modules.users.models import Customer
 
 
 def request(cookie: bytes) -> Request:
@@ -22,14 +22,16 @@ def request(cookie: bytes) -> Request:
 
 
 def test_optional_auth_uses_configured_cookie_name(monkeypatch):
-    user = User(username="test-optional")
-    authenticate = Mock(return_value=user)
-    monkeypatch.setattr(dependencies, "get_current_user", authenticate)
+    customer = Customer(username="test-optional")
+    authenticate = Mock(return_value=customer)
+    monkeypatch.setattr(dependencies, "get_current_customer", authenticate)
     db = Mock(spec=Session)
-    assert dependencies.get_optional_user(request(b"veloaxis_session=old"), db) is None
+    assert (
+        dependencies.get_optional_customer(request(b"veloaxis_session=old"), db) is None
+    )
     authenticate.assert_not_called()
     configured = request(b"custom_session=valid")
-    assert dependencies.get_optional_user(configured, db) is user
+    assert dependencies.get_optional_customer(configured, db) is customer
     authenticate.assert_called_once_with(configured, db)
 
 
@@ -37,13 +39,13 @@ def test_optional_auth_uses_configured_cookie_name(monkeypatch):
 def test_optional_auth_only_falls_back_on_auth_failures(monkeypatch, status):
     monkeypatch.setattr(
         dependencies,
-        "get_current_user",
+        "get_current_customer",
         Mock(side_effect=HTTPException(status, "Test rejection")),
     )
     current = request(b"custom_session=old")
     if status in {401, 403}:
-        assert dependencies.get_optional_user(current, Mock(spec=Session)) is None
+        assert dependencies.get_optional_customer(current, Mock(spec=Session)) is None
     else:
         with pytest.raises(HTTPException) as caught:
-            dependencies.get_optional_user(current, Mock(spec=Session))
+            dependencies.get_optional_customer(current, Mock(spec=Session))
         assert caught.value.status_code == 503

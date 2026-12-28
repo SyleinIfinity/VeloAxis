@@ -2,17 +2,18 @@
 
 ## 1. Branch
 
-Đề xuất trunk-based đơn giản cho nhóm 7 người. Chưa cần nhánh develop riêng.
+Nhóm sử dụng nhánh tích hợp `dev` và nhánh phát hành `main`:
 
 | Nhánh | Mục đích |
 |---|---|
-| main | Bản ổn định, luôn có thể build |
-| feature/<scope>-<task> | Chức năng mới |
-| fix/<scope>-<task> | Sửa lỗi |
-| docs/<topic> | Tài liệu |
-| chore/<task> | Tooling, cấu hình |
+| `main` | Bản ổn định, dùng để release qua `backend-deploy.yml` và Cloud Build |
+| `dev` | Nhánh tích hợp chính của nhóm; mọi PR tính năng merge vào `dev` trước khi lên `main` |
+| `feature/<scope>-<task>` | Chức năng mới |
+| `fix/<scope>-<task>` | Sửa lỗi |
+| `docs/<topic>` | Tài liệu |
+| `chore/<task>` | Tooling, cấu hình |
 
-Không push trực tiếp main trừ bootstrap được nhóm trưởng kiểm soát. Merge qua PR, ít nhất một người review ngoài tác giả, CI đạt. Thay đổi schema/contracts/hạ tầng cần nhóm trưởng hoặc người sở hữu review.
+Không push trực tiếp `main` hoặc `dev` khi không có quyền phê duyệt. Merge qua PR, ít nhất một người review ngoài tác giả, CI đạt. Thay đổi schema/contracts/hạ tầng cần nhóm trưởng hoặc người sở hữu review.
 
 ## 2. Quy trình
 
@@ -44,15 +45,16 @@ Khi bàn giao nhiệm vụ, viết báo cáo theo [mẫu chung](../team/report/R
 
 ## 4. CI theo phạm vi
 
-| Path | Kiểm tra |
+Tất cả workflow CI (`.github/workflows/*-ci.yml`) kích hoạt trên `pull_request` và `push` vào `main`, `dev`:
+
+| Workflow | Kiểm tra |
 |---|---|
-| backend/** | Ruff, typecheck nếu đã cấu hình, pytest, migration, OpenAPI |
-| frontend/** | ESLint, typecheck, Vitest, build |
-| functions/** | Unit/contract test từng deployment |
-| contracts/** | Producer/consumer, generated client drift |
-| infrastructure/** | fmt/validate/plan |
-| tests/e2e/** | Playwright trên môi trường test |
-| docs/**, knowledge/** | Kiểm tra tài liệu nếu có, không deploy |
+| `backend-ci.yml` | Ruff strict lint/format, `isolated_db` + `seed_erd_v7 --test`, toàn bộ `pytest -v` (unit, AST architecture, permissions, transactions, schema, migration, ERD v7 E2E) |
+| `frontend-ci.yml` | ESLint (khóa ranh giới Storefront/Backoffice), `tsc --noEmit`, matrix build `[storefront, backoffice]`, Playwright (`split`, `account-live`, `vouchers-live`) |
+| `contracts-ci.yml` | `test_function_contracts`, `test_api_contracts`, `test_serverless_contracts`, `test_api_permissions`, `make contracts-check` (0 drift) |
+| `functions-ci.yml` | Ruff `functions/`, contract & architecture checks, unittest trong venv Python 3.12 cô lập cho `payment` và `send-mail` |
+| `infrastructure-ci.yml` | `terraform fmt/validate`, `bash -n`, `make test-db-config`, `test_ci_cd_configs.py`, `test_env_config.py` |
+| `backend-deploy.yml` | Thủ công (`workflow_dispatch`, chỉ `main`), chạy `pre-deploy-gate` trước khi phát hành qua WIF |
 
 PR thay đổi DB/contract phải chạy check các consumer liên quan. CI test cô lập; không tự migrate shared/dev hoặc apply Terraform từ PR. Merge không tự đưa thay đổi lên demo nếu chưa có release được duyệt; quy trình deploy tại deployment-guide.md.
 

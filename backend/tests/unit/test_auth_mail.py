@@ -10,12 +10,12 @@ from app.core.config import Settings
 from app.integrations.mail import client
 
 ORIGIN = "https://mail.test"
-ARGS = dict(
-    recipient="user@example.test",
-    event="EMAIL_VERIFY",
-    outbox_id="test-mail",
-    data={"otp_code": "012345", "expires_minutes": 5},
-)
+ARGS = {
+    "recipient": "user@example.test",
+    "event": "EMAIL_VERIFY",
+    "outbox_id": "test-mail",
+    "data": {"otp_code": "012345", "expires_minutes": 5},
+}
 
 
 def test_mail_uses_private_origin_identity_and_contract(

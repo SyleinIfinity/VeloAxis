@@ -54,9 +54,11 @@ def _expires_text(data: dict, default_minutes: int) -> str:
     raw = data.get("expires_minutes")
     minutes = (
         raw
-        if isinstance(raw, int) and not isinstance(raw, bool) and 1 <= raw <= 1440
+        if isinstance(raw, int) and not isinstance(raw, bool) and 1 <= raw <= 4320
         else default_minutes
     )
+    if minutes >= 120 and minutes % 60 == 0:
+        return f"Có hiệu lực trong {minutes // 60} giờ."
     return f"Có hiệu lực trong {minutes} phút."
 
 
@@ -286,12 +288,70 @@ def _render_order_status(data: dict) -> tuple[str, str, str] | None:
     )
 
 
+def _render_staff_invitation(data: dict) -> tuple[str, str, str] | None:
+    invite_url = _valid_https_url(data.get("invite_url") or data.get("activation_url"))
+    if invite_url is None:
+        return None
+    full_name = str(data.get("full_name") or "Nhân viên").strip()
+    user_code = str(data.get("user_code") or data.get("employee_code") or "").strip()
+    expiry = _expires_text(data, 2880)
+    safe_url = html.escape(invite_url, quote=True)
+    text_body = "\n\n".join(
+        [
+            f"Xin chào {full_name},",
+            f"Bạn đã được mời tham gia vận hành VeloAxis với mã nhân viên {user_code or 'NV'}.",
+            f"Mở liên kết sau để kích hoạt tài khoản và đặt mật khẩu: {invite_url}",
+            expiry,
+            "Trân trọng,\nVeloAxis",
+        ]
+    )
+    html_body = (
+        f"<p>Xin chào <strong>{html.escape(full_name)}</strong>,</p>"
+        f"<p>Bạn đã được mời tham gia vận hành VeloAxis với mã nhân viên <strong>{html.escape(user_code or 'NV')}</strong>.</p>"
+        f'<p><a href="{safe_url}">Kích hoạt tài khoản nhân viên</a></p>'
+        f"<p><small>{html.escape(expiry)} — VeloAxis</small></p>"
+    )
+    return "Lời mời kích hoạt tài khoản nhân viên — VeloAxis", text_body, html_body
+
+
+def _render_voucher_granted(data: dict) -> tuple[str, str, str] | None:
+    voucher_code = data.get("voucher_code")
+    if not isinstance(voucher_code, str) or not voucher_code.strip():
+        return None
+    release_name = str(
+        data.get("release_name") or data.get("title") or "Ưu đãi VeloAxis"
+    ).strip()
+    customer_name = str(data.get("customer_name") or "Quý khách").strip()
+    text_body = "\n\n".join(
+        [
+            f"Xin chào {customer_name},",
+            f"Bạn vừa nhận được voucher cá nhân {voucher_code.strip()} từ đợt ưu đãi {release_name}.",
+            "Đăng nhập VeloAxis để kiểm tra ví voucher và áp dụng khi thanh toán.",
+            "Trân trọng,\nVeloAxis",
+        ]
+    )
+    html_body = (
+        f"<p>Xin chào <strong>{html.escape(customer_name)}</strong>,</p>"
+        f"<p>Bạn vừa nhận được voucher cá nhân <strong>{html.escape(voucher_code.strip())}</strong> "
+        f"từ đợt ưu đãi <strong>{html.escape(release_name)}</strong>.</p>"
+        "<p>Đăng nhập VeloAxis để kiểm tra ví voucher và áp dụng khi thanh toán.</p>"
+        "<p><small>Trân trọng, VeloAxis</small></p>"
+    )
+    return (
+        f"Bạn nhận được voucher {voucher_code.strip()} — VeloAxis",
+        text_body,
+        html_body,
+    )
+
+
 RENDERERS = {
     "EMAIL_VERIFY": _render_verify,
     "PASSWORD_CHANGE_OTP": _render_password_change_otp,
     "PASSWORD_RESET": _render_password_reset,
     "ORDER_PAYMENT_SUCCEEDED": _render_order,
     "ORDER_STATUS_UPDATED": _render_order_status,
+    "STAFF_INVITATION": _render_staff_invitation,
+    "VOUCHER_GRANTED": _render_voucher_granted,
 }
 
 

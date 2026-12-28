@@ -1,6 +1,7 @@
 """SendMail v1. Only the private mail function has Mailtrap credentials."""
 
 import logging
+from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -20,7 +21,7 @@ def send_mail(
     recipient: str,
     event: str,
     outbox_id: str,
-    data: dict[str, str | int],
+    data: dict[str, Any],
 ) -> bool:
     base = settings.mail_function_url.strip().rstrip("/")
     try:

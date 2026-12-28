@@ -4,7 +4,7 @@ set -euo pipefail
 ref=$(git rev-parse HEAD)
 archive=$(mktemp)
 trap 'unlink "$archive"' EXIT
-git archive --format=tar.gz --output="$archive" "$ref" backend infrastructure/compute-engine infrastructure/postgres
+git archive --format=tar.gz --output="$archive" "$ref" backend frontend/public infrastructure/compute-engine infrastructure/postgres
 remote="/tmp/veloaxis-$ref.tgz"
 gcloud compute scp --project="$GCP_PROJECT_ID" --zone="$GCE_ZONE" --tunnel-through-iap \
     "$archive" "$GCE_INSTANCE:$remote"

@@ -1,12 +1,23 @@
+import os
+
 from alembic import context
 from app.core.config import Settings
 from app.db.registry import metadata
 from app.db.session import database_engine, postgres_url
 
-settings = Settings()
-if not settings.database_url or not settings.database_url.get_secret_value():
-    raise RuntimeError("Set DATABASE_URL before running Alembic.")
-dsn = settings.database_url.get_secret_value()
+dsn = context.config.attributes.get("isolated_dsn")
+if dsn is None:
+    settings = (
+        Settings(_env_file=None) if os.getenv("APP_ENV") == "test" else Settings()
+    )
+    if settings.app_env == "test":
+        from scripts.isolated_db import isolated_dsn
+
+        dsn = isolated_dsn()
+    elif not settings.database_url or not settings.database_url.get_secret_value():
+        raise RuntimeError("Set DATABASE_URL before running Alembic.")
+    else:
+        dsn = settings.database_url.get_secret_value()
 
 if context.is_offline_mode():
     context.configure(

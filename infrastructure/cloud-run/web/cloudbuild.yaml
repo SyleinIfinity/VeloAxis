@@ -1,7 +1,7 @@
 # Submit from the repo root with _IMAGE, _SERVICE, _REGION and _API_UPSTREAM.
 steps:
   - name: gcr.io/cloud-builders/docker
-    args: [build, -t, '${_IMAGE}', frontend]
+    args: [build, -f, frontend/apps/storefront/Dockerfile, -t, '${_IMAGE}', frontend]
   - name: gcr.io/cloud-builders/docker
     args: [push, '${_IMAGE}']
   - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim

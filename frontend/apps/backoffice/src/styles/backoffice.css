@@ -1,0 +1,12 @@
+/* Backoffice application-specific style hooks (ADR-0008 / Mục 5). */
+
+.backoffice-page-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.backoffice-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+}

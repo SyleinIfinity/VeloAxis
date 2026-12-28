@@ -4,7 +4,7 @@
 
 ## 1. Điều hướng
 
-Trang chủ · Xe đạp · Phụ kiện · Khuyến mãi · Tìm kiếm · Tài khoản. Xe đạp và Phụ kiện dùng chung catalog. Khuyến mãi mở trang thu thập voucher công khai. Tài khoản làm việc có lối vào khu Staff hoặc Admin tương ứng. User Chatbot xuất hiện trên Storefront; giữ giao diện giỏ hiện có khi nối API, nghiệm thu mua ngay trước rồi kiểm tra giỏ nhiều SKU ở P1.
+Trang chủ · Xe đạp · Phụ kiện · Khuyến mãi · Tìm kiếm · Tài khoản. Xe đạp và Phụ kiện dùng chung catalog. Khuyến mãi mở trang thu thập voucher công khai. Menu tài khoản chỉ dành cho khách. Nhân viên và quản trị viên vào Backoffice trên host riêng. User Chatbot xuất hiện trên Storefront; giữ giao diện giỏ hiện có khi nối API, nghiệm thu mua ngay trước rồi kiểm tra giỏ nhiều SKU ở P1.
 
 ## 2. Danh sách màn hình
 
