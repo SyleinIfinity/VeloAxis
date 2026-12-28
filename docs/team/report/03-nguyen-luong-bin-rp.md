@@ -18,6 +18,18 @@
 
 ## Kiểm tra lại PR #31
 
+### Đối soát sau khi thanh toán bất đồng bộ thất bại
+
+[Review trên `442866f`](https://github.com/SyleinIfinity/VeloAxis/pull/31#pullrequestreview-6532039097) xác nhận bốn ca trước đã đạt. Với [lỗi P1 mới](https://github.com/SyleinIfinity/VeloAxis/pull/31#discussion_r5075220690), đã tái hiện việc mở được phiên thứ hai, hủy được đơn và nhả hàng quá hạn sau khi Stripe trả `complete/paid` cho giao dịch đã ghi `ASYNC_PAYMENT_FAILED`.
+
+- [Dịch vụ thanh toán](../../../backend/app/modules/payments/service.py) lưu bằng chứng và lý do `PAID_AFTER_ASYNC_FAILURE` cùng giao dịch với cờ `review_required`. Đơn hiển thị `REVIEW_REQUIRED`, cả hai quyền thanh toán lại và hủy đều tắt. Hai API trả 409. Worker giữ tồn và voucher cho đến khi mâu thuẫn được xử lý.
+- Nếu khách đã mở phiên khác trong lúc chờ Stripe trả lời, giao dịch cũ giữ trạng thái `FAILED` cùng cờ đối soát để tuân thủ giới hạn một phiên hoạt động trên mỗi đơn. Cờ này vẫn chặn thao tác trên toàn đơn.
+- [Bốn ca hồi quy](../../../backend/tests/integration/test_cart_orders_03.py) kiểm tra riêng thanh toán lại, hủy, hết hạn và trường hợp đã có phiên khác. Đã thử đối soát lặp, webhook lặp và kết quả cũ đến sau. Không phát sinh thêm khoản thu, biến động tồn, lượt dùng voucher hoặc thư xác nhận. Khi chỉ có `complete/unpaid` sau thất bại cuối cùng, quy tắc thử lại, hủy và hết hạn vẫn giữ nguyên.
+
+Trên PostgreSQL 17 cô lập với Stripe giả lập, bộ kiểm thử giỏ và đơn đạt **36/36**. `make check` đạt **227/227 pytest**, Ruff cho backend và Functions, ESLint, TypeScript và build Storefront cùng Backoffice. `make contracts-check` đạt, không đổi hợp đồng API. Khoản thu có bằng chứng mâu thuẫn vẫn cần được kiểm tra thủ công.
+
+### Bốn yêu cầu trên `0a07b87`
+
 Đã tái hiện [ba lỗi P1 và một lỗi P2](https://github.com/SyleinIfinity/VeloAxis/pull/31#pullrequestreview-6531418125) trên bản ghép nhánh Mission 03 tại `0a07b87` với `dev` tại `a897c75` sau PR #30. Giữ nguyên phần Catalog, Media, voucher và thông báo từ `dev`.
 
 - [Hết hạn đơn](https://github.com/SyleinIfinity/VeloAxis/pull/31#discussion_r5074722681) — Worker phân trang theo hạn thanh toán và ID. Với `limit=50`, 50 đơn chưa xác định được kết quả tạo phiên vẫn giữ tồn. Đơn thứ 51 hết hạn, trả tồn và voucher đúng một lần qua hai lượt chạy.

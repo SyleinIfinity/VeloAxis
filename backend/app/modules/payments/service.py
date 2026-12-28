@@ -30,6 +30,7 @@ from app.modules.vouchers import service as voucher_service
 
 OPEN = ("CREATING", "PENDING", "PROCESSING", "REVIEW_REQUIRED")
 UNVERIFIED_ASYNC_FAILURE = "ASYNC_FAILURE_UNVERIFIED"
+PAID_AFTER_ASYNC_FAILURE = "PAID_AFTER_ASYNC_FAILURE"
 
 
 def _check_session(
@@ -323,6 +324,14 @@ def _correct_reconciled_time(
         payment.updated_at = order.updated_at = now
 
 
+def _lock_event(db: Session, event_id: str) -> None:
+    # Always lock the event before Order -> Payment, including reconciliation.
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 2))"),
+        {"key": event_id},
+    )
+
+
 def apply_verified_payment_event(
     db: Session,
     *,
@@ -334,11 +343,7 @@ def apply_verified_payment_event(
             422, {"code": "ENVIRONMENT_MISMATCH", "message": "Môi trường không khớp."}
         )
 
-    # Serialize duplicate provider deliveries before touching orders or inserting the FK.
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 2))"),
-        {"key": payload.provider_event_id},
-    )
+    _lock_event(db, payload.provider_event_id)
     existing_ev = db.scalars(
         select(PaymentEvent).where(
             PaymentEvent.provider == "STRIPE",
@@ -457,7 +462,11 @@ def apply_verified_payment_event(
     ):
         ev.status = "REVIEW_REQUIRED"
         ev.error_code = "PAYMENT_EVIDENCE_MISMATCH"
-    if ev.status == "REVIEW_REQUIRED":
+    # Neither a repeated success nor a stale failure resolves conflicting evidence.
+    if payment.review_reason == PAID_AFTER_ASYNC_FAILURE:
+        ev.status = "REVIEW_REQUIRED"
+        ev.error_code = ev.error_code or PAID_AFTER_ASYNC_FAILURE
+    elif ev.status == "REVIEW_REQUIRED":
         if same_scope and payment.status in OPEN and (not mismatch or async_failed):
             payment.review_required = True
             if async_failed:
@@ -613,7 +622,10 @@ def _flag_unknown(db: Session, payment_id: UUID) -> None:
     if payment and payment.status in OPEN:
         payment.status = "REVIEW_REQUIRED"
         payment.review_required = True
-        if payment.review_reason != UNVERIFIED_ASYNC_FAILURE:
+        if payment.review_reason not in (
+            UNVERIFIED_ASYNC_FAILURE,
+            PAID_AFTER_ASYNC_FAILURE,
+        ):
             payment.review_reason = "PROVIDER_OUTCOME_UNCERTAIN"
         payment.updated_at = datetime.now(UTC)
     db.commit()
@@ -713,6 +725,9 @@ def reconcile_payment(
     except RuntimeError as exc:
         _flag_unknown(db, payment_id)
         raise HTTPException(503, "PAYMENT_REVIEW_REQUIRED") from exc
+    event_id = _reconciliation_id(payment_id, state, paid)
+    if paid == "paid":
+        _lock_event(db, event_id)
     order = db.get(Order, oid, with_for_update=True, populate_existing=True)
     payment = db.get(Payment, payment_id, with_for_update=True, populate_existing=True)
     if (
@@ -722,9 +737,25 @@ def reconcile_payment(
         or (payment.intent_id and payment.intent_id != info.get("intent_id"))
     ):
         raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
-    if payment.unresolved_failure and order.status == "PENDING_PAYMENT":
+    already_disputed = payment.review_reason == PAID_AFTER_ASYNC_FAILURE
+    disputed = already_disputed or (
+        paid == "paid"
+        and payment.status == "FAILED"
+        and payment.last_error_code == ASYNC_PAYMENT_FAILED
+    )
+    if disputed:
+        # A retry may already occupy the unique active slot. The review flag
+        # blocks the order even while the earlier attempt must remain FAILED.
+        if payment.status == "FAILED" and not db.scalar(
+            select(Payment.id).where(Payment.order_id == oid, Payment.status.in_(OPEN))
+        ):
+            payment.status = "REVIEW_REQUIRED"
+        payment.review_required = True
+        payment.review_reason = PAID_AFTER_ASYNC_FAILURE
+        payment.updated_at = datetime.now(UTC)
+    elif payment.unresolved_failure and order.status == "PENDING_PAYMENT":
         payment.status = "REVIEW_REQUIRED"
-    if payment.status in OPEN:
+    if payment.status in OPEN and not disputed:
         payment.session_id = sid
         payment.intent_id = info.get("intent_id") or payment.intent_id
         payment.updated_at = datetime.now(UTC)
@@ -746,15 +777,21 @@ def reconcile_payment(
             entity_type="PAYMENT",
             entity_id=str(payment_id),
             changes={"status": state, "payment_status": paid},
+            reason=payment.review_reason if disputed else None,
         )
-    if state == "open" or payment.status not in OPEN:
-        status = payment.status
+    if (
+        already_disputed
+        or state == "open"
+        or (payment.status not in OPEN and not disputed)
+    ):
+        status = "REVIEW_REQUIRED" if disputed else payment.status
         db.commit()
         return {"payment_id": str(payment_id), "status": status}
-    # Release row locks before acquiring the event advisory lock. The event
-    # service verifies all references again after taking Order -> Payment locks.
-    db.commit()
-    event_id = _reconciliation_id(payment_id, state, paid)
+    if disputed:
+        # The event lock is already held. Persist the hold and evidence atomically.
+        db.flush()
+    else:
+        db.commit()
     return apply_verified_payment_event(
         db,
         settings=settings,

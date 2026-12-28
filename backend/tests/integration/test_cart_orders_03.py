@@ -30,7 +30,7 @@ from app.modules.checkout.service import create_order
 from app.modules.inventory.models import Inventory, InventoryReservation, StockMovement
 from app.modules.notifications.models import EmailOutbox
 from app.modules.orders.models import Order
-from app.modules.payments.models import Payment
+from app.modules.payments.models import Payment, PaymentEvent
 from app.modules.payments.schemas import PaymentWebhookEventRequest
 from app.modules.payments.service import apply_verified_payment_event, reconcile_payment
 from app.modules.reporting.service import get_admin_summary
@@ -1110,3 +1110,127 @@ def test_failed_session_without_final_evidence_stays_blocked(ctx):
     db.commit()
     assert expire_overdue_orders(db) == 0
     assert movements(db, payment.order_id) == ["RESERVE"]
+
+
+@pytest.mark.parametrize("action", ["checkout", "cancel", "expire"])
+def test_reconcile_paid_after_async_failure(ctx, monkeypatch, action):
+    client, db, _, _ = ctx
+    revenue = get_admin_summary(db).paid_revenue_vnd
+    payment = attempt(db, order(client, voucher_order(client)))
+    oid = payment.order_id
+    url = f"{ORDERS}/{oid}"
+    reconcile = f"/api/v1/admin/payments/{payment.id}/reconcile"
+    failed_id = "evt_" + uuid4().hex
+    assert stripe_event(db, payment, "completed") == "PROCESSED"
+    assert (
+        stripe_event(db, payment, "async_payment_failed", provider_event_id=failed_id)
+        == "PROCESSED"
+    )
+    assert payment.status == "FAILED"
+    info = session_info(payment, paid=True)
+
+    def inspect(settings, **kwargs):
+        assert not db.in_transaction()
+        assert kwargs["session_id"] == info["session_id"]
+        return info
+
+    monkeypatch.setattr(stripe, "inspect_checkout_session", inspect)
+    result = client.post(reconcile)
+    assert result.status_code == 200
+    dto = client.get(url).json()
+
+    if action == "expire":
+        db.get(Order, oid).payment_deadline = datetime.now(UTC) - timedelta(days=30)
+        db.commit()
+        assert expire_overdue_orders(db, settings=SETTINGS) == 0
+    else:
+
+        def reject_checkout(*args, **kwargs):
+            pytest.fail("must not create another Stripe session during review")
+
+        monkeypatch.setattr(stripe, "create_checkout_session", reject_checkout)
+        assert client.post(f"{url}/{action}").status_code == 409
+
+    assert result.json()["status"] == dto["payment_status"] == "REVIEW_REQUIRED"
+    assert not dto["checkout_eligible"] and not dto["cancel_eligible"]
+    assert client.post(reconcile).json()["status"] == "REVIEW_REQUIRED"
+    assert (
+        stripe_event(db, payment, "async_payment_failed", provider_event_id=failed_id)
+        == "DUPLICATE_IGNORED"
+    )
+    paid_id = "evt_" + uuid4().hex
+    assert (
+        stripe_event(
+            db, payment, "async_payment_succeeded", paid=True, provider_event_id=paid_id
+        )
+        == "REVIEW_REQUIRED"
+    )
+    assert (
+        stripe_event(
+            db, payment, "async_payment_succeeded", paid=True, provider_event_id=paid_id
+        )
+        == "DUPLICATE_IGNORED"
+    )
+    # A later stale snapshot or a new delivery of the failure must not clear the conflict.
+    info["payment_status"] = "unpaid"
+    assert client.post(reconcile).json()["status"] == "REVIEW_REQUIRED"
+    assert stripe_event(db, payment, "async_payment_failed") == "REVIEW_REQUIRED"
+    db.expire_all()
+    current = db.get(Order, oid)
+    assert current.status == "PENDING_PAYMENT" and current.settled_payment_id is None
+    assert current.paid_at is None
+    assert db.scalars(select(Payment).where(Payment.order_id == oid)).one() is payment
+    assert payment.status == "REVIEW_REQUIRED" and payment.review_required
+    evidence = db.scalars(
+        select(PaymentEvent).where(
+            PaymentEvent.payment_id == payment.id,
+            PaymentEvent.provider_event_id == f"reconcile:{payment.id}:complete:paid",
+        )
+    ).one()
+    assert evidence.status == "REVIEW_REQUIRED"
+    assert payment.review_reason and evidence.error_code == payment.review_reason
+    assert evidence.payload["payment_status"] == "paid"
+    assert evidence.payload["session_id"] == payment.session_id
+    assert evidence.payload["intent_id"] == payment.intent_id
+    assert evidence.payload["amount_total"] == current.total_amount
+    assert db.get(InventoryReservation, (oid, BIKE)).status == "RESERVED"
+    assert movements(db, oid) == ["RESERVE"]
+    assert redemption(db, oid).status == "HELD"
+    assert get_admin_summary(db).paid_revenue_vnd == revenue
+    assert (
+        db.scalar(
+            select(EmailOutbox.id).where(
+                EmailOutbox.order_id == oid,
+                EmailOutbox.event_type == "ORDER_PAYMENT_SUCCEEDED",
+            )
+        )
+        is None
+    )
+
+
+def test_reconcile_paid_after_async_failure_during_retry(ctx, monkeypatch):
+    client, db, _, _ = ctx
+    order_data = order(client, voucher_order(client))
+    payment = attempt(db, order_data)
+    assert stripe_event(db, payment, "completed") == "PROCESSED"
+    assert stripe_event(db, payment, "async_payment_failed") == "PROCESSED"
+    info = session_info(payment, paid=True)
+
+    def inspect(settings, **kwargs):
+        # Simulate a retry committed while the original attempt is being inspected.
+        assert not db.in_transaction()
+        attempt(db, order_data)
+        return info
+
+    monkeypatch.setattr(stripe, "inspect_checkout_session", inspect)
+    result = client.post(f"/api/v1/admin/payments/{payment.id}/reconcile")
+    assert result.status_code == 200 and result.json()["status"] == "REVIEW_REQUIRED"
+    db.refresh(payment)
+    assert payment.review_required and payment.review_reason
+    url = f"{ORDERS}/{payment.order_id}"
+    dto = client.get(url).json()
+    assert dto["payment_status"] == "REVIEW_REQUIRED"
+    assert not dto["checkout_eligible"] and not dto["cancel_eligible"]
+    assert client.post(url + "/checkout").status_code == 409
+    assert movements(db, payment.order_id) == ["RESERVE"]
+    assert redemption(db, payment.order_id).status == "HELD"
