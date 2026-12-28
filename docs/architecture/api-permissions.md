@@ -1,6 +1,6 @@
 # Ma trận phân quyền API FastAPI của VeloAxis
 
-Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (111 thao tác API: **109 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
+Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (120 thao tác API: **118 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
 
 ## Quy ước đọc bảng
 
@@ -22,7 +22,7 @@
 
 ## Quyền khóa tài khoản khách hàng (thiết kế để giao việc)
 
-Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. Đây là yêu cầu chưa có API và màn hình quản lý, nằm ngoài 111 thao tác đang chạy.
+Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. Đây là yêu cầu chưa có API và màn hình quản lý, nằm ngoài 120 thao tác đang chạy.
 
 - Khi triển khai, kiểm tra quyền ở FastAPI, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
 - Khi khóa, thu hồi các phiên và mã xác thực còn hiệu lực trong cùng giao dịch. Mở khóa yêu cầu đăng nhập lại. Giữ lịch sử đơn và thanh toán.
@@ -121,7 +121,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 ---
 
-## 2. Chi tiết 111 thao tác FastAPI (kèm liên kết mã nguồn)
+## 2. Chi tiết 120 thao tác FastAPI (kèm liên kết mã nguồn)
 
 ### 2.1. Sản phẩm, kho, ảnh và tiện ích công khai
 
@@ -262,3 +262,20 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 ### Giỏ hàng dự kiến · chưa tính vào API đã triển khai
 
 Chỉ phiên Customer được gọi [bảy thao tác giỏ cá nhân](api-design.md#gio-hang). Khách vãng lai dùng giỏ cục bộ. Phiên Staff và Admin không cấp quyền đọc hoặc sửa giỏ khách hàng. Không có API tra giỏ theo ID khách.
+
+
+### Task 05 · Theo dõi thư và thông báo cá nhân
+
+| API | Khách vãng lai | Customer | Staff | Admin | Quy tắc |
+|---|---|---|---|---|---|
+| `GET /api/v1/admin/email-outbox` | — | — | — | Có | Lọc sự kiện, mã/ID nguồn, trạng thái, thời gian; phân trang; không payload |
+| `GET /api/v1/admin/email-outbox/{delivery_id}` | — | — | — | Có | Email che bớt; không OTP/token |
+| `GET /api/v1/admin/email-outbox/{delivery_id}/attempts` | — | — | — | Có | Phân trang từng lần thử |
+| `POST /api/v1/admin/email-outbox/{delivery_id}/retry` | — | — | — | Có | CSRF; thất bại xác nhận, nguồn còn hiệu lực; audit |
+| `GET /api/v1/admin/voucher-releases/{release_id}/recipients` | — | — | — | Có | Phân trang mọi kết quả chọn/cấp/bỏ qua |
+| `GET /api/v1/operations/voucher-releases/{release_id}/recipients` | — | — | Được giao | Có | Sai phạm vi trả 404; email che bớt |
+| `POST /api/v1/operations/voucher-releases/{release_id}/deliveries/{delivery_id}/retry` | — | — | Được giao | Có | CSRF; cùng đợt, voucher, email; không cấp thêm lượt |
+| `GET /api/v1/me/notifications` | — | Riêng | — | — | Lọc chủ sở hữu, unread trước phân trang |
+| `PATCH /api/v1/me/notifications/{notification_id}` | — | Riêng | — | — | CSRF; read=true; giữ thời điểm đọc đầu; sai chủ trả 404 |
+
+`GET /api/v1/me/vouchers` trả `{items,total,page,page_size,counts}`; lọc chủ sở hữu và trạng thái hiệu lực trước phân trang. API retry trả PENDING sau khi commit; worker gửi ngoài transaction. Không gửi lại UNKNOWN/ACCEPTED; email xác thực/lời mời tiếp tục dùng luồng cấp lại riêng.

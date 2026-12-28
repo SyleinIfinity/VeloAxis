@@ -4,7 +4,7 @@ FastAPI tổ chức theo từng module nghiệp vụ và dùng chung [ERD v7](er
 
 ## 1. Kiến trúc Backend (Modular Monolith)
 
-Giữ một FastAPI, một PostgreSQL và một chuỗi Alembic (`0006` → `0011_erd_v7`). Mỗi bảng nghiệp vụ có đúng một module sở hữu thao tác ghi. Module khác gọi qua public service và dùng chung SQLAlchemy `Session` khi nằm trong cùng giao dịch. Không import router của module bên cạnh.
+Giữ một FastAPI, một PostgreSQL và một chuỗi Alembic (`0006` → `0011_erd_v7` → `0012_customer_notifications`, mở rộng inbox Task 05 đã được người dùng cho phép). Mỗi bảng nghiệp vụ có đúng một module sở hữu thao tác ghi. Module khác gọi qua public service và dùng chung SQLAlchemy `Session` khi nằm trong cùng giao dịch. Không import router của module bên cạnh.
 
 ```text
 backend/app/
@@ -26,7 +26,7 @@ backend/app/
 │   ├── orders/     # Đơn hàng, dòng hàng, lịch sử, phân công, state machine
 │   ├── payments/   # Lần thử Stripe, webhook events, đối soát
 │   ├── operations/ # Báo cáo và xử lý sự cố đơn hàng/kho F04
-│   ├── notifications/ # Hàng đợi email outbox D03 và lịch sử gửi D04
+│   ├── notifications/ # Email outbox D03, lần gửi D04 và inbox website D05 (Task 05)
 │   ├── reporting/  # Tổng hợp KPI toàn cửa hàng
 │   ├── chatbot/    # Chatbot tư vấn khách hàng và trợ lý quản trị
 │   ├── support/    # Mô hình hội thoại hỗ trợ người thật ERD v7 (H01–H03)
@@ -81,7 +81,7 @@ Không bắt buộc mọi module đều phải tạo đủ tất cả file; ch�
 | `orders` | Đơn, dòng hàng, lịch sử trạng thái, phân công | Trả hành động hợp lệ theo người dùng; tách `customer_router`, `operations_router`, `admin_router` |
 | `payments` | Lần thử, sự kiện webhook, đối soát Stripe (`D01`, `D02`) | `POST /internal/v1/payment-events` xác thực OIDC service account; khi settle gọi `inventory.reservations.finish` và `vouchers.mark_voucher_used` |
 | `operations` | Sự cố đơn hàng và chênh lệch kho (`F04`) | Staff báo sự cố đơn/kho; Admin tra cứu và đóng/giải quyết |
-| `notifications`, `audit` | Email outbox, lần gửi (`D03`, `D04`) và nhật ký (`F05`) | Ghi ý định trong transaction; `jobs/outbox_dispatcher.py` gửi ngoài khóa DB |
+| `notifications`, `audit` | Email outbox, lần gửi, inbox (`D03`, `D04`, `D05`) và nhật ký (`F05`) | Ghi ý định trong transaction; `jobs/outbox_dispatcher.py` gửi ngoài khóa DB. Inbox chỉ đổi read_at khi khách xác nhận |
 | `reporting`, `chatbot`, `support` | Tổng hợp KPI, hội thoại AI và dữ liệu hỗ trợ người thật (`H01–H03`) | Chỉ dùng truy vấn được cấp quyền; không tự thực thi SQL sinh từ mô hình AI |
 
 ### Luồng nghiệp vụ Checkout → Thanh toán → Xác nhận → Gửi thư

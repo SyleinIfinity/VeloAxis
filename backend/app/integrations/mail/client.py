@@ -1,7 +1,8 @@
 """SendMail v1. Only the private mail function has Mailtrap credentials."""
 
 import logging
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -15,14 +16,26 @@ from app.core.config import Settings
 logger = logging.getLogger(__name__)
 
 
-def send_mail(
+@dataclass(frozen=True)
+class DeliveryResult:
+    status: Literal[
+        "PROVIDER_ACCEPTED", "FAILED_PERMANENT", "RETRYABLE", "OUTCOME_UNKNOWN"
+    ]
+    provider_message_id: str | None = None
+    error_code: str | None = None
+
+    def __bool__(self) -> bool:
+        return self.status == "PROVIDER_ACCEPTED"
+
+
+def deliver_mail(
     settings: Settings,
     *,
     recipient: str,
     event: str,
     outbox_id: str,
     data: dict[str, Any],
-) -> bool:
+) -> DeliveryResult:
     base = settings.mail_function_url.strip().rstrip("/")
     try:
         origin = urlsplit(base)
@@ -33,7 +46,7 @@ def send_mail(
             or origin.query
             or origin.fragment
         ):
-            return False
+            return DeliveryResult("OUTCOME_UNKNOWN", error_code="MAIL_CONFIGURATION")
         headers = {}
         if origin.scheme == "https":
             headers["Authorization"] = f"Bearer {fetch_id_token(Request(), base)}"
@@ -42,7 +55,7 @@ def send_mail(
             and origin.hostname in {"localhost", "127.0.0.1"}
             and settings.app_env in {"dev", "test"}
         ):
-            return False
+            return DeliveryResult("OUTCOME_UNKNOWN", error_code="MAIL_CONFIGURATION")
         response = httpx.post(
             f"{base}/v1/send-mail",
             headers=headers,
@@ -59,13 +72,38 @@ def send_mail(
             follow_redirects=False,
         )
         result = response.json() if response.is_success else None
-        if (
-            isinstance(result, dict)
-            and result.get("outbox_id") == outbox_id
-            and result.get("status") == "PROVIDER_ACCEPTED"
-        ):
-            return True
+        if isinstance(result, dict) and result.get("outbox_id") == outbox_id:
+            if result.get("status") == "PROVIDER_ACCEPTED":
+                provider_id = result.get("provider_message_id")
+                return DeliveryResult(
+                    "PROVIDER_ACCEPTED",
+                    provider_id
+                    if isinstance(provider_id, str) and len(provider_id) <= 255
+                    else None,
+                )
+            if result.get("status") == "FAILED_PERMANENT":
+                return DeliveryResult(
+                    "FAILED_PERMANENT", error_code="PROVIDER_REJECTED"
+                )
+            if result.get("status") == "RETRYABLE":
+                return DeliveryResult("RETRYABLE", error_code="PROVIDER_RATE_LIMITED")
     except (GoogleAuthError, httpx.HTTPError, OSError, ValueError):
         pass
     logger.warning("Mail delivery not confirmed: event=%s id=%s", event, outbox_id)
-    return False
+    return DeliveryResult("OUTCOME_UNKNOWN", error_code="PROVIDER_UNCONFIRMED")
+
+
+def send_mail(
+    settings: Settings,
+    *,
+    recipient: str,
+    event: str,
+    outbox_id: str,
+    data: dict[str, Any],
+) -> bool:
+    """Compatibility API for existing auth flows; never changes their bool result."""
+    return bool(
+        deliver_mail(
+            settings, recipient=recipient, event=event, outbox_id=outbox_id, data=data
+        )
+    )

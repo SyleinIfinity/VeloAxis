@@ -2,16 +2,16 @@
 
 [ERD v7](../architecture/erd-v7/ERD-v7.md) tách khách hàng (`A01 customers`, cookie `veloaxis_session`) và tài khoản nội bộ (`G02 internal_accounts`, cookie `veloaxis_internal_session`). Ví dùng bảng `customer_vouchers` (`E04`, mã `VX-`). `voucher_redemptions` (`E05`) dùng `customer_id`, `status` và hai FK ghép `F1`/`F2`. `audit_logs` ghi chuẩn 12 cột (`actor_type='INTERNAL'`).
 
-Phạm vi của [04 · Võ Hoàng Định](../team/mission/04-vo-hoang-dinh.md). Backend quyết định quyền, hạn, lượt và tiền giảm. `/promotions`, `/khuyen-mai`, `/account/vouchers` luôn gọi API thật, kể cả khi Catalog chạy preview local.
+Phạm vi [04](../team/mission/04-vo-hoang-dinh.md) và [05 · Võ Hoàng Định](../team/mission/05-vo-hoang-dinh.md). Backend quyết định quyền, hạn, lượt và tiền giảm. `/promotions`, `/khuyen-mai`, `/account/vouchers` luôn gọi API thật, kể cả khi Catalog chạy preview local.
 
 ## API và định danh
 
 Xem schema sinh từ FastAPI tại `/docs` hoặc [OpenAPI](../../contracts/openapi/openapi.json). `program_id` là chương trình có thể sửa; `release_id` là đợt đã chụp quy tắc; `voucher_id` là lượt của một khách trong ví. Checkout gửi `voucher_id`.
 
 - Public: `GET /api/v1/promotions`, `GET /api/v1/promotions/{release_id}`. Không trả đợt riêng/nháp/dừng; cờ đã nhận theo session có `Cache-Control: private, no-store`. Chi tiết trả tối đa 100 SKU active trong `applicable_variants`, kèm `applicable_variants_total`; link đầy đủ dùng `/products?release_id=...`.
-- Customer: `POST /promotions/{release_id}/claim` (201 mới, 200 đã nhận); `GET /me/vouchers?status=...`; `POST /vouchers/validate`. Mutation cần cookie session, `X-Requested-With: VeloAxis` và Origin hợp lệ.
+- Customer: `POST /promotions/{release_id}/claim` (201 mới, 200 đã nhận); `GET /me/vouchers?status=...&page=1&page_size=20` trả `{items,total,page,page_size,counts}` (lọc chủ sở hữu/hiệu lực trước phân trang; thứ tự AVAILABLE trước, expires_at, id); `POST /vouchers/validate`. Mutation cần cookie session, `X-Requested-With: VeloAxis` và Origin hợp lệ.
 - Admin: `GET/POST /admin/voucher-programs`, `GET/PATCH /admin/voucher-programs/{id}`; tạo nháp `POST /admin/voucher-programs/{id}/releases`; `GET /admin/voucher-releases`, `GET/PATCH /admin/voucher-releases/{id}`; hậu tố `/assignment`, `/audience-preview`, `/publish`, `/resume`, `/end` theo OpenAPI. PATCH cập nhật từng phần và kiểm tra `version`.
-- Operations: `GET /operations/voucher-releases`, `GET /operations/voucher-releases/{id}`, `POST /operations/voucher-releases/{id}/pause`. Admin xem tất cả; Staff chỉ xem đợt được giao, email che. Danh sách có `total/page/page_size`; chi tiết thống kê toàn đợt và tối đa 200 bản ghi nhận/gửi.
+- Operations: `GET /operations/voucher-releases`, `GET /operations/voucher-releases/{id}`, `POST /operations/voucher-releases/{id}/pause`. Admin xem tất cả; Staff chỉ xem đợt được giao, email che. Danh sách có `total/page/page_size`; chi tiết thống kê toàn đợt, `recipient_total/selected_count/skipped_count` và 20 bản ghi đầu. Dùng `GET /admin/voucher-releases/{id}/recipients` hoặc `/operations/voucher-releases/{id}/recipients?page=...&page_size=...` để lấy đủ danh sách, gồm SELECTED/GRANTED/SKIPPED và lý do. Email được che cho cả hai vai trò.
 - Publish cần `Idempotency-Key` tối đa 160 ký tự, body `version`, `customer_ids` (TARGETED), `audience_filter` tùy chọn. Hash khóa/dấu yêu cầu lưu bền trong audit cùng transaction. Retry dùng đúng khóa/body ban đầu; cùng khóa khác body trả `IDEMPOTENCY_CONFLICT`. Quota cấp không giảm khi hoàn lượt giữ.
 
 Cookie còn trong trình duyệt nhưng phiên không hợp lệ/hết hạn/thu hồi hoặc tài khoản bị khóa không chặn trang công khai: optional auth trả guest khi gặp 401/403, bỏ cờ cá nhân và không truy cập được scope TARGETED từ ví cũ. API ví và mutation vẫn dùng auth bắt buộc; lỗi hạ tầng 503 không bị đổi thành guest. Menu Ví chỉ dành cho CUSTOMER; Admin/Staff mở URL trực tiếp thấy thông báo quyền, không gọi API ví. Audit publish cũ thiếu trường key được bỏ qua khi tìm bản ghi idempotency.
@@ -29,33 +29,43 @@ Các thao tác tạo/sửa chương trình, nháp, phân công, phát hành và 
 Gọi public service từ `app.modules.vouchers.service`, dùng **cùng Session/transaction** của đơn. Các hàm không commit, không gọi provider:
 
 ```python
-redemption = hold_voucher_for_order(db, customer_id, voucher_id, order_id, items)
-# redemption.amount là tiền giảm VND; lưu tiền và voucher_snapshot của đơn
-# trong cùng transaction trước khi commit.
-mark_voucher_used(db, order_id)  # Chỉ sau bằng chứng thu tiền hợp lệ.
-release_voucher_redemption(db, order_id)  # Chỉ sau hủy/đối soát an toàn.
+lines = [QuoteLineInput(variant_id=sku, product_id="", category_id=None,
+                        unit_list_price=0, quantity=quantity)]
+result = evaluate_voucher_discount(db, customer_id=customer_id,
+                                   voucher_id=voucher_id, lines=lines)
+amount, snapshot = hold_voucher_for_order(db, customer_id=customer_id,
+    voucher_id=voucher_id, order_id=order_id, lines=lines)
+# Caller lưu amount/voucher_snapshot trong cùng transaction đơn.
+mark_voucher_used(db, order_id=order_id)  # Sau bằng chứng thu tiền hợp lệ.
+release_voucher_redemption(db, order_id=order_id)  # Sau hủy/đối soát an toàn.
 ```
 
-`items` là danh sách `BasketItem(variant_id, quantity)` Checkout chuẩn hóa từ giỏ/đơn; không nhận giá client. Giảm trên `list_price × quantity` của dòng active thuộc phạm vi, không giảm phí ship. Khóa theo **order → release → user_voucher → redemption**. Caller khóa đơn trước phối hợp khác; chịu trách nhiệm bằng chứng thu tiền, số tiền, cập nhật đơn/tồn và commit/rollback. Chốt theo snapshot đã giữ, không tính lại từ chương trình đã sửa hoặc redirect.
+Validate và evaluate dùng chung một quy tắc. Giá/category/product do Catalog public service đọc từ DB, bỏ metadata/giá caller gửi. Chỉ SKU ACTIVE + sản phẩm ACTIVE + danh mục active mới được tính; min spend tính trên dòng hợp lệ theo snapshot, không giảm phí ship. Caller không dùng các trường giá trong QuoteLineInput làm nguồn tin cậy.
 
-Giữ lặp cùng đơn trả redemption cũ; một lượt chỉ có một HELD/USED. Đơn RELEASED không mở lại; có thể giữ voucher AVAILABLE cho đơn mới. USED không tự hoàn. Hoàn sau hết hạn về EXPIRED. Endpoint hủy đơn khách đã ghép hoàn voucher **sau** chốt bảo vệ thanh toán/tồn; phiên Stripe bất định tiếp tục bị chặn.
+Khóa **order → release → customer_voucher → redemption**. Caller quản lý quyền, bằng chứng thu tiền, cập nhật đơn/tồn và commit/rollback. Giữ lặp cùng đơn trả tiền giảm và snapshot đã lưu trên đơn; không tính lại sau khi đợt kết thúc. HELD/USED không bị hết hiệu lực do kết thúc đợt sớm. Hoàn HELD sau khi kết thúc hiển thị EXPIRED theo cùng quy tắc ví, không tạo lại lượt quota. USED không tự hoàn.
+
+## Lịch phát hành Task 05
+
+TARGETED tương lai chỉ lưu danh sách SELECTED, chưa ghi ví/outbox/inbox và chưa tăng issued_count. Đến giờ, worker khóa đợt, kiểm tra lại khách/email/audience/quota, xử lý riêng từng người; lỗi một người không hủy cả đợt. Bản ghi trùng và ID không tồn tại được lưu kết quả bỏ qua trong audit publish (không chèn FK giả), cùng xuất ở API recipients. Danh sách được sắp ổn định; quota cấp theo customer_id.
+
+Khi worker chuyển `SCHEDULED` sang `ACTIVE` hoặc `ENDED`, tăng `version` đúng một lần cùng transaction. Chạy lặp không tăng nữa; hai worker dùng khóa đợt nên không ghi đè phiên bản. Admin đang giữ dữ liệu cũ phải tải lại khi nhận `VERSION_CONFLICT`.
+
+Phản hồi ví đã đổi từ array sang object phân trang. Backend và Storefront phải phát hành phối hợp từ cùng commit đã duyệt: chuẩn bị hai artifact, backup và phê duyệt migration trước; trong cửa sổ bảo trì ngắn, tạm ngừng truy cập luồng ví/Checkout và dừng worker, người phụ trách nâng schema, phát hành Backend rồi chuyển ngay Storefront tương ứng, smoke test rồi mở lại luồng/worker; yêu cầu tải lại các tab Storefront đã mở và kiểm tra cache/index để tránh dùng bundle cũ. Không để Storefront cũ nhận object hoặc Storefront mới nhận array. Khi quay lui, quay lui cặp Backend/Storefront trong cùng cửa sổ, giữ bảng inbox mới; không tự downgrade/xóa dữ liệu. Rollout không có cửa sổ bảo trì cần một release tương thích cả hai response trước, phải được thống nhất riêng; Task 05 không tự thêm contract khác hoặc deploy môi trường chung.
+
+Pause chặn cấp mới nhưng voucher đã nhận còn hạn vẫn dùng được. Resume đợt còn SELECTED đưa lại scheduler để cấp đúng một lần; đợt hết hạn bỏ qua người chưa cấp. Kết thúc sớm khiến AVAILABLE hiển thị EXPIRED và loại khỏi filter AVAILABLE ngay; hủy mail PENDING, recheck trước gửi. Xem [tích hợp thông báo](notifications-integration.md) cho retry/attempt/inbox.
 
 ## Vai trò và migration
 
-Người dùng đã cho phép migration tối thiểu `0008`. Chuỗi duy nhất `0006 → 0007 → 0008`; thêm `users.role`, backfill Admin, mặc định CUSTOMER; không suy STAFF từ assignment. Giữ tương thích auth cũ: `users.admin=true` ưu tiên ADMIN qua helper `user_role`; tài khoản thường dùng `role=STAFF` hoặc CUSTOMER. `role=ADMIN` đòi `admin=true`; gỡ Admin đổi cả hai cùng transaction. Đăng ký/hồ sơ không nhận role từ client.
-
-`Createdb.sql` là snapshot **0008 cho DB trống**. DB 0007 có dữ liệu cần người phụ trách chạy `alembic upgrade head` sau review/backup; không chạy lại snapshot, không tự stamp. Downgrade 0008 chặn khi còn STAFF. Chưa thay đổi shared/dev/demo.
-
-Kiểm tra hồi quy trên DB account E2E local cũ phát hiện `users.name` vẫn NOT NULL, khác snapshot/auth đăng ký mới không nhập tên; luồng OTP đăng ký bị chặn. Sau đồng bộ dev a21daa7, bộ E2E Catalog/tài khoản đạt 5/5 trên DB test mới khởi tạo 0008, gồm OTP đăng ký/đổi/reset mật khẩu. Revision 0008 chỉ bổ sung vai trò, không tự sửa drift auth ở DB cũ. Khánh/Bin cần đối chiếu migration trước khi dùng lại DB cũ để nghiệm thu đăng ký.
+ERD v7 tách customers và internal_accounts. Không còn áp dụng hướng dẫn users.role/0008 của bản cũ. Chuỗi head hiện tại: `0006 → 0007 → 0008 → 0001_erd_v5 → 0009_integrity → 0010_erd_v6 → 0011_erd_v7 → 0012_customer_notifications`. D05 là mở rộng tối thiểu được người dùng cho phép; Createdb snapshot ở head chỉ dùng DB trống. Không tự chạy trên shared/dev/demo. Xem [quy trình migration](database-migration.md).
 
 ## Phụ thuộc cần ghép tiếp
 
-| Người/phần | Việc cần ghép |
+| Người/phần | Bàn giao Task 05 |
 |---|---|
-| Dũng · Catalog 04 | Đã nối public service voucher cho release_id/has_voucher và badge/SKU release IDs trên nền PR #26 tại a21daa7. Review điểm ghép; giữ chung public contract khi thay Catalog, không tái tính giá giảm ở card/detail. |
-| Dương · Checkout/Orders | Chọn ví, validate/hold lúc quote/tạo đơn; snapshot giảm; chốt/hoàn theo bằng chứng thu tiền. DTO/UI đơn cần discount_amount/voucher_snapshot và shipping_fee thật thay công thức legacy suy phí từ tổng. |
-| Bin/người phụ trách Mail | Contract send-mail.v1 chưa có VOUCHER_GRANTED. TARGETED đã ghi recipients + ví + outbox cùng transaction, dedup key và payload voucher/release/title/expiry; mail_mode=MOCK, không gọi mạng. Cần template/contract, worker, retry rồi mới gửi thật. Endpoint retry delivery trong thiết kế chung chưa thuộc bảng nhiệm vụ này, chưa triển khai. |
-| Leader/worker | SCHEDULED mở theo thời gian tại đọc/claim, chưa thêm scheduler. TARGETED cấp ví khi publish, chưa dùng trước starts_at; outbox available_at=starts_at. Worker cần recheck tài khoản/email/audience đúng giờ gửi theo BP-16, không tạo thêm lượt. |
-| Khánh/leader | Review/apply 0008 shared, cấp STAFF theo quy trình duyệt. Audience chỉ tính completed COD có payment thu đủ, bỏ Stripe mock/test; schema chưa có Stripe live/completed_at nên cửa sổ dùng orders.created. Chốt nguồn hoàn tất/thu COD khi ghép Orders. |
+| Dũng · Catalog | Validate/Checkout đọc chung public_catalog để áp dụng đúng SKU active. Giữ public contract khi thay điều kiện visibility, không tự giảm giá trên card. |
+| Bin · Orders/Checkout | Dùng evaluate/hold/use/release cùng Session và snapshot đơn. Ghép sự kiện giao thất bại/thu COD đã xác minh qua notification service, lịch sử gửi theo order; xem điều kiện và source_event_id trong tài liệu thông báo. |
+| Dương · nội bộ/UI | Staff ACTIVE chỉ vận hành đợt được giao; service kiểm tra lại trạng thái. Dev đã có revoke Staff thu hồi assignment (staff/service.py). Cần giữ cách khóa/revoke này khi ghép màn hình và nghiệm thu toàn luồng. Ví/Checkout Storefront đã cập nhật consumer response phân trang. |
+| Khánh · Mail/báo cáo | Giữ SendMail v1; business transport bảo toàn accepted/provider ID/confirmed failure/unknown. Thống kê release có issued/held/used/expired/selected/skipped; recipient API phân trang. Không dùng accepted thay read_at. |
+| Leader · hạ tầng | Review D05 + migration/ERD/Createdb và consumer API mới. Worker kích hoạt lịch độc lập cấu hình mail, gửi sau commit; cần triển khai worker theo quy trình được duyệt. |
 
-Chưa coi các phụ thuộc này là nghiệm thu end-to-end thanh toán hoặc gửi mail thật.
+Chưa coi helper và fake mail là nghiệm thu gửi mail thật hoặc thu COD thực tế; các call site thuộc Orders do Bin ghép tiếp.

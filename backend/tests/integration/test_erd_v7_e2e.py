@@ -1,4 +1,4 @@
-"""End-to-end integration test suite verifying ERD v7 (42 tables, 83 FKs, 464 cols, 24 scenarios)."""
+"""End-to-end integration test suite verifying ERD v7 (43 tables, 84 FKs, 473 cols; Task 05 inbox extension, 24 scenarios)."""
 
 from __future__ import annotations
 
@@ -73,25 +73,25 @@ def _logout_all(tc: TestClient) -> None:
 
 
 def test_erd_v7_exact_schema_structure(raw_dsn: str) -> None:
-    """Verify live PostgreSQL schema matches ERD-v7.md exact counts: 42 / 464 / 83 / 7."""
+    """Verify live PostgreSQL schema matches ERD-v7.md exact counts: 43 / 473 / 84 / 7 (baseline v7 plus approved Task 05 inbox)."""
     with psycopg.connect(raw_dsn) as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT count(*) FROM information_schema.tables "
             "WHERE table_schema='public' AND table_name <> 'alembic_version'"
         )
-        assert cur.fetchone()[0] == 42
+        assert cur.fetchone()[0] == 43
 
         cur.execute(
             "SELECT count(*) FROM information_schema.columns "
             "WHERE table_schema='public' AND table_name <> 'alembic_version'"
         )
-        assert cur.fetchone()[0] == 464
+        assert cur.fetchone()[0] == 473
 
         cur.execute(
             "SELECT count(*) FROM information_schema.table_constraints "
             "WHERE table_schema='public' AND constraint_type='FOREIGN KEY'"
         )
-        assert cur.fetchone()[0] == 83
+        assert cur.fetchone()[0] == 84
 
         cur.execute(
             "SELECT count(*) FROM pg_indexes "

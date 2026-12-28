@@ -15,6 +15,8 @@ from app.modules.auth.dependencies import (
     require_customer,
     require_staff_or_admin,
 )
+from app.modules.notifications import service as notifications
+from app.modules.notifications.schemas import DeliveryDTO, RetryInput
 from app.modules.users.models import Customer, InternalAccount
 from app.modules.vouchers import repository as repo
 from app.modules.vouchers import service
@@ -29,6 +31,7 @@ from app.modules.vouchers.schemas import (
     ProgramPatch,
     PromotionDTO,
     PublishInput,
+    RecipientDTO,
     ReleaseDTO,
     ReleaseInput,
     ReleasePatch,
@@ -37,6 +40,7 @@ from app.modules.vouchers.schemas import (
     ValidateInput,
     ValidationDTO,
     VoucherStatus,
+    WalletPage,
     WalletVoucherDTO,
 )
 
@@ -101,15 +105,17 @@ def claim(
     return result
 
 
-@router.get("/me/vouchers", response_model=list[WalletVoucherDTO])
+@router.get("/me/vouchers", response_model=WalletPage)
 def wallet(
     response: Response,
     status: VoucherStatus | None = None,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
     customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
-) -> list[WalletVoucherDTO]:
+) -> dict:
     response.headers["Cache-Control"] = "no-store"
-    return service.list_wallet(db, customer, status)
+    return service.list_wallet(db, customer, status, page, page_size)
 
 
 @router.post("/vouchers/validate", response_model=ValidationDTO, dependencies=mutation)
@@ -371,4 +377,59 @@ def pause(
         db,
         service.transition(db, row, data.version, "pause", data.reason, actor),
         staff=actor.role_code != "ADMIN",
+    )
+
+
+@router.get(
+    "/admin/voucher-releases/{release_id}/recipients", response_model=Page[RecipientDTO]
+)
+def admin_recipients(
+    release_id: UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    actor: InternalAccount = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    service.scoped_release(db, release_id, actor)
+    return service.recipient_page(db, release_id, page, page_size)
+
+
+@router.get(
+    "/operations/voucher-releases/{release_id}/recipients",
+    response_model=Page[RecipientDTO],
+)
+def operation_recipients(
+    release_id: UUID,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    actor: InternalAccount = Depends(require_staff_or_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    service.scoped_release(db, release_id, actor)
+    return service.recipient_page(
+        db, release_id, page, page_size, staff=actor.role_code != "ADMIN"
+    )
+
+
+@router.post(
+    "/operations/voucher-releases/{release_id}/deliveries/{delivery_id}/retry",
+    response_model=DeliveryDTO,
+    dependencies=mutation,
+)
+def retry_voucher_delivery(
+    release_id: UUID,
+    delivery_id: UUID,
+    data: RetryInput,
+    request: Request,
+    actor: InternalAccount = Depends(require_staff_or_admin),
+    db: Session = Depends(get_db),
+) -> DeliveryDTO:
+    service.scoped_release(db, release_id, actor, lock=True)
+    return notifications.retry_delivery(
+        db,
+        request.app.state.settings,
+        delivery_id,
+        actor,
+        data.reason,
+        release_id=release_id,
     )
