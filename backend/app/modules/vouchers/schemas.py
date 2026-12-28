@@ -197,7 +197,23 @@ class ReleaseDTO(BaseModel):
     held_count: int = 0
     used_count: int = 0
     expired_count: int = 0
+    recipient_total: int = 0
+    selected_count: int = 0
+    skipped_count: int = 0
     recipients: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RecipientDTO(BaseModel):
+    customer_id: UUID
+    status: str
+    reason: str | None
+    email: str | None
+    voucher_id: UUID | None
+    voucher_code: str | None
+    delivery_id: UUID | None
+    mail_status: str | None
+    attempts: int | None
+    last_error_code: str | None
 
 
 class BasketItem(Input):
@@ -222,6 +238,10 @@ class Page[T](BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class WalletPage(Page[WalletVoucherDTO]):
+    counts: dict[str, int]
 
 
 class AudienceCustomerDTO(BaseModel):

@@ -14,7 +14,7 @@ FRONTEND_DIR = REPO_ROOT / "frontend"
 
 OWNED_WRITE_MODELS: dict[str, set[str]] = {
     "inventory": {"Inventory", "StockMovement", "InventoryReservation"},
-    "notifications": {"EmailOutbox", "EmailAttempt"},
+    "notifications": {"EmailOutbox", "EmailAttempt", "CustomerNotification"},
     "payments": {"Payment", "PaymentEvent"},
     "vouchers": {
         "VoucherProgram",

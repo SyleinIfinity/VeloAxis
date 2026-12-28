@@ -39,7 +39,8 @@ import {
   type PaymentMethod,
   type Quote,
 } from "@veloaxis/domain/order-model";
-import { api } from "@veloaxis/api-client";
+import { api, extractApiError } from "@veloaxis/api-client";
+import type { WalletVoucher } from "../../features/vouchers/api";
 import { money } from "@veloaxis/domain/catalog";
 import { CardIcon, CashIcon } from "../../shared/ui/icons";
 import { FormField } from "@veloaxis/ui/FormField";
@@ -155,13 +156,21 @@ function CheckoutForm({
   const [voucherId, setVoucherId] = useState<string>("");
 
   const walletQuery = useQuery({
-    queryKey: ["me", "vouchers", "AVAILABLE"],
+    queryKey: ["me", "vouchers", profile.id, "AVAILABLE"],
     queryFn: async ({ signal }) => {
-      const { data } = await api.GET("/api/v1/me/vouchers", {
-        params: { query: { status: "AVAILABLE" } },
-        signal,
-      });
-      return data ?? [];
+      const vouchers: WalletVoucher[] = [];
+      let page = 1;
+      while (true) {
+        const { data, error, response } = await api.GET("/api/v1/me/vouchers", {
+          params: { query: { status: "AVAILABLE", page, page_size: 100 } }, signal,
+        });
+        if (!response.ok || !data)
+          throw extractApiError(error, response.status, "Chưa tải được ví voucher.");
+        vouchers.push(...data.items);
+        if (!data.items.length || page * data.page_size >= data.total) break;
+        page += 1;
+      }
+      return vouchers;
     },
   });
 

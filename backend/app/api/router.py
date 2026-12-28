@@ -9,6 +9,7 @@ from app.modules.catalog.router import router as catalog_router
 from app.modules.chatbot.router import router as chatbot_router
 from app.modules.inventory.router import router as inventory_router
 from app.modules.media.router import router as media_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.operations.router import router as operations_router
 from app.modules.orders.router import router as orders_router
 from app.modules.payments.events_router import router as events_router
@@ -31,6 +32,7 @@ router.include_router(media_router)
 router.include_router(catalog_router)
 router.include_router(inventory_router)
 router.include_router(vouchers_router)
+router.include_router(notifications_router)
 router.include_router(orders_router)
 router.include_router(operations_router)
 router.include_router(chatbot_router)

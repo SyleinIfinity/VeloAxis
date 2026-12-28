@@ -98,6 +98,7 @@ def test_snapshot_matches_upgrade_and_reversible_last_step(test_database_url):
         assert structure(db) == old
         command.upgrade(cfg, "head")
         assert structure(db) == current
+
         command.check(cfg)
     with disposable_database(test_database_url) as (cfg, db):
         db.execute(
@@ -109,3 +110,34 @@ def test_snapshot_matches_upgrade_and_reversible_last_step(test_database_url):
             db.execute("SELECT version_num FROM alembic_version").fetchone() == version
         )
         assert structure(db) == current
+
+
+def test_task05_upgrade_preserves_customer_and_refuses_nonempty_inbox_downgrade(
+    test_database_url,
+):
+    from sqlalchemy.exc import DBAPIError
+
+    with disposable_database(test_database_url) as (cfg, db):
+        command.upgrade(cfg, "0011_erd_v7")
+        customer_id = db.execute(
+            "INSERT INTO public.customers(customer_code,username) VALUES ('KH-T05-MIG','task05_migration') RETURNING id"
+        ).fetchone()[0]
+        command.upgrade(cfg, "head")
+        assert db.execute(
+            "SELECT username FROM public.customers WHERE id=%s", (customer_id,)
+        ).fetchone() == ("task05_migration",)
+        db.execute(
+            "INSERT INTO public.customer_notifications(customer_id,event_type,source_key,title,body,target_path) VALUES (%s,'VOUCHER_GRANTED','task05-migration','Test','Local fixture','/account/vouchers')",
+            (customer_id,),
+        )
+        with pytest.raises(DBAPIError, match="preserve notifications"):
+            command.downgrade(cfg, "0011_erd_v7")
+        assert db.execute(
+            "SELECT version_num FROM public.alembic_version"
+        ).fetchone() == ("0012_customer_notifications",)
+        assert (
+            db.execute("SELECT count(*) FROM public.customer_notifications").fetchone()[
+                0
+            ]
+            == 1
+        )

@@ -105,6 +105,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/email-outbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deliveries */
+        get: operations["deliveries_api_v1_admin_email_outbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-outbox/{delivery_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Delivery */
+        get: operations["delivery_api_v1_admin_email_outbox__delivery_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-outbox/{delivery_id}/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Attempts */
+        get: operations["attempts_api_v1_admin_email_outbox__delivery_id__attempts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/email-outbox/{delivery_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry */
+        post: operations["retry_api_v1_admin_email_outbox__delivery_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/issues": {
         parameters: {
             query?: never;
@@ -615,6 +683,23 @@ export interface paths {
         put?: never;
         /** Publish */
         post: operations["publish_api_v1_admin_voucher_releases__release_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/voucher-releases/{release_id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin Recipients */
+        get: operations["admin_recipients_api_v1_admin_voucher_releases__release_id__recipients_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1186,6 +1271,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inbox */
+        get: operations["inbox_api_v1_me_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications/{notification_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Mark Read */
+        patch: operations["mark_read_api_v1_me_notifications__notification_id__patch"];
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -1339,6 +1458,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/voucher-releases/{release_id}/deliveries/{delivery_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Voucher Delivery */
+        post: operations["retry_voucher_delivery_api_v1_operations_voucher_releases__release_id__deliveries__delivery_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/voucher-releases/{release_id}/pause": {
         parameters: {
             query?: never;
@@ -1350,6 +1486,23 @@ export interface paths {
         put?: never;
         /** Pause */
         post: operations["pause_api_v1_operations_voucher_releases__release_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/operations/voucher-releases/{release_id}/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Operation Recipients */
+        get: operations["operation_recipients_api_v1_operations_voucher_releases__release_id__recipients_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1853,6 +2006,24 @@ export interface components {
             assigned_staff_id: string | null;
             /** Version */
             version: number;
+        };
+        /** AttemptDTO */
+        AttemptDTO: {
+            /** Attempt No */
+            attempt_no: number;
+            /** Error Code */
+            error_code: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Provider Message Id */
+            provider_message_id: string | null;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Status */
+            status: string;
         };
         /** AudienceCustomerDTO */
         AudienceCustomerDTO: {
@@ -2421,6 +2592,45 @@ export interface components {
             /** Ward Name */
             ward_name: string;
         };
+        /** DeliveryDTO */
+        DeliveryDTO: {
+            /** Accepted At */
+            accepted_at: string | null;
+            /** Attempt Count */
+            attempt_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Event Type */
+            event_type: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last Error Code */
+            last_error_code: string | null;
+            /**
+             * Next Attempt At
+             * Format: date-time
+             */
+            next_attempt_at: string;
+            /** Order Id */
+            order_id: string | null;
+            /** Provider Message Id */
+            provider_message_id: string | null;
+            /** Recipient */
+            recipient: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "SENDING" | "PROVIDER_ACCEPTED" | "FAILED_PERMANENT" | "OUTCOME_UNKNOWN" | "CANCELLED";
+            /** Voucher Id */
+            voucher_id: string | null;
+        };
         /** EmailRequest */
         EmailRequest: {
             /** Email */
@@ -2620,6 +2830,15 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MarkReadInput */
+        MarkReadInput: {
+            /**
+             * Read
+             * @default true
+             * @constant
+             */
+            read: true;
+        };
         /** MediaDTO */
         MediaDTO: {
             /** Content Type */
@@ -2658,6 +2877,29 @@ export interface components {
             id: string;
             /** Url */
             url: string;
+        };
+        /** NotificationDTO */
+        NotificationDTO: {
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Event Type */
+            event_type: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Read At */
+            read_at: string | null;
+            /** Target Path */
+            target_path: string;
+            /** Title */
+            title: string;
         };
         /** OrderAssignRequest */
         OrderAssignRequest: {
@@ -2723,7 +2965,7 @@ export interface components {
             payment_status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
             /** Payments */
             payments?: components["schemas"]["PaymentAttemptDTO"][];
-            recipient: components["schemas"]["RecipientDTO"];
+            recipient: components["schemas"]["app__modules__orders__schemas__RecipientDTO"];
             shipping_address: components["schemas"]["ShippingAddressDTO"];
             /** Shipping Fee */
             shipping_fee: number;
@@ -2826,10 +3068,54 @@ export interface components {
             /** Otp Code */
             otp_code: string;
         };
+        /** Page[AttemptDTO] */
+        Page_AttemptDTO_: {
+            /** Items */
+            items: components["schemas"]["AttemptDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[DeliveryDTO] */
+        Page_DeliveryDTO_: {
+            /** Items */
+            items: components["schemas"]["DeliveryDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[NotificationDTO] */
+        Page_NotificationDTO_: {
+            /** Items */
+            items: components["schemas"]["NotificationDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** Page[ProgramDTO] */
         Page_ProgramDTO_: {
             /** Items */
             items: components["schemas"]["ProgramDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** Page[RecipientDTO] */
+        Page_RecipientDTO_: {
+            /** Items */
+            items: components["schemas"]["app__modules__vouchers__schemas__RecipientDTO"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -3199,13 +3485,6 @@ export interface components {
             /** Variant Id */
             variant_id: string;
         };
-        /** RecipientDTO */
-        RecipientDTO: {
-            /** Full Name */
-            full_name: string;
-            /** Phone */
-            phone: string;
-        };
         /** RecipientInput */
         RecipientInput: {
             /** Email */
@@ -3270,6 +3549,11 @@ export interface components {
             promo_code?: string | null;
             /** Quota */
             quota: number;
+            /**
+             * Recipient Total
+             * @default 0
+             */
+            recipient_total: number;
             /** Recipients */
             recipients?: {
                 [key: string]: unknown;
@@ -3284,6 +3568,16 @@ export interface components {
             scope_snapshot: {
                 [key: string]: unknown;
             };
+            /**
+             * Selected Count
+             * @default 0
+             */
+            selected_count: number;
+            /**
+             * Skipped Count
+             * @default 0
+             */
+            skipped_count: number;
             /**
              * Starts At
              * Format: date-time
@@ -3364,6 +3658,14 @@ export interface components {
             new_password: string;
             /** Token */
             token: string;
+        };
+        /** RetryInput */
+        RetryInput: {
+            /**
+             * Reason
+             * @default Gửi lại lần gửi đã xác nhận thất bại
+             */
+            reason: string;
         };
         /** Revision */
         Revision: {
@@ -3704,6 +4006,21 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** WalletPage */
+        WalletPage: {
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Items */
+            items: components["schemas"]["WalletVoucherDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
         /** WalletVoucherDTO */
         WalletVoucherDTO: {
             /**
@@ -3751,6 +4068,39 @@ export interface components {
             code: string;
             /** Name */
             name: string;
+        };
+        /** RecipientDTO */
+        app__modules__orders__schemas__RecipientDTO: {
+            /** Full Name */
+            full_name: string;
+            /** Phone */
+            phone: string;
+        };
+        /** RecipientDTO */
+        app__modules__vouchers__schemas__RecipientDTO: {
+            /** Attempts */
+            attempts: number | null;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Delivery Id */
+            delivery_id: string | null;
+            /** Email */
+            email: string | null;
+            /** Last Error Code */
+            last_error_code: string | null;
+            /** Mail Status */
+            mail_status: string | null;
+            /** Reason */
+            reason: string | null;
+            /** Status */
+            status: string;
+            /** Voucher Code */
+            voucher_code: string | null;
+            /** Voucher Id */
+            voucher_id: string | null;
         };
     };
     responses: never;
@@ -3996,6 +4346,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    deliveries_api_v1_admin_email_outbox_get: {
+        parameters: {
+            query?: {
+                event_type?: string | null;
+                related_code?: string | null;
+                source_id?: string | null;
+                status?: ("PENDING" | "SENDING" | "PROVIDER_ACCEPTED" | "FAILED_PERMANENT" | "OUTCOME_UNKNOWN" | "CANCELLED") | null;
+                since?: string | null;
+                until?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_DeliveryDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delivery_api_v1_admin_email_outbox__delivery_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    attempts_api_v1_admin_email_outbox__delivery_id__attempts_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_AttemptDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_v1_admin_email_outbox__delivery_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryDTO"];
                 };
             };
             /** @description Validation Error */
@@ -5268,6 +5758,40 @@ export interface operations {
             };
         };
     };
+    admin_recipients_api_v1_admin_voucher_releases__release_id__recipients_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RecipientDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     resume_api_v1_admin_voucher_releases__release_id__resume_post: {
         parameters: {
             query?: never;
@@ -6358,6 +6882,76 @@ export interface operations {
             };
         };
     };
+    inbox_api_v1_me_notifications_get: {
+        parameters: {
+            query?: {
+                unread?: boolean | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_NotificationDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_me_notifications__notification_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                notification_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkReadInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     changePassword: {
         parameters: {
             query?: never;
@@ -6461,6 +7055,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: ("AVAILABLE" | "HELD" | "USED" | "EXPIRED") | null;
+                page?: number;
+                page_size?: number;
             };
             header?: never;
             path?: never;
@@ -6474,7 +7070,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WalletVoucherDTO"][];
+                    "application/json": components["schemas"]["WalletPage"];
                 };
             };
             /** @description Validation Error */
@@ -6702,6 +7298,44 @@ export interface operations {
             };
         };
     };
+    retry_voucher_delivery_api_v1_operations_voucher_releases__release_id__deliveries__delivery_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                release_id: string;
+                delivery_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     pause_api_v1_operations_voucher_releases__release_id__pause_post: {
         parameters: {
             query?: never;
@@ -6726,6 +7360,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    operation_recipients_api_v1_operations_voucher_releases__release_id__recipients_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                release_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_RecipientDTO_"];
                 };
             };
             /** @description Validation Error */
