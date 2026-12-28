@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -16,11 +16,25 @@ Table = Literal["categories", "brands", "products", "product_variants", "invento
 
 # ERD v7 single source of truth on inventories (C01: variant_id, on_hand, reserved)
 AVAILABLE = "greatest(coalesce(i.on_hand, 0) - coalesce(i.reserved, 0), 0)"
+PUBLIC_CATEGORIES = """WITH RECURSIVE public_categories AS (
+    SELECT id, kind FROM categories WHERE parent_id IS NULL AND is_active
+    UNION
+    SELECT c.id, c.kind FROM categories c
+    JOIN public_categories p ON p.id = c.parent_id AND p.kind = c.kind
+    WHERE c.is_active
+)"""
 PUBLIC_VARIANT_FROM = """FROM products p
     JOIN categories c ON c.id = p.category_id
     JOIN product_variants v ON v.product_id = p.id
     LEFT JOIN inventories i ON i.variant_id = v.id"""
-PUBLIC_VISIBILITY = "p.status = 'ACTIVE' AND c.is_active AND v.status = 'ACTIVE'"
+PUBLIC_CATEGORY_MATCH = (
+    "EXISTS (SELECT 1 FROM public_categories pc "
+    "WHERE pc.id = p.category_id AND pc.kind = p.kind)"
+)
+PUBLIC_VISIBILITY = (
+    "p.status = 'ACTIVE' AND v.status = 'ACTIVE' AND v.list_price > 0 AND "
+    + PUBLIC_CATEGORY_MATCH
+)
 
 
 def query(db: Session, sql: str, **params: Any) -> list[Row]:
@@ -74,16 +88,21 @@ def taxonomy(
     asset_col = "t.cover_asset_id" if category else "t.logo_asset_id"
     purpose = "CATEGORY" if category else "BRAND"
     order = "t.sort_order, t.name, t.id" if category else "t.name, t.id"
-    clauses = ["t.is_active"] if public else []
+    clauses = []
+    if public:
+        clauses.append(
+            "t.id IN (SELECT id FROM public_categories)" if category else "t.is_active"
+        )
     if kind is not None:
         clauses.append("t.kind = :kind")
     if key is not None:
         clauses.append("t.id = :id")
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
     extra = ", t.cover_asset_id AS cover" if category else ""
+    cte = PUBLIC_CATEGORIES if public and category else ""
     return query(
         db,
-        f"""SELECT t.*{extra},
+        f"""{cte} SELECT t.*{extra},
             coalesce('/api/v1/media/' || a.id || '/url?redirect=true', '') AS image
         FROM {table} t
         LEFT JOIN media_assets a
@@ -118,6 +137,7 @@ def images(
           AND a.status = 'READY'
           AND a.visibility = 'PUBLIC_CATALOG'
           AND a.purpose = 'PRODUCT'
+          AND a.bucket <> '' AND a.object_key <> ''
           AND a.deleted_at IS NULL
           AND (NOT :public OR pi.variant_id IS NULL OR v.status = 'ACTIVE')
         ORDER BY pi.is_primary DESC, pi.sort_order, pi.asset_id""",
@@ -128,6 +148,75 @@ def images(
     for item in items:
         grouped.setdefault(item.pop("product_id"), []).append(item)
     return grouped
+
+
+def image_for_variant(images: list[Row], variant_id: str) -> Row | None:
+    matching = [image for image in images if image["variant_id"] == variant_id]
+    if matching:
+        return min(matching, key=lambda image: (image["sort_order"], image["asset_id"]))
+    return next(
+        (
+            image
+            for image in images
+            if image["is_primary"] or image["variant_id"] is None
+        ),
+        None,
+    )
+
+
+def publication_checks(
+    db: Session, product_id: str, category_id: str | None, kind: str
+) -> Row:
+    return query(
+        db,
+        f"""{PUBLIC_CATEGORIES}
+        SELECT {PUBLIC_CATEGORY_MATCH} AS category_ok,
+               EXISTS (SELECT 1 FROM product_variants v
+                       WHERE v.product_id=p.id AND v.status='ACTIVE'
+                         AND v.list_price>0) AS variant_ok,
+               EXISTS (SELECT 1 FROM product_variants v JOIN inventories i ON i.variant_id=v.id
+                       WHERE v.product_id=p.id AND v.status='ACTIVE' AND v.list_price>0
+                         AND i.on_hand >= i.reserved AND i.reserved >= 0) AS inventory_ok
+        FROM (VALUES (CAST(:id AS text), CAST(:category_id AS text), CAST(:kind AS text)))
+            AS p(id, category_id, kind)""",
+        id=product_id,
+        category_id=category_id,
+        kind=kind,
+    )[0]
+
+
+def public_skus(db: Session, variant_ids: list[str] | None) -> list[Row]:
+    if variant_ids == []:
+        return []
+    criteria = " AND v.id=ANY(:ids)" if variant_ids is not None else ""
+    return query(
+        db,
+        f"""{PUBLIC_CATEGORIES}
+        SELECT v.id, v.sku, p.id AS product_id, p.name AS product_name, p.slug,
+               p.category_id, p.kind, v.list_price, {AVAILABLE} AS available,
+               coalesce(v.color,'') AS color, coalesce(v.size,'') AS size
+        {PUBLIC_VARIANT_FROM}
+        WHERE {PUBLIC_VISIBILITY}{criteria}
+        ORDER BY v.id""",
+        ids=variant_ids,
+    )
+
+
+def is_public_image(db: Session, asset_id: UUID, purpose: str) -> bool:
+    conditions = {
+        "BRAND": "SELECT 1 FROM brands WHERE logo_asset_id=:id AND is_active",
+        "CATEGORY": """SELECT 1 FROM categories WHERE cover_asset_id=:id
+                       AND id IN (SELECT id FROM public_categories)""",
+        "PRODUCT": f"""SELECT 1 {PUBLIC_VARIANT_FROM}
+            JOIN product_images pi ON pi.product_id=p.id
+                AND (pi.variant_id IS NULL OR pi.variant_id=v.id)
+            WHERE pi.asset_id=:id AND {PUBLIC_VISIBILITY}""",
+    }
+    condition = conditions.get(purpose)
+    return bool(
+        condition
+        and query(db, PUBLIC_CATEGORIES + " " + condition + " LIMIT 1", id=asset_id)
+    )
 
 
 def catalog(
@@ -169,9 +258,11 @@ def catalog(
         + " LEFT JOIN brands b ON b.id = p.brand_id WHERE "
         + " AND ".join(clauses)
     )
-    total = query(db, "SELECT count(DISTINCT p.id) AS total " + source, **params)[0][
-        "total"
-    ]
+    total = query(
+        db,
+        PUBLIC_CATEGORIES + " SELECT count(DISTINCT p.id) AS total " + source,
+        **params,
+    )[0]["total"]
     pages = max(1, (total + filters.page_size - 1) // filters.page_size)
     page = min(filters.page, pages)
     order = {
@@ -182,7 +273,8 @@ def catalog(
     }[filters.sort]
     records = query(
         db,
-        f"""SELECT p.id, p.product_code, p.slug, p.name, p.kind,
+        f"""{PUBLIC_CATEGORIES}
+        SELECT p.id, p.product_code, p.slug, p.name, p.kind,
             p.category_id AS category, c.name AS category_name,
             p.brand_id, b.name AS brand,
             coalesce(p.description, p.short_description, '') AS description,
@@ -222,17 +314,13 @@ def catalog(
             if image["variant_id"] is None
             or image["variant_id"] in row["matched_variant_ids"]
         ]
-        primary = next((image["url"] for image in matched_images), "")
+        primary = next(
+            (image["url"] for image in matched_images if image["is_primary"]),
+            matched_images[0]["url"] if matched_images else "",
+        )
         for variant in row["variants"]:
-            assigned = next(
-                (
-                    image["url"]
-                    for image in matched_images
-                    if image["variant_id"] == variant["id"]
-                ),
-                "",
-            )
-            variant["image"] = assigned or variant["image"] or primary
+            assigned = image_for_variant(all_images, variant["id"])
+            variant["image"] = assigned["url"] if assigned else ""
         row["primary_image"] = primary or next(
             (v["image"] for v in row["variants"] if v["image"]), ""
         )

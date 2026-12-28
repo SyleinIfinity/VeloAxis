@@ -217,6 +217,22 @@ class PublicVariant(BaseModel):
     public_release_ids: list[UUID] = Field(default_factory=list)
 
 
+class PublicSku(BaseModel):
+    id: str
+    sku: str
+    product_id: str
+    product_name: str
+    slug: str
+    category_id: str
+    kind: Kind
+    color: str
+    size: str
+    list_price: int
+    available: int
+    image_asset_id: UUID | None
+    image: str
+
+
 class CatalogItem(BaseModel):
     id: str
     product_code: str

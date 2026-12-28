@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+)
 from sqlalchemy.orm import Session
 
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
+from app.integrations.gcs.storage import MediaStorage
 from app.modules.auth.dependencies import (
     get_optional_customer,
     require_admin,
@@ -16,6 +25,8 @@ from app.modules.auth.dependencies import (
 from app.modules.catalog import repository as repo
 from app.modules.catalog import schemas as s
 from app.modules.catalog import service
+from app.modules.media.cleanup import cleanup_pending
+from app.modules.media.dependencies import get_storage
 from app.modules.users.models import Customer, InternalAccount
 
 router = APIRouter(prefix="/api/v1", tags=["catalog"])
@@ -175,8 +186,21 @@ def update_variant(db: DB, actor: Admin, id: str, payload: s.VariantPatch) -> di
 
 
 @admin.put("/products/{id}/images", response_model=s.AdminProduct, dependencies=write)
-def replace_images(db: DB, actor: Admin, id: str, payload: s.ReplaceImages) -> dict:
-    return service.replace_images(db, id, payload, actor)
+def replace_images(
+    db: DB,
+    actor: Admin,
+    id: str,
+    payload: s.ReplaceImages,
+    request: Request,
+    background: BackgroundTasks,
+    storage: Annotated[MediaStorage, Depends(get_storage)],
+) -> dict:
+    result, queued = service.replace_images(db, id, payload, actor)
+    if queued:
+        background.add_task(
+            cleanup_pending, request.app.state.database_session, storage, queued
+        )
+    return result
 
 
 router.include_router(admin)

@@ -48,13 +48,14 @@ Toàn bộ **111 thao tác API** (**109 đường dẫn OpenAPI** + `POST /inter
 | DELETE /me/social/{provider} | Session + CSRF | → UserMe. Từ chối gỡ cách đăng nhập cuối cùng (400). |
 | POST /me/password/send-otp | Session + CSRF | Gửi OTP đến email đã xác minh. |
 | POST /me/password | Session + CSRF | otp_code, new_password, confirm_password → UserMe. Khi đã có mật khẩu cần current_password, khi đặt lần đầu có thể chọn new_username. Thu hồi các phiên khác. |
-| POST /media | Session | multipart file, purpose, target_id (đối tượng cần ảnh); Admin catalog/own avatar → MediaDTO |
+| POST /media | Session + CSRF | Multipart gồm file, purpose và target_id. Admin dùng ID danh mục, hãng, sản phẩm hoặc SKU. Avatar lấy chủ sở hữu từ phiên. → 201 MediaDTO |
 | PATCH /me/avatar | Session | asset_id hoặc null → UserMe |
-| GET /media/{id}/url | Public hoặc session | → URL, expiry nếu được phép |
+| GET /media/{id}/url | Public hoặc session | → id, url, expires_at; `redirect=true` trả 307 |
+| GET /media/{id}/raw | Public hoặc session | → 307 tới URL GCS đã ký hoặc 200 với ảnh cũ phục vụ từ tệp |
 
 [Nhiệm vụ 02 của Bin](../team/mission/02-nguyen-luong-bin.md) bổ sung `has_password` và `linked_providers` (google/facebook) vào UserMe, cho phép full_name null. Giữ id, username, email, email_verified, phone, role, status, avatar_url và default_address. Các thao tác ghi cần phiên ở bảng trên dùng `X-Requested-With: VeloAxis` và kiểm tra Origin. Mã OTP theo email và mục đích có hiệu lực 5 phút, tối đa 5 lần sai. Giãn cách gửi 60 giây, tối đa 5 lượt mỗi giờ. Mã mới thay mã cũ.
 
-MediaDTO: id,purpose,target_id,status,width,height,content_type, size_bytes, url?,expires_at?. Chỉ READY được attach; không nhận uploader/object key từ client.
+`MediaDTO` gồm id, purpose, target_id, status, width, height, content_type, size_bytes và url. Backend đọc tối đa 5 MiB + 1 byte để kiểm tra giới hạn, nhận PNG, JPEG và WebP giải mã được với tổng tối đa 25 triệu pixel. Tệp lỗi trả 422, lỗi lưu tệp trả 503. Chỉ gắn ảnh `READY`; URL trả trong DTO trỏ về API, và API cấp URL GCS đã ký trong 15 phút sau khi kiểm tra quyền.
 
 ### Sổ địa chỉ và yêu thích — nhiệm vụ 03 Võ Hoàng Định
 
@@ -133,8 +134,8 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 | GET/PATCH /admin/products/{id} | Admin | Detail/update, version bắt buộc |
 | POST /admin/products/{id}/variants | Admin | SKU, option, specs, giá |
 | PATCH /admin/variants/{id} | Admin | Giá/thuộc tính/trạng thái |
-| PUT /admin/products/{id}/images | Admin | asset_ids, variant_id?, sort, primary, alt; thay danh sách nguyên tử |
-| POST /admin/products/{id}/publish | Admin | → ProductDetail |
+| PUT /admin/products/{id}/images | Admin | version, images [{asset_id, variant_id?, sort_order, is_primary, alt_text?}]; thay danh sách nguyên tử |
+| POST /admin/products/{id}/publish | Admin | version → AdminProduct |
 | POST /admin/products/{id}/hide | Admin | → ProductDetail |
 | POST /admin/products/{id}/discontinue | Admin | → ProductDetail |
 | POST /admin/variants/{id}/stock-adjustments | Admin | delta_on_hand, reason, idempotency key → InventoryDTO |
@@ -142,6 +143,7 @@ Phân biệt `program_id`, `release_id` và `voucher_id` thuộc ví. Client g�
 `ProductSummary` gồm id, slug, name, kind, brand, primary_image, price_min/max theo giá niêm yết các SKU khớp, in_stock, matched_variant_ids, has_voucher. `ProductDetail` thêm description, specs, images và variants [{id,sku,color,size,options,specs,list_price,in_stock,public_release_ids}]. Chỉ đợt công khai đang nhận mới ảnh hưởng bộ lọc voucher. Giá, màu, size, tồn và voucher phải khớp cùng SKU. Admin DTO thêm tồn on_hand/reserved/available, nguồn, status, version. Public không lộ tồn chính xác, SKU ẩn, thông tin nội bộ hoặc lượt tặng riêng.
 
 - Các thao tác tạo trả 201 kèm ID. Cập nhật trả 200 kèm dữ liệu mới. Cập nhật danh mục, hãng, mẫu, SKU, ảnh và trạng thái có version. Xung đột `409 VERSION_CONFLICT`, trùng SKU hoặc cấu hình trả 409, sai dữ liệu 422 kèm trường. Không xóa cứng SKU đã tham chiếu. Dùng PATCH trạng thái hoặc thao tác ngừng bán.
+- Xuất bản yêu cầu tên, loại, danh mục cùng loại có cả nhánh đang hiển thị, mô tả có nội dung, ảnh công khai hợp lệ và ít nhất một SKU đang bán có giá dương và bản ghi tồn hợp lệ (có thể bằng 0). Nếu xuất bản hoặc sửa mẫu đang bán làm mất điều kiện, API trả `422 CATALOG_PUBLICATION_INVALID` với trường thiếu trong `details[].loc`. Ẩn danh mục loại cả nhánh khỏi Catalog và giữ trạng thái sản phẩm.
 - Giá SKU chỉ nhận `list_price` nguyên dương. Từ chối trường giảm trực tiếp. Lọc và sắp xếp giá theo niêm yết. Nối `has_voucher` và `release_id` qua service voucher. Nếu chưa triển khai, không quảng bá ưu đãi hoặc lọc ngầm theo giá cũ.
 
 <a id="gio-hang"></a>

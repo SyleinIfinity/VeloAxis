@@ -22,7 +22,9 @@ Shared dev dùng [bucket riêng tư đã tạo tại Singapore](infrastructure-d
 | Product/gallery | products/{product_id}/{asset_id}.{ext} |
 | Brand logo tùy chọn | brands/{brand_id}/{asset_id}.{ext} |
 
-P0 upload qua Backend: target_id phải thuộc đối tượng hợp lệ (draft catalog tạo trước khi upload), kiểm tra quyền, MIME thực, kích thước ảnh, dung lượng ≤ 5 MiB; tạo PENDING với object key UUID, upload, ghi metadata READY; attach qua API nghiệp vụ. Đối tượng mới không hiện công khai trước attach. Chuyển ảnh không xóa trước commit; cleanup asset không còn tham chiếu (kể cả order snapshot), dùng generation khi xóa. READY orphan theo TTL đề xuất 24h; không có transaction chung DB/GCS.
+Backend kiểm tra quyền, đối tượng đích, định dạng thật và khả năng giải mã ảnh PNG, JPEG hoặc WebP tối đa 5 MiB. Tạo nháp catalog trước khi upload. Ảnh SKU dùng thư mục mẫu sản phẩm. Backend commit bản ghi `PENDING` với object key UUID trước khi upload, rồi ghi metadata `READY` sau khi GCS báo thành công. Gắn ảnh qua API nghiệp vụ để công khai.
+
+Giao dịch đổi ảnh đánh dấu `DELETE_PENDING` nếu ảnh cũ hết tham chiếu, kể cả tham chiếu trong đơn hàng. Tác vụ sau commit mới xóa đúng generation. Lệnh `uv run --locked python -m app.modules.media.cleanup` từ thư mục `backend` xử lý lại bản ghi chờ xóa cùng ảnh `READY` hết tham chiếu hoặc upload `PENDING` quá 24 giờ. Vận hành chạy lệnh bằng cấu hình DB và bucket của môi trường đã được cấp quyền.
 
 ### Đọc ảnh và ký URL
 
