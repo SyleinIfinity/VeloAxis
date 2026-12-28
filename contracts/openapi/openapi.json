@@ -952,6 +952,7 @@
                 "type": "null"
               }
             ],
+            "description": "ID \u0111\u00edch catalog. B\u1ecf tr\u1ed1ng khi t\u1ea3i logo cho h\u00e3ng m\u1edbi.",
             "title": "Target Id"
           }
         },
@@ -2663,7 +2664,7 @@
             "type": "boolean"
           },
           "sort_order": {
-            "default": 0,
+            "description": "N\u1ebfu b\u1ecf tr\u1ed1ng, d\u00f9ng v\u1ecb tr\u00ed b\u1eaft \u0111\u1ea7u t\u1eeb 0 ho\u1eb7c s\u1ed1 tr\u1ed1ng k\u1ebf ti\u1ebfp.",
             "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Sort Order",
@@ -3041,6 +3042,17 @@
             ],
             "title": "Content Type"
           },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -3079,6 +3091,17 @@
           "url": {
             "title": "Url",
             "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
           }
         },
         "required": [
@@ -3088,6 +3111,8 @@
           "status",
           "content_type",
           "size_bytes",
+          "width",
+          "height",
           "url"
         ],
         "title": "MediaDTO",
@@ -11893,6 +11918,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Kh\u00f4ng l\u01b0u \u0111\u01b0\u1ee3c \u1ea3nh"
           }
         },
         "summary": "Upload Media",
@@ -11925,6 +11953,12 @@
             },
             "description": "Successful Response"
           },
+          "307": {
+            "description": "Chuy\u1ec3n h\u01b0\u1edbng t\u1edbi URL GCS \u0111\u00e3 k\u00fd"
+          },
+          "404": {
+            "description": "Kh\u00f4ng t\u00ecm th\u1ea5y \u1ea3nh c\u00f3 th\u1ec3 truy c\u1eadp"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11934,6 +11968,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Kh\u00f4ng c\u1ea5p \u0111\u01b0\u1ee3c URL k\u00fd"
           }
         },
         "summary": "Get Media Raw",
@@ -11978,6 +12015,12 @@
             },
             "description": "Successful Response"
           },
+          "307": {
+            "description": "Chuy\u1ec3n h\u01b0\u1edbng khi redirect=true"
+          },
+          "404": {
+            "description": "Kh\u00f4ng t\u00ecm th\u1ea5y \u1ea3nh c\u00f3 th\u1ec3 truy c\u1eadp"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -11987,6 +12030,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Kh\u00f4ng c\u1ea5p \u0111\u01b0\u1ee3c URL k\u00fd"
           }
         },
         "summary": "Get Media Url",

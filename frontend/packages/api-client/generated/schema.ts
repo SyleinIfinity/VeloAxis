@@ -2140,7 +2140,10 @@ export interface components {
              * @default PRODUCT
              */
             purpose: string;
-            /** Target Id */
+            /**
+             * Target Id
+             * @description ID đích catalog. Bỏ trống khi tải logo cho hãng mới.
+             */
             target_id?: string | null;
         };
         /** Brand */
@@ -2703,9 +2706,9 @@ export interface components {
             is_primary: boolean;
             /**
              * Sort Order
-             * @default 0
+             * @description Nếu bỏ trống, dùng vị trí bắt đầu từ 0 hoặc số trống kế tiếp.
              */
-            sort_order: number;
+            sort_order?: number;
             /** Variant Id */
             variant_id?: string | null;
         };
@@ -2843,6 +2846,8 @@ export interface components {
         MediaDTO: {
             /** Content Type */
             content_type: string | null;
+            /** Height */
+            height: number | null;
             /**
              * Id
              * Format: uuid
@@ -2858,6 +2863,8 @@ export interface components {
             target_id: string | null;
             /** Url */
             url: string;
+            /** Width */
+            width: number | null;
         };
         /** MediaUrlDTO */
         MediaUrlDTO: {
@@ -7113,6 +7120,13 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Không lưu được ảnh */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     get_media_raw_api_v1_media__asset_id__raw_get: {
@@ -7135,6 +7149,20 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Chuyển hướng tới URL GCS đã ký */
+            307: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Không tìm thấy ảnh có thể truy cập */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -7143,6 +7171,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Không cấp được URL ký */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -7168,6 +7203,20 @@ export interface operations {
                     "application/json": components["schemas"]["MediaUrlDTO"];
                 };
             };
+            /** @description Chuyển hướng khi redirect=true */
+            307: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Không tìm thấy ảnh có thể truy cập */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -7176,6 +7225,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+            /** @description Không cấp được URL ký */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -20,9 +20,13 @@ Shared dev dùng [bucket riêng tư đã tạo tại Singapore](infrastructure-d
 | Avatar | avatars/{user_id}/{asset_id}.{ext} |
 | Category | categories/{category_id}/{asset_id}.{ext} |
 | Product/gallery | products/{product_id}/{asset_id}.{ext} |
-| Brand logo tùy chọn | brands/{brand_id}/{asset_id}.{ext} |
+| Logo thương hiệu bắt buộc | brands/pending/{asset_id}.{ext} khi tải trước, brands/{brand_id}/{asset_id}.{ext} khi đã có hãng |
 
-P0 upload qua Backend: target_id phải thuộc đối tượng hợp lệ (draft catalog tạo trước khi upload), kiểm tra quyền, MIME thực, kích thước ảnh, dung lượng ≤ 5 MiB; tạo PENDING với object key UUID, upload, ghi metadata READY; attach qua API nghiệp vụ. Đối tượng mới không hiện công khai trước attach. Chuyển ảnh không xóa trước commit; cleanup asset không còn tham chiếu (kể cả order snapshot), dùng generation khi xóa. READY orphan theo TTL đề xuất 24h; không có transaction chung DB/GCS.
+Backend kiểm tra quyền, đối tượng đích, định dạng thật và khả năng giải mã ảnh PNG, JPEG hoặc WebP tối đa 5 MiB. Tạo mẫu sản phẩm hoặc danh mục trước khi tải ảnh tương ứng. Ảnh SKU dùng thư mục mẫu sản phẩm. Backend commit bản ghi `PENDING` với object key UUID trước khi upload, rồi ghi metadata `READY` sau khi GCS báo thành công. Gắn ảnh qua API nghiệp vụ để công khai.
+
+Khi tạo hãng mới, Admin tải logo với `purpose=BRAND` và bỏ trống `target_id`, rồi gửi `logo_asset_id` trong yêu cầu tạo hãng. Giao dịch tạo hãng khóa ảnh, kiểm tra ảnh thuộc Admin đã tải lên và gắn ID hãng vào metadata. Object key đã cấp giữ nguyên. Nếu giao dịch lỗi, logo chưa gắn có thể dùng lại hoặc được tác vụ dọn thu hồi sau 24 giờ. Khi thay logo của hãng đã có, có thể tải ảnh với `target_id` là ID hãng đó.
+
+Giao dịch đổi ảnh sản phẩm, ảnh danh mục hoặc logo đánh dấu `DELETE_PENDING` nếu ảnh cũ hết tham chiếu, kể cả tham chiếu trong đơn hàng. Tác vụ sau commit xử lý đủ danh sách đã gỡ và xóa đúng generation. Nếu xóa lỗi, bản ghi đó chờ thử lại, các ảnh khác vẫn được xử lý. Lệnh `uv run --locked python -m app.modules.media.cleanup` từ thư mục `backend` xử lý lại bản ghi chờ xóa cùng ảnh `READY` hết tham chiếu hoặc upload `PENDING` quá 24 giờ. Vận hành chạy lệnh bằng cấu hình DB và bucket của môi trường đã được cấp quyền.
 
 ### Đọc ảnh và ký URL
 

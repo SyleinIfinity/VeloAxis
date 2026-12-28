@@ -43,7 +43,7 @@ Chuẩn hóa đơn vị; thông số chưa biết phải đánh dấu chưa xác
 | ID | Quy tắc |
 |---|---|
 | BR-I01 | File trên GCS; PostgreSQL giữ định danh object, metadata và liên kết; không lưu binary hoặc URL ký tạm làm định danh vĩnh viễn. |
-| BR-I02 | Phân loại avatar, ảnh đại diện danh mục, ảnh chính, gallery có thứ tự; ảnh SKU/logo là tùy chọn. Tối đa một ảnh chính mỗi đối tượng. |
+| BR-I02 | Phân loại avatar, ảnh đại diện danh mục, ảnh chính và gallery có thứ tự. Ảnh riêng của SKU là tùy chọn. Mỗi thương hiệu bắt buộc có một logo hiện hành theo ERD v7. Mỗi đối tượng có tối đa một ảnh chính. |
 | BR-I03 | Chỉ liên kết ảnh khi upload và kiểm tra hợp lệ; lỗi giữ ảnh cũ. |
 | BR-I04 | Không xóa ảnh đang được tham chiếu; dọn file mồ côi theo chính sách. |
 | BR-I05 | Chỉ chủ hoặc Admin có quyền tương ứng được upload/thay ảnh. Avatar theo quyền; ảnh công khai đọc có kiểm soát. |
