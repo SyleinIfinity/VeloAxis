@@ -1,3 +1,5 @@
+"""Order-level stock holds. The order owner is responsible for commit or rollback."""
+
 from __future__ import annotations
 
 from datetime import datetime
@@ -9,11 +11,9 @@ from sqlalchemy.orm import Session
 
 from app.core.codes import format_order_code
 from app.modules.catalog.models import ProductVariant
-from app.modules.inventory.models import Inventory, InventoryReservation, StockMovement
-from app.modules.orders.models import (
-    Order,
-    OrderItem,
-)
+from app.modules.inventory.ledger import post_movement, request_key
+from app.modules.inventory.models import Inventory, InventoryReservation
+from app.modules.orders.models import Order, OrderItem
 
 
 def reserve(
@@ -24,6 +24,21 @@ def reserve(
     deadline: datetime,
     now: datetime,
 ) -> None:
+    # Do not trust an earlier quote or a preloaded identity-map row after waiting on a lock.
+    inv = db.get(Inventory, v.id, with_for_update=True, populate_existing=True)
+    if inv is None:
+        raise HTTPException(409, "OUT_OF_STOCK")
+    key = (order.id, v.id)
+    line = db.get(OrderItem, key)
+    if not line or line.quantity != qty or qty <= 0 or deadline <= now:
+        raise HTTPException(409, "INVALID_RESERVATION")
+    previous = db.get(InventoryReservation, key, populate_existing=True)
+    if previous:
+        if previous.status == "RESERVED" and previous.expires_at == deadline:
+            return
+        raise HTTPException(409, "INVALID_RESERVATION")
+    if inv.on_hand - inv.reserved < qty:
+        raise HTTPException(409, "OUT_OF_STOCK")
     db.add(
         InventoryReservation(
             order_id=order.id,
@@ -34,23 +49,16 @@ def reserve(
         )
     )
     db.flush()
-    inv = db.get(Inventory, v.id)
-    if inv is None or inv.on_hand - inv.reserved < qty:
-        raise HTTPException(409, "OUT_OF_STOCK")
-    inv.reserved += qty
-    inv.version += 1
-    inv.updated_at = now
-    db.add(
-        StockMovement(
-            variant_id=v.id,
-            order_id=order.id,
-            internal_account_id=None,
-            kind="RESERVE",
-            delta_on_hand=0,
-            delta_reserved=qty,
-            reason=f"Giữ tồn kho cho đơn {format_order_code(order.order_number)}",
-            request_key=f"reserve:{order.id}:{v.id}",
-        )
+    post_movement(
+        db,
+        inv,
+        kind="RESERVE",
+        order_id=order.id,
+        delta_on_hand=0,
+        delta_reserved=qty,
+        reason=f"Giữ tồn kho cho đơn {format_order_code(order.order_number)}",
+        key=request_key("reserve", str(order.id), v.id),
+        now=now,
     )
 
 
@@ -62,52 +70,65 @@ def finish(
     consume: bool,
     actor_id: UUID | None = None,
 ) -> None:
-    items = {
-        i.variant_id: i.quantity
-        for i in db.scalars(select(OrderItem).where(OrderItem.order_id == order.id))
-    }
-    reservations = list(
+    """Validate the complete order before consuming or releasing any of its holds."""
+    items = dict(
+        db.execute(
+            select(OrderItem.variant_id, OrderItem.quantity).where(
+                OrderItem.order_id == order.id
+            )
+        )
+        .tuples()
+        .all()
+    )
+    holds = list(
         db.scalars(
             select(InventoryReservation)
             .where(InventoryReservation.order_id == order.id)
-            .order_by(InventoryReservation.variant_id)
+            .order_by(InventoryReservation.variant_id.collate("C"))
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
     )
-    if not items or set(items) != {r.variant_id for r in reservations}:
+    if not items or set(items) != {r.variant_id for r in holds}:
         raise HTTPException(409, "INCOMPLETE_RESERVATION")
-    for r in reservations:
-        qty = items[r.variant_id]
-        inv = db.get(
-            Inventory, r.variant_id, with_for_update=True, populate_existing=True
+    terminal = "CONSUMED" if consume else "RELEASED"
+    if all(r.status == terminal for r in holds):
+        return
+    stocks = {
+        inv.variant_id: inv
+        for inv in db.scalars(
+            select(Inventory)
+            .where(Inventory.variant_id.in_(items))
+            .order_by(Inventory.variant_id.collate("C"))
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
-        if (
-            r.status != "RESERVED"
-            or inv is None
-            or inv.reserved < qty
-            or inv.on_hand < qty
-        ):
-            raise HTTPException(409, "INVALID_RESERVATION")
-        inv.reserved -= qty
-        inv.version += 1
-        inv.updated_at = now
+    }
+    if any(
+        r.status != "RESERVED"
+        or r.variant_id not in stocks
+        or stocks[r.variant_id].reserved < items[r.variant_id]
+        for r in holds
+    ):
+        raise HTTPException(409, "INVALID_RESERVATION")
+    for r in holds:
+        qty = items[r.variant_id]
+        r.status = terminal
         if consume:
-            inv.on_hand -= qty
             r.consumed_at = now
-            r.status = "CONSUMED"
         else:
             r.released_at = now
-            r.status = "RELEASED"
         kind = "CONSUME" if consume else "RELEASE"
-        db.add(
-            StockMovement(
-                variant_id=r.variant_id,
-                order_id=order.id,
-                internal_account_id=actor_id,
-                kind=kind,
-                delta_on_hand=-qty if consume else 0,
-                delta_reserved=-qty,
-                reason=f"{kind} {format_order_code(order.order_number)}",
-                request_key=f"{kind.lower()}:{order.id}:{r.variant_id}",
-            )
+        label = "Xuất hàng" if consume else "Nhả tồn"
+        post_movement(
+            db,
+            stocks[r.variant_id],
+            kind=kind,
+            order_id=order.id,
+            actor_id=actor_id,
+            delta_on_hand=-qty if consume else 0,
+            delta_reserved=-qty,
+            reason=f"{label} cho đơn {format_order_code(order.order_number)}",
+            key=request_key(kind.lower(), str(order.id), r.variant_id),
+            now=now,
         )

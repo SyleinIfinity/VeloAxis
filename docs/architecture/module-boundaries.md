@@ -27,7 +27,7 @@ backend/app/
 │   ├── payments/   # Lần thử Stripe, webhook events, đối soát
 │   ├── operations/ # Báo cáo và xử lý sự cố đơn hàng/kho F04
 │   ├── notifications/ # Hàng đợi email outbox D03 và lịch sử gửi D04
-│   ├── reporting/  # Tổng hợp KPI toàn cửa hàng
+│   ├── reporting/  # Tổng thu theo kỳ, chỉ số hiện tại, xuất CSV
 │   ├── chatbot/    # Chatbot tư vấn khách hàng và trợ lý quản trị
 │   ├── support/    # Mô hình hội thoại hỗ trợ người thật ERD v7 (H01–H03)
 │   └── audit/      # Nhật ký hệ thống F05 (ghi + tra cứu Admin)
@@ -82,7 +82,8 @@ Không bắt buộc mọi module đều phải tạo đủ tất cả file; ch�
 | `payments` | Lần thử, sự kiện webhook, đối soát Stripe (`D01`, `D02`) | `POST /internal/v1/payment-events` xác thực OIDC service account; khi settle gọi `inventory.reservations.finish` và `vouchers.mark_voucher_used` |
 | `operations` | Sự cố đơn hàng và chênh lệch kho (`F04`) | Staff báo sự cố đơn/kho; Admin tra cứu và đóng/giải quyết |
 | `notifications`, `audit` | Email outbox, lần gửi (`D03`, `D04`) và nhật ký (`F05`) | Ghi ý định trong transaction; `jobs/outbox_dispatcher.py` gửi ngoài khóa DB |
-| `reporting`, `chatbot`, `support` | Tổng hợp KPI, hội thoại AI và dữ liệu hỗ trợ người thật (`H01–H03`) | Chỉ dùng truy vấn được cấp quyền; không tự thực thi SQL sinh từ mô hình AI |
+| `reporting` | Khoản thu đã xác nhận, đơn theo kỳ, tồn hiện tại và CSV | Dashboard và tệp xuất dùng `get_admin_summary`. Bàn giao `get_admin_chat_stats` cho kênh Admin. Đọc tồn qua dịch vụ kho |
+| `chatbot`, `support` | Hội thoại AI và dữ liệu hỗ trợ người thật (`H01–H03`) | Chỉ dùng truy vấn được cấp quyền; không tự thực thi SQL sinh từ mô hình AI |
 
 ### Luồng nghiệp vụ Checkout → Thanh toán → Xác nhận → Gửi thư
 
@@ -203,4 +204,4 @@ features/orders/
 
 Các màn hình luôn phân biệt rõ trạng thái đang tải, rỗng, lỗi tải (`ErrorState` + nút thử lại), từ chối quyền và thành công — không nuốt lỗi API thành mảng rỗng. Khi đăng xuất hoặc đổi tài khoản phải xóa cache riêng của phiên trước.
 
-Xem [ma trận phân quyền API](api-permissions.md) để đối chiếu toàn bộ 111 thao tác FastAPI theo vai trò và phạm vi.
+Xem [ma trận phân quyền API](api-permissions.md) để đối chiếu toàn bộ các thao tác FastAPI theo vai trò và phạm vi.
