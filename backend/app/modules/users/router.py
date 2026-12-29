@@ -4,7 +4,11 @@ from sqlalchemy.orm import Session
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
 from app.integrations.gcs.storage import MediaStorage
-from app.modules.auth.dependencies import get_current_customer, get_current_internal
+from app.modules.auth.dependencies import (
+    get_current_customer,
+    get_current_internal,
+    get_locked_customer,
+)
 from app.modules.media.cleanup import cleanup_pending
 from app.modules.media.dependencies import get_storage
 from app.modules.users import account_service
@@ -36,7 +40,7 @@ def get_me(
 )
 def update_me(
     payload: UpdateMeRequest,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> UserMe:
     return users_service.update_me(db, customer, payload)
@@ -52,7 +56,7 @@ def update_avatar(
     payload: UpdateAvatarRequest,
     request: Request,
     storage: MediaStorage = Depends(get_storage),
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> UserMe:
     queued = account_service.change_avatar(db, customer.id, payload.asset_id)

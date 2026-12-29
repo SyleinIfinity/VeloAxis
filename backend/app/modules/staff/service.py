@@ -378,21 +378,30 @@ def update_staff_status(
 
 def activate_staff(db: Session, payload: ActivateStaffRequest) -> None:
     challenges.check_password(payload.password, payload.confirm_password)
-    now = datetime.now(UTC)
+    invalid = HTTPException(400, "Liên kết kích hoạt không hợp lệ hoặc đã hết hạn.")
+    token_hash = hash_token(payload.token)
+    staff_id = db.scalar(
+        select(StaffInvitation.staff_account_id).where(
+            StaffInvitation.token_hash == token_hash
+        )
+    )
+    if staff_id is None:
+        raise invalid
+
+    # Thứ tự khóa tài khoản -> lời mời, giống luồng gửi lại và thu hồi.
+    staff = auth_repo.lock_internal_account(db, staff_id)
     inv = db.scalars(
         select(StaffInvitation)
         .where(
-            StaffInvitation.token_hash == hash_token(payload.token),
-            StaffInvitation.activated_at.is_(None),
-            StaffInvitation.revoked_at.is_(None),
-            StaffInvitation.expires_at > now,
+            StaffInvitation.staff_account_id == staff_id,
+            StaffInvitation.token_hash == token_hash,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     ).first()
-    if inv is None:
-        raise HTTPException(400, "Liên kết kích hoạt không hợp lệ hoặc đã hết hạn.")
-
-    staff = auth_repo.lock_internal_account(db, inv.staff_account_id)
+    now = datetime.now(UTC)  # lấy sau khi chờ khóa
+    if inv is None or inv.activated_at or inv.revoked_at or inv.expires_at <= now:
+        raise invalid
     if (
         staff is None
         or staff.role_code != "STAFF"

@@ -8,8 +8,9 @@ from datetime import UTC, datetime, timedelta
 from threading import Event
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
-from fastapi import HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import select, text
@@ -19,20 +20,23 @@ from sqlalchemy.orm import Session
 from app.core.codes import next_customer_code, next_employee_code
 from app.core.config import Settings
 from app.core.security import hash_password
-from app.db.session import database_engine
+from app.db.session import database_engine, get_db
 from app.integrations.locations import Province, Ward, get_locations
 from app.main import create_app
 from app.modules.audit.models import AuditLog
 from app.modules.auth import repository as auth_repo
+from app.modules.auth.dependencies import get_current_customer
 from app.modules.catalog.models import ProductImage, ProductVariant
 from app.modules.media import service as media_service
 from app.modules.media.cleanup import cleanup_pending
 from app.modules.media.models import MediaAsset
+from app.modules.notifications import service as notif_service
+from app.modules.orders import customer_router
 from app.modules.orders import service as order_service
 from app.modules.orders.models import Order
 from app.modules.staff import service as staff_service
 from app.modules.staff.schemas import UpdateStaffStatusRequest
-from app.modules.users import admin_service
+from app.modules.users import account_repository, admin_service
 from app.modules.users.account_service import require_address
 from app.modules.users.admin_schemas import UpdateCustomerStatusRequest
 from app.modules.users.models import Customer, InternalAccount
@@ -42,6 +46,9 @@ from tests.integration.test_catalog_media import FakeStorage
 
 CSRF = {"X-Requested-With": "VeloAxis"}
 PASSWORD = "Fixture@12345"
+DIRECTORY = [
+    Province(code="48", name="Đà Nẵng", wards=[Ward(code="20194", name="Hải Châu")])
+]
 
 
 @pytest.fixture
@@ -102,9 +109,7 @@ def env(test_database_url: SecretStr):
     storage = FakeStorage()
     storage.bucket = "mission03-test"  # không lẫn với dữ liệu dọn của test khác
     app.state.media_storage = storage
-    app.dependency_overrides[get_locations] = lambda: [
-        Province(code="48", name="Đà Nẵng", wards=[Ward(code="20194", name="Hải Châu")])
-    ]
+    app.dependency_overrides[get_locations] = lambda: DIRECTORY
     with TestClient(app, headers=CSRF) as anonymous:
 
         def client(name: str) -> TestClient:
@@ -125,6 +130,7 @@ def env(test_database_url: SecretStr):
                 "ids": ids,
                 "client": staticmethod(client),
                 "anonymous": anonymous,
+                "app": app,
                 "storage": app.state.media_storage,
             },
         )
@@ -690,7 +696,7 @@ def _suspend_while_customer_writes(env, monkeypatch, buyer, send):
             writing.result(timeout=1)
         proceed.set()
         assert locking.result(timeout=10).status == "SUSPENDED"
-        assert writing.result(timeout=10).status_code == 403
+        assert writing.result(timeout=10).status_code == 401
 
 
 def _version(env) -> int:
@@ -727,7 +733,12 @@ def test_suspension_wins_over_concurrent_avatar_change(env, monkeypatch) -> None
     assert len(env.storage.objects) == 2
 
 
-def test_saved_phone_can_always_be_used_at_checkout(env) -> None:
+def test_saved_phone_can_always_be_used_at_checkout(env, monkeypatch) -> None:
+    def offline(*_args, **_kwargs):
+        raise AssertionError("Test không được gọi mạng ngoài")
+
+    monkeypatch.setattr(httpx, "get", offline)
+    monkeypatch.setattr(customer_router, "get_locations", lambda _request: DIRECTORY)
     buyer = env.client("buyer")
     for bad in ("0301234567", "+84511234567"):
         assert buyer.patch("/api/v1/me", json={"phone": bad}).status_code == 422
@@ -874,3 +885,254 @@ def test_favorite_shows_the_image_of_its_own_variant(env) -> None:
             ).delete()
             db.query(MediaAsset).filter(MediaAsset.id.in_([common, own])).delete()
             db.commit()
+
+
+# --- Review PR #32, vòng 2 -----------------------------------------------------
+
+
+def _set_customer_status(env, status: str) -> None:
+    with Session(env.engine) as db:
+        admin_service.update_status(
+            db,
+            admin=db.get(InternalAccount, env.ids["admin"]),
+            customer_id=env.ids["buyer"],
+            payload=UpdateCustomerStatusRequest(
+                status=status, reason="Đồng thời", version=_version(env)
+            ),
+        )
+
+
+def _customer_snapshot(env) -> tuple:
+    with Session(env.engine) as db:
+        owner = {"id": env.ids["buyer"]}
+        rows = [
+            db.execute(text(sql), owner).all()
+            for sql in (
+                "SELECT id, address_line, is_default FROM customer_addresses "
+                "WHERE customer_id=:id ORDER BY id",
+                "SELECT variant_id FROM favorites WHERE customer_id=:id "
+                "ORDER BY variant_id",
+                "SELECT full_name, avatar_asset_id FROM customers WHERE id=:id",
+            )
+        ]
+    return tuple(tuple(tuple(row) for row in group) for group in rows)
+
+
+SAVED, OTHER_SKU = "ZFL-SP-BLK-650", "ZFL-SP-BLK-800"
+WRITES = {
+    "address-create": lambda c, ids: c.post(
+        "/api/v1/me/addresses", json=_address("0901234567")
+    ),
+    "address-update": lambda c, ids: c.put(
+        f"/api/v1/me/addresses/{ids[1]}",
+        json=_address("0901234567") | {"address_line": "2 Bạch Đằng"},
+    ),
+    "address-default": lambda c, ids: c.put(f"/api/v1/me/addresses/{ids[1]}/default"),
+    "address-delete": lambda c, ids: c.delete(f"/api/v1/me/addresses/{ids[0]}"),
+    "favorite-add": lambda c, ids: c.post(f"/api/v1/me/favorites/{OTHER_SKU}"),
+    "favorite-remove": lambda c, ids: c.delete(f"/api/v1/me/favorites/{SAVED}"),
+    "profile": lambda c, ids: c.patch("/api/v1/me", json={"full_name": "Ghi muộn"}),
+    "avatar": lambda c, ids: c.patch("/api/v1/me/avatar", json={"asset_id": ids[2]}),
+}
+
+
+def _prepare_writes(env):
+    buyer = env.client("buyer")
+    ids = [
+        buyer.post("/api/v1/me/addresses", json=_address("0901234567")).json()["id"]
+        for _ in range(2)
+    ]
+    assert buyer.post(f"/api/v1/me/favorites/{SAVED}").status_code == 204
+    ids.append(_avatar(env, env.ids["buyer"]))
+    return buyer, ids
+
+
+@pytest.mark.parametrize("reopen", [False, True], ids=["locked", "reopened"])
+@pytest.mark.parametrize("name", WRITES)
+def test_revoked_session_cannot_finish_a_pending_write(env, name, reopen) -> None:
+    buyer, ids = _prepare_writes(env)
+    before = _customer_snapshot(env)
+    authenticated, proceed = Event(), Event()
+
+    def paused(request: Request, db: Session = Depends(get_db)):
+        customer = get_current_customer(request, db)
+        authenticated.set()
+        assert proceed.wait(20)
+        return customer
+
+    env.app.dependency_overrides[get_current_customer] = paused
+    with ThreadPoolExecutor(1) as pool:
+        writing = pool.submit(WRITES[name], buyer, ids)
+        try:
+            assert authenticated.wait(10)
+            _set_customer_status(env, "SUSPENDED")
+            if reopen:
+                _set_customer_status(env, "ACTIVE")
+        finally:
+            proceed.set()
+        assert writing.result(timeout=10).status_code == 401
+    assert _customer_snapshot(env) == before
+
+
+def _race(monkeypatch, target, name, first, second, *, pause_after=True):
+    """Dừng `first` tại `target.name` khi đang giữ khóa; `second` phải chờ."""
+    held, proceed = Event(), Event()
+    real = getattr(target, name)
+
+    def paused(*args, **kwargs):
+        if held.is_set():
+            return real(*args, **kwargs)
+        result = real(*args, **kwargs) if pause_after else None
+        held.set()
+        assert proceed.wait(20)
+        return result if pause_after else real(*args, **kwargs)
+
+    monkeypatch.setattr(target, name, paused)
+    with ThreadPoolExecutor(2) as pool:
+        running = pool.submit(first)
+        assert held.wait(10)
+        waiting = pool.submit(second)
+        try:
+            with pytest.raises(FutureTimeout):
+                waiting.result(timeout=1)
+        finally:
+            proceed.set()
+    return running, waiting
+
+
+@pytest.mark.parametrize(
+    ("name", "locked_step"),
+    [("address-create", "save_address"), ("favorite-remove", "favorite")],
+)
+def test_suspension_waits_for_a_write_that_locked_first(
+    env, monkeypatch, name, locked_step
+) -> None:
+    buyer, ids = _prepare_writes(env)
+    writing, locking = _race(
+        monkeypatch,
+        account_repository,
+        locked_step,
+        lambda: WRITES[name](buyer, ids),
+        lambda: _set_customer_status(env, "SUSPENDED"),
+    )
+    assert writing.result().status_code in {201, 204}
+    locking.result()
+    with Session(env.engine) as db:
+        assert db.get(Customer, env.ids["buyer"]).status == "SUSPENDED"
+
+
+def _suspend_staff(env, version: int = 1):
+    with Session(env.engine) as db:
+        return staff_service.update_staff_status(
+            db,
+            admin=db.get(InternalAccount, env.ids["admin"]),
+            staff_id=env.ids["staff"],
+            payload=UpdateStaffStatusRequest(
+                status="SUSPENDED", reason="Đồng thời", version=version
+            ),
+        )
+
+
+NEW_PASSWORD = "Fixture@67890"
+
+
+def _change_password(client):
+    return client.post(
+        "/api/v1/internal/me/password",
+        json={
+            "current_password": PASSWORD,
+            "new_password": NEW_PASSWORD,
+            "confirm_password": NEW_PASSWORD,
+        },
+    )
+
+
+def _password_hash(env) -> str:
+    with Session(env.engine) as db:
+        return db.get(InternalAccount, env.ids["staff"]).password_hash
+
+
+def test_suspension_first_rejects_pending_password_change(env, monkeypatch) -> None:
+    staff = env.client("staff")
+    before = _password_hash(env)
+    locking, changing = _race(
+        monkeypatch,
+        auth_repo,
+        "revoke_internal_sessions",
+        lambda: _suspend_staff(env),
+        lambda: _change_password(staff),
+        pause_after=False,
+    )
+    assert locking.result().status == "SUSPENDED"
+    assert changing.result().status_code == 401
+    assert _password_hash(env) == before
+
+
+def test_password_change_first_makes_admin_reload(env, monkeypatch) -> None:
+    staff = env.client("staff")
+    changing, locking = _race(
+        monkeypatch,
+        auth_repo,
+        "lock_internal_account",
+        lambda: _change_password(staff),
+        lambda: _suspend_staff(env),
+    )
+    assert changing.result().status_code == 200
+    with pytest.raises(HTTPException) as error:
+        locking.result()
+    assert (error.value.status_code, error.value.detail) == (409, "VERSION_CONFLICT")
+    assert _suspend_staff(env, version=2).status == "SUSPENDED"
+
+
+def _invitation(env):
+    admin = env.client("admin")
+    body = _invite(env, admin).json()
+
+    def activate():
+        return env.anonymous.post(
+            "/api/v1/internal/auth/staff/activate",
+            json={
+                "token": body["activation_token_preview"],
+                "password": PASSWORD,
+                "confirm_password": PASSWORD,
+            },
+        )
+
+    url = f"/api/v1/admin/staff/{body['id']}"
+    admin_actions = {
+        "revoke": lambda: _staff_status(admin, body["id"], "REVOKED", 1),
+        "resend": lambda: admin.post(f"{url}/invitations"),
+    }
+    return activate, admin_actions
+
+
+@pytest.mark.parametrize(
+    ("action", "target", "step"),
+    [
+        ("revoke", auth_repo, "revoke_internal_sessions"),
+        ("resend", notif_service, "cancel_pending_invitation_emails"),
+    ],
+)
+def test_admin_first_makes_old_invitation_useless(
+    env, monkeypatch, action, target, step
+) -> None:
+    activate, actions = _invitation(env)
+    if action == "resend":
+        target, step = auth_repo, "lock_internal_account"
+    administering, activating = _race(
+        monkeypatch, target, step, actions[action], activate
+    )
+    assert administering.result().status_code in {200, 202}
+    assert activating.result().status_code == 400
+    assert activate().status_code == 400
+
+
+@pytest.mark.parametrize("action", ["revoke", "resend"])
+def test_activation_first_makes_admin_conflict(env, monkeypatch, action) -> None:
+    activate, actions = _invitation(env)
+    activating, administering = _race(
+        monkeypatch, auth_repo, "lock_internal_account", activate, actions[action]
+    )
+    assert activating.result().status_code == 204
+    assert administering.result().status_code == 409
+    assert activate().status_code == 400
