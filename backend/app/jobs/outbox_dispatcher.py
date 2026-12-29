@@ -8,10 +8,13 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.modules.notifications.models import EmailAttempt, EmailOutbox
 from app.modules.notifications.service import dispatch_outbox_entry
+from app.modules.vouchers.issuance import activate_due_releases
 
 
 def dispatch_pending_batch(db: Session, settings: Settings, *, limit: int = 20) -> int:
     now = datetime.now(UTC)
+    activate_due_releases(db, settings.app_env, moment=now, limit=limit)
+    db.commit()
     lost = list(
         db.scalars(
             select(EmailOutbox)

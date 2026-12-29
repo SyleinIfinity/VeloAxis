@@ -183,7 +183,7 @@ test("claim 409 refreshes quota, wallet errors and empty states have no fixture 
       .getByRole("button", { name: "Đã hết lượt", exact: true }),
   ).toBeDisabled();
   await expect.poll(() => refreshed).toBeTruthy();
-  await page.route("**/api/v1/me/vouchers", (route) =>
+  await page.route("**/api/v1/me/vouchers?*", (route) =>
     route.fulfill({ status: 503, json: { message: "Unavailable" } }),
   );
   await page.goto("/account/vouchers");
@@ -191,11 +191,12 @@ test("claim 409 refreshes quota, wallet errors and empty states have no fixture 
     "Chưa tải được ví voucher",
   );
   await expect(page.locator(".voucher-card")).toHaveCount(0);
-  await page.unroute("**/api/v1/me/vouchers");
+  await page.unroute("**/api/v1/me/vouchers?*");
   await page.getByRole("button", { name: "Thử lại", exact: true }).click();
   await expect(page.locator(".voucher-card").first()).toBeVisible();
-  await page.route("**/api/v1/me/vouchers", (route) =>
-    route.fulfill({ json: [] }),
+  await page.route("**/api/v1/me/vouchers?*", (route) =>
+    route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 20,
+      counts: { AVAILABLE: 0, HELD: 0, USED: 0, EXPIRED: 0 } } }),
   );
   await page.reload();
   await expect(page.getByText("Chưa có voucher ở mục này")).toBeVisible();
@@ -247,7 +248,7 @@ for (const role of ["ADMIN", "STAFF"] as const) {
       route.fulfill({ json: { ...accountUser, role } }),
     );
     let walletCalls = 0;
-    await page.route("**/api/v1/me/vouchers", (route) => {
+    await page.route("**/api/v1/me/vouchers?*", (route) => {
       walletCalls += 1;
       return route.fulfill({ status: 403, json: { message: "Customer only" } });
     });

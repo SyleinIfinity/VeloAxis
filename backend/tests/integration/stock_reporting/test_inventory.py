@@ -10,6 +10,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from app.core.codes import format_order_code
+from app.integrations.locations import Province, Ward
 from app.modules.auth.dependencies import get_current_internal
 from app.modules.checkout.schemas import CreateOrderRequest
 from app.modules.checkout.service import create_order
@@ -163,6 +164,9 @@ def test_concurrent_last_unit_and_same_adjustment(engine: Engine) -> None:
         db.commit()
 
     ready = Barrier(2, timeout=10)
+    directory = [
+        Province(code="48", name="Đà Nẵng", wards=[Ward(code="20227", name="Hải Châu")])
+    ]
 
     def hold(customer_id: UUID) -> str:
         with Session(engine) as session:
@@ -189,13 +193,14 @@ def test_concurrent_last_unit_and_same_adjustment(engine: Engine) -> None:
                     session,
                     customer=customer,
                     payload=payload,
+                    directory=directory,
                     idempotency_key=uuid4().hex,
                 )
                 return "RESERVED"
             except HTTPException as exc:
                 session.rollback()
                 assert exc.status_code == 409
-                return exc.detail
+                return exc.detail["code"]
 
     def adjust(_: int) -> str:
         with Session(engine) as session:

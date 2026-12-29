@@ -133,17 +133,6 @@ def favorites(db: Session, owner: UUID) -> list[Mapping[str, Any]]:
     )
 
 
-def variant_exists(db: Session, variant_id: str) -> bool:
-    return bool(
-        db.execute(
-            text(
-                "SELECT EXISTS(SELECT 1 FROM product_variants WHERE id = :vid AND status = 'ACTIVE')"
-            ),
-            {"vid": variant_id},
-        ).scalar_one()
-    )
-
-
 def favorite(db: Session, owner: UUID, variant_id: str, *, saving: bool) -> None:
     sql = (
         "INSERT INTO favorites(customer_id, variant_id) VALUES (:owner, :vid) ON CONFLICT DO NOTHING"

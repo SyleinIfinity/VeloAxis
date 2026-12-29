@@ -16,11 +16,11 @@ Dùng [PostgreSQL test cô lập](../../development/local-setup.md) đã seed ER
 
 ## Kiểm tra
 
-- `make check` đạt 147 kiểm thử backend, gồm [23 ca mới](../../../backend/tests/integration/stock_reporting/), lint, kiểm tra kiểu và build cả hai web. Hai khách tranh SKU cuối chỉ tạo một đơn. Gửi đồng thời cùng khóa chỉ tạo một BDK. Đã thử hoàn tác, sai quyền, đổi phiên bản, ranh giới kỳ, nhiều lần thử Stripe, chuyển người phụ trách và đối chiếu CSV với hàm bàn giao.
-- `make contracts`, `make contracts-check` (Git index tạm chứa hai file vừa sinh), `make test-functions`, `make test-web-split` (4 ca) và `alembic check` đều đạt. Dữ liệu kiểm thử cục bộ. Không đổi schema, Cloud SQL hoặc bản deploy.
+- Sau khi gộp `origin/dev` tại `81d8192`, `make check` đạt 320 kiểm thử backend, gồm [23 ca kho và báo cáo](../../../backend/tests/integration/stock_reporting/), lint, kiểm tra kiểu và build cả hai web. Hai khách tranh SKU cuối chỉ tạo một đơn. Gửi đồng thời cùng khóa chỉ tạo một BDK. Đã thử hoàn tác, sai quyền, đổi phiên bản, ranh giới kỳ, nhiều lần thử Stripe, chuyển người phụ trách và đối chiếu CSV với hàm bàn giao.
+- `make contracts-check`, `make test-functions` (8 ca), Playwright (5 ca tách web, 2 ca tài khoản, 6 ca voucher) và `alembic check` đều đạt. Dùng PostgreSQL 17 cô lập tại `0013_order_settlement`. Không chạy migration trên Cloud SQL hoặc triển khai dịch vụ.
 
 ## Phối hợp tiếp
 
 - **Dũng** dùng `inventory.service.initialize_stock(db, variant_id=..., initial_stock=..., actor=...)` sau khi tạo SKU. **Bin** dùng `available_by_variant`, `reserve` và `finish(consume=True/False)`. Khi xử lý nhiều SKU, khóa theo ID tăng dần. Bên gọi quản lý commit và rollback.
-- **Bin** cần bàn giao dữ liệu xác nhận COD và kết quả giao thất bại. D01 hiện chỉ cho ghi STRIPE. Đã thử COD chưa thu trên v7 và mô phỏng nhà cung cấp COD đã thu trong SELECT. Chưa kiểm chứng luồng thu COD thật. `preview_return` chỉ tính phần đạt, hỏng và còn thiếu trên dòng đã xuất. Chờ biên nhận bền vững để chống nhập trùng. Chưa tự cộng hàng hoàn hoặc lưu phiếu kiểm kê chờ duyệt.
+- **Bin** đã tích hợp xác nhận COD và nhận hàng hoàn. [Kiểm thử đơn hàng](../../../backend/tests/integration/test_cart_orders_03.py) xác nhận chỉ tính COD khi đã ghi thu và chỉ nhập lại hàng đạt kiểm tra một lần khi gửi lại biên nhận. Biên nhận lưu trong `order_status_history` với sự kiện `RETURN_RECEIVED`. Kho chưa lưu phiếu kiểm kê chờ duyệt.
 - **Định** đối chiếu cấp theo `issued_at`, dùng theo `used_at`, tiền giảm theo khoản thu có lượt USED tương ứng. **Mạnh** dùng `inventory.service.in_stock_by_variant(db, variant_ids)` cho SKU Catalog đã cho phép. Thiếu khóa nghĩa là chưa biết tình trạng. Kênh Admin dùng `reporting.service.get_admin_chat_stats(db, admin=actor, query=ReportQuery.model_validate({"from":"2026-12-01","to":"2027-01-01"}))`. Chưa sửa chatbot hay giao diện Backoffice để tiêu thụ các trường mới.

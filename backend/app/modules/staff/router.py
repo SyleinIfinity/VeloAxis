@@ -42,6 +42,15 @@ def list_staff(
     return service.list_staff(db, q=q, status=status, page=page, page_size=page_size)
 
 
+@router.get("/admin/staff/{staff_id}", response_model=StaffDTO)
+def get_staff(
+    staff_id: UUID,
+    _admin: InternalAccount = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> StaffDTO:
+    return service.get_staff(db, staff_id)
+
+
 @router.post(
     "/admin/staff",
     response_model=StaffDTO,

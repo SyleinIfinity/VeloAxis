@@ -1,6 +1,6 @@
 # Ma trận phân quyền API FastAPI của VeloAxis
 
-Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với các router FastAPI. Tổng cộng **115 thao tác**, trong đó có **113 thao tác trong OpenAPI** và **2 route ẩn** là `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược. Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
+Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với các router FastAPI. Tổng cộng **141 thao tác**, trong đó có **139 thao tác trong OpenAPI** và **2 route ẩn** là `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược. Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
 
 ## Quy ước đọc bảng
 
@@ -13,18 +13,18 @@
 ## Các điểm kiểm soát bảo mật đã áp dụng
 
 1. **Thanh toán nội bộ (`POST /internal/v1/payment-events`):** Đã gắn dependency `require_payment_webhook_service` tại [service_auth.py](../../backend/app/core/service_auth.py) xác minh Google OIDC Bearer JWT (email service account khớp `PAYMENT_WEBHOOK_SERVICE_ACCOUNT`, `email_verified=true`, audience khớp `PAYMENT_EVENT_AUDIENCE`/`PUBLIC_API_URL`). Ẩn khỏi OpenAPI công khai và chặn ở proxy web. Không có endpoint cho ADMIN tự xác nhận Stripe đã thu tiền.
-2. **Ảnh và quyền riêng tư (`GET /api/v1/media/{asset_id}/url` & `/raw`):** Cả hai route dùng chung `_resolve_readable_asset` tại [media/router.py](../../backend/app/modules/media/router.py#L127): kiểm tra đồng nhất `status == 'READY'` và `deleted_at IS NULL`; chỉ mở công khai ảnh `PUBLIC_CATALOG`; ảnh `PRIVATE` (`AVATAR`) chỉ chủ sở hữu hoặc `ADMIN` được truy cập (người khác nhận `404`).
+2. Cả `GET /api/v1/media/{asset_id}/url` và `/raw` yêu cầu ảnh còn ở trạng thái `READY`. Khách vãng lai chỉ xem ảnh đã gắn vào mục đang hiển thị công khai. Chủ tài khoản hoặc `ADMIN` có thể xem avatar riêng tư. Người mua và nhân viên được giao đơn có thể xem ảnh đã lưu trong lịch sử đơn của họ. `ADMIN` có thể xem trước ảnh. Truy cập ngoài phạm vi trả `404`. [Kiểm tra quyền Media](../../backend/app/modules/media/service.py)
 3. **Đơn hàng và voucher theo phân công:** `STAFF` chỉ xử lý đơn được giao và chỉ xem/tạm dừng đợt voucher được giao; kiểm tra lại người phụ trách và `version` dưới khóa dòng khi ghi. `ADMIN` quản lý phân công, phát hành, tiếp tục, kết thúc và đối soát.
 4. **Tách biệt tài khoản Khách hàng (`A01`) và Nội bộ (`G02`):** Cookie `veloaxis_session` và `veloaxis_internal_session` độc lập theo hai origin (`PUBLIC_WEB_URL` vs `BACKOFFICE_URL`). Chỉ `ADMIN` tạo/mời `STAFF`, kích hoạt bắt buộc mã mời hợp lệ `G03`. Không cấp quyền mua hàng hay OAuth cho tài khoản nội bộ.
 5. **Chatbot:** Khách vãng lai và User dùng `/api/v1/chat` (cookie khách vãng lai hoặc phiên khách hàng); cookie nội bộ không đọc được lịch sử chat khách hàng. `/api/v1/admin/chat` chỉ dành cho `ADMIN`.
 
 ---
 
-## Quyền khóa tài khoản khách hàng (thiết kế để giao việc)
+## Quyền khóa tài khoản khách hàng
 
-Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. Đây là yêu cầu chưa có API và màn hình quản lý, nằm ngoài các API đang chạy.
+Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED` qua `PATCH /api/v1/admin/customers/{customer_id}`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. Chưa có màn hình quản lý.
 
-- Khi triển khai, kiểm tra quyền ở FastAPI, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
+- FastAPI kiểm tra quyền, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
 - Khi khóa, thu hồi các phiên và mã xác thực còn hiệu lực trong cùng giao dịch. Mở khóa yêu cầu đăng nhập lại. Giữ lịch sử đơn và thanh toán.
 - Kiểm thử nghiệm thu phải từ chối khách, USER và STAFF. Hiện tại `get_current_customer` đã từ chối phiên của tài khoản bị khóa hoặc thu hồi, kể cả khi cookie còn hạn.
 
@@ -199,6 +199,12 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/admin/staff` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L45) |
 | `POST /api/v1/admin/staff/{staff_id}/invitations` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L62) |
 | `PATCH /api/v1/admin/staff/{staff_id}` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L79) |
+| `GET /api/v1/admin/customers` | — | — | — | ✓ | [Quản lý khách hàng](../../backend/app/modules/users/admin_router.py#L23) |
+| `GET /api/v1/admin/customers/{customer_id}` | — | — | — | ✓ | [Quản lý khách hàng](../../backend/app/modules/users/admin_router.py#L37) |
+| `GET /api/v1/admin/customers/{customer_id}/orders` | — | — | — | ✓ | [Lịch sử mua theo ID khách](../../backend/app/modules/users/admin_router.py#L46) |
+| `PATCH /api/v1/admin/customers/{customer_id}` | — | — | — | ✓ | [Khóa, mở khóa; CSRF, version, lý do](../../backend/app/modules/users/admin_router.py#L61) |
+| `GET /api/v1/admin/staff/{staff_id}` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L46) |
+| `PATCH /api/v1/me/avatar` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/users/router.py#L51) |
 | `POST /api/v1/internal/auth/staff/activate` | Mở | Mở | Mở | Mở | [Token mời STAFF](../../backend/app/modules/staff/router.py#L95) |
 | `POST /api/v1/auth/staff/activate` | Mở | Mở | Mở | Mở | [Token mời STAFF (tương thích, ẩn OpenAPI)](../../backend/app/modules/staff/router.py#L104) |
 | `POST /api/v1/media` | — | Riêng | Riêng | ✓ | [Avatar cá nhân; ADMIN thêm ảnh danh mục/thương hiệu/sản phẩm](../../backend/app/modules/media/router.py#L44) |
@@ -235,6 +241,17 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 | Phương thức và đường dẫn | Khách | USER | STAFF | ADMIN | Phạm vi và mã nguồn |
 |---|:---:|:---:|:---:|:---:|---|
+| `GET /api/v1/me/cart` | — | Riêng | — | — | Giỏ tài khoản |
+| `POST /api/v1/me/cart/items` | — | Riêng | — | — | Giỏ tài khoản |
+| `PATCH /api/v1/me/cart/items/{variant_id}` | — | Riêng | — | — | Giỏ tài khoản |
+| `DELETE /api/v1/me/cart/items/{variant_id}` | — | Riêng | — | — | Giỏ tài khoản |
+| `PATCH /api/v1/me/cart/selection` | — | Riêng | — | — | Giỏ tài khoản |
+| `DELETE /api/v1/me/cart` | — | Riêng | — | — | Giỏ tài khoản |
+| `POST /api/v1/me/cart/merge` | — | Riêng | — | — | Giỏ tài khoản |
+| `POST /api/v1/admin/orders/{order_id}/cod-confirmation` | — | — | — | ✓ | Vận hành đơn, thanh toán |
+| `POST /api/v1/admin/orders/{order_id}/delivery-failures` | — | — | — | ✓ | Vận hành đơn, thanh toán |
+| `POST /api/v1/admin/orders/{order_id}/return-inspection` | — | — | — | ✓ | Vận hành đơn, thanh toán |
+| `POST /api/v1/admin/payments/{payment_id}/refund` | — | — | — | ✓ | Vận hành đơn, thanh toán |
 | `POST /api/v1/checkout/quote` | — | Riêng | — | — | [Báo giá theo khách hiện tại](../../backend/app/modules/orders/customer_router.py#L42) |
 | `POST /api/v1/orders` | — | Riêng | — | — | [Tạo đơn của khách, bắt buộc Idempotency-Key](../../backend/app/modules/orders/customer_router.py#L55) |
 | `GET /api/v1/orders` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L75) |
@@ -266,6 +283,23 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `GET /api/v1/admin/reports/export` | — | — | — | ✓ | [Xuất CSV cùng bộ lọc và cách tính](../../backend/app/modules/reporting/router.py#L28) |
 | `GET /api/v1/admin/audit-logs` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/audit/router.py#L18) |
 
-### Giỏ hàng dự kiến · chưa tính vào API đã triển khai
+### Giỏ hàng cá nhân
 
 Chỉ phiên Customer được gọi [bảy thao tác giỏ cá nhân](api-design.md#gio-hang). Khách vãng lai dùng giỏ cục bộ. Phiên Staff và Admin không cấp quyền đọc hoặc sửa giỏ khách hàng. Không có API tra giỏ theo ID khách.
+
+
+### Task 05 · Theo dõi thư và thông báo cá nhân
+
+| API | Khách vãng lai | Customer | Staff | Admin | Quy tắc |
+|---|---|---|---|---|---|
+| `GET /api/v1/admin/email-outbox` | — | — | — | Có | Lọc sự kiện, mã/ID nguồn, trạng thái, thời gian; phân trang; không payload |
+| `GET /api/v1/admin/email-outbox/{delivery_id}` | — | — | — | Có | Email che bớt; không OTP/token |
+| `GET /api/v1/admin/email-outbox/{delivery_id}/attempts` | — | — | — | Có | Phân trang từng lần thử |
+| `POST /api/v1/admin/email-outbox/{delivery_id}/retry` | — | — | — | Có | CSRF; thất bại xác nhận, nguồn còn hiệu lực; audit |
+| `GET /api/v1/admin/voucher-releases/{release_id}/recipients` | — | — | — | Có | Phân trang mọi kết quả chọn/cấp/bỏ qua |
+| `GET /api/v1/operations/voucher-releases/{release_id}/recipients` | — | — | Được giao | Có | Sai phạm vi trả 404; email che bớt |
+| `POST /api/v1/operations/voucher-releases/{release_id}/deliveries/{delivery_id}/retry` | — | — | Được giao | Có | CSRF; cùng đợt, voucher, email; không cấp thêm lượt |
+| `GET /api/v1/me/notifications` | — | Riêng | — | — | Lọc chủ sở hữu, unread trước phân trang |
+| `PATCH /api/v1/me/notifications/{notification_id}` | — | Riêng | — | — | CSRF; read=true; giữ thời điểm đọc đầu; sai chủ trả 404 |
+
+`GET /api/v1/me/vouchers` trả `{items,total,page,page_size,counts}`; lọc chủ sở hữu và trạng thái hiệu lực trước phân trang. API retry trả PENDING sau khi commit; worker gửi ngoài transaction. Không gửi lại UNKNOWN/ACCEPTED; email xác thực/lời mời tiếp tục dùng luồng cấp lại riêng.

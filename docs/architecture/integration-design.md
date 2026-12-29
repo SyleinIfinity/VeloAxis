@@ -20,9 +20,13 @@ Shared dev dùng [bucket riêng tư đã tạo tại Singapore](infrastructure-d
 | Avatar | avatars/{user_id}/{asset_id}.{ext} |
 | Category | categories/{category_id}/{asset_id}.{ext} |
 | Product/gallery | products/{product_id}/{asset_id}.{ext} |
-| Brand logo tùy chọn | brands/{brand_id}/{asset_id}.{ext} |
+| Logo thương hiệu bắt buộc | brands/pending/{asset_id}.{ext} khi tải trước, brands/{brand_id}/{asset_id}.{ext} khi đã có hãng |
 
-P0 upload qua Backend: target_id phải thuộc đối tượng hợp lệ (draft catalog tạo trước khi upload), kiểm tra quyền, MIME thực, kích thước ảnh, dung lượng ≤ 5 MiB; tạo PENDING với object key UUID, upload, ghi metadata READY; attach qua API nghiệp vụ. Đối tượng mới không hiện công khai trước attach. Chuyển ảnh không xóa trước commit; cleanup asset không còn tham chiếu (kể cả order snapshot), dùng generation khi xóa. READY orphan theo TTL đề xuất 24h; không có transaction chung DB/GCS.
+Backend kiểm tra quyền, đối tượng đích, định dạng thật và khả năng giải mã ảnh PNG, JPEG hoặc WebP tối đa 5 MiB. Tạo mẫu sản phẩm hoặc danh mục trước khi tải ảnh tương ứng. Ảnh SKU dùng thư mục mẫu sản phẩm. Backend commit bản ghi `PENDING` với object key UUID trước khi upload, rồi ghi metadata `READY` sau khi GCS báo thành công. Gắn ảnh qua API nghiệp vụ để công khai.
+
+Khi tạo hãng mới, Admin tải logo với `purpose=BRAND` và bỏ trống `target_id`, rồi gửi `logo_asset_id` trong yêu cầu tạo hãng. Giao dịch tạo hãng khóa ảnh, kiểm tra ảnh thuộc Admin đã tải lên và gắn ID hãng vào metadata. Object key đã cấp giữ nguyên. Nếu giao dịch lỗi, logo chưa gắn có thể dùng lại hoặc được tác vụ dọn thu hồi sau 24 giờ. Khi thay logo của hãng đã có, có thể tải ảnh với `target_id` là ID hãng đó.
+
+Giao dịch đổi ảnh sản phẩm, ảnh danh mục hoặc logo đánh dấu `DELETE_PENDING` nếu ảnh cũ hết tham chiếu, kể cả tham chiếu trong đơn hàng. Tác vụ sau commit xử lý đủ danh sách đã gỡ và xóa đúng generation. Nếu xóa lỗi, bản ghi đó chờ thử lại, các ảnh khác vẫn được xử lý. Lệnh `uv run --locked python -m app.modules.media.cleanup` từ thư mục `backend` xử lý lại bản ghi chờ xóa cùng ảnh `READY` hết tham chiếu hoặc upload `PENDING` quá 24 giờ. Vận hành chạy lệnh bằng cấu hình DB và bucket của môi trường đã được cấp quyền.
 
 ### Đọc ảnh và ký URL
 
@@ -78,7 +82,17 @@ Attempt CREATING commit trước network; lệnh tạo lặp cùng key/tham số
 3. `POST /api/v1/orders/{id}/checkout` kiểm tra chủ, hạn và lần thử. Dùng lại Session hợp lệ. Nếu cần tạo mới, commit attempt `CREATING` với khóa ổn định trước khi gọi `CHECKOUT_FUNCTION_URL` (không giữ DB lock trong lúc gọi mạng). Sau khi Stripe phản hồi, khóa lại `Payment` (`FOR UPDATE`, `populate_existing=True`) và chỉ chuyển `CREATING -> PENDING` (không ghi đè nếu webhook sớm đã chốt `SUCCEEDED`/`EXPIRED`/`CANCELLED`). Timeout / `502` / `504` (`StripeUncertainError`) chuyển attempt sang `REVIEW_REQUIRED` (`review_required=true`, `review_reason="PROVIDER_OUTCOME_UNCERTAIN"`) và chặn hủy mù; lỗi xác định (`StripeClientError`) đánh dấu `FAILED`. `integrations/stripe/client.py` hỗ trợ đủ 3 command v1: `create_checkout_session`, `inspect_checkout_session`, `expire_checkout_session`.
 4. CreateCheckout v1 yêu cầu tổng các dòng bằng `expected_amount`. Với đơn có voucher, gửi **một dòng tổng hợp** “Đơn VeloAxis” kèm mã đơn, `quantity = 1`, `unit_amount = expected_amount = tổng sau giảm`. VND là số nguyên, không nhân 100.
 5. `VerifiedPaymentEvent v1` (`contracts/events/verified-payment-event.v1.schema.json`) do Webhook Function gửi kèm chữ ký OIDC Service Account và các trường xác minh tùy chọn `payment_mode`, `amount_total`, `currency`, `payment_status`. FastAPI xác minh `environment` (`422 ENVIRONMENT_MISMATCH`), `currency == "VND"` (`CURRENCY_MISMATCH -> REVIEW_REQUIRED`), `paid_amount == expected_amount` (`AMOUNT_MISMATCH -> REVIEW_REQUIRED`), `payment_status` (chưa `paid` giữ `PROCESSING`). Khi chốt thành công: đặt `payment.status=SUCCEEDED`, `order.settled_payment_id`, `order.status=CONFIRMED`, consume tồn & voucher, ghi `ORDER_PAYMENT_SETTLED` vào audit log và tạo outbox `ORDER_PAYMENT_SUCCEEDED` đầy đủ dòng hàng trong cùng transaction.
-6. Khi chuyển trạng thái hoặc hủy đơn (`orders/service.py`), FastAPI phát `ORDER_STATUS_UPDATED` vào `email_outbox` trong cùng transaction với khóa chống lặp `order_status:{order_id}:{to_status}:v{version}`. Job định kỳ `jobs/order_expiry.py` thu hồi các đơn quá hạn không có payment pending/review.
+6. Khi chuyển trạng thái hoặc hủy đơn (`orders/service.py`), FastAPI phát `ORDER_STATUS_UPDATED` vào `email_outbox` trong cùng transaction với khóa chống lặp `order_status:{order_id}:{to_status}:v{version}`. Job `jobs/order_expiry.py` đối soát các phiên đang mở của đơn quá hạn trước khi nhả tồn và voucher.
+
+<a id="bin03-stripe"></a>
+
+### Đóng phiên, liên kết lại và hoàn tiền · Bin 03
+
+- Khi hủy hoặc quá hạn, đọc phiên ngoài transaction. Chỉ yêu cầu đóng phiên `open/unpaid`, sau đó đọc lại. Chỉ `expired/unpaid` với đúng metadata, môi trường, định danh và số tiền mới cho nhả. Khi có webhook đồng thời, khóa lại đơn và các lần thử trước khi quyết định. Với `complete/paid` chuyển qua xử lý bằng chứng thanh toán. Kết quả không rõ giữ kho và voucher.
+- Lần thử `CREATING` bị gián đoạn được đánh dấu `REVIEW_REQUIRED` khi thử lại sau một phút hoặc khi đối soát. Admin có thể cung cấp mã phiên để tra và liên kết theo metadata đã xác thực. Backend hỗ trợ truyền `intent_id` và mã đơn, giao dịch cho InspectCheckout. Function hiện tại cần `session_id`. Chủ Function cần bổ sung tìm theo Intent hoặc metadata và trả 409 khi không xác định được đúng một phiên.
+- Hợp đồng [RefundPayment v1](../../contracts/commands/refund-payment.v1.schema.json) cho `POST /v1/checkout/refunds` trên Checkout Function riêng tư. Backend ghi D06 trước khi gửi `operation=create`. Khóa `refund:{payment_id}` cố định cho toàn bộ khoản thu. Yêu cầu lặp chỉ gửi `operation=inspect` cùng khóa và mã hoàn nếu đã biết. Function cần tra giao dịch và khoản hoàn qua Stripe TEST, kiểm tra metadata, không tạo thêm khi đối soát.
+- Phản hồi cần `order_id`, `payment_id`, `environment`, `intent_id`, `idempotency_key`, `amount`, `currency=VND`, `refund_id` và `status`. Chỉ chấp nhận `succeeded` khi mọi trường khớp. Trạng thái `failed` được lưu riêng, còn thiếu bằng chứng giữ REVIEW_REQUIRED. Khoản thu gốc giữ nguyên số tiền và thời điểm, nhóm báo cáo đối chiếu D06 khi tính tiền hoàn.
+- Nhánh Bin 03 kiểm thử client và phản hồi giả lập. Route hoàn tiền chưa có trong Payment Function. Chưa sử dụng lệnh hoàn trên môi trường chung.
 
 ## 5. Webhook và đối soát
 

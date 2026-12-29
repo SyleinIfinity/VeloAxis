@@ -15,6 +15,7 @@ from app.jobs.outbox_dispatcher import dispatch_pending_batch
 from app.modules.orders.models import Order
 from app.modules.payments.models import Payment
 from app.modules.payments.service import OPEN, reconcile_payment
+from app.modules.vouchers.issuance import activate_due_releases
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +29,7 @@ def reconcile_due(db: Session, settings: Settings, limit: int = 20) -> None:
             Payment.environment == settings.app_env,
             Payment.payment_mode == "TEST",
             Payment.status.in_(OPEN),
-            Payment.session_id.is_not(None),
+            Payment.provider == "STRIPE",
             Order.status == "PENDING_PAYMENT",
             Payment.updated_at < now - timedelta(minutes=1),
         )
@@ -61,7 +62,9 @@ def main() -> None:
             with Session(engine, expire_on_commit=False) as db:
                 if settings.checkout_function_url:
                     reconcile_due(db, settings)
-                expire_overdue_orders(db)
+                expire_overdue_orders(db, settings=settings)
+                activate_due_releases(db, settings.app_env)
+                db.commit()
                 if settings.mail_function_url:
                     dispatch_pending_batch(db, settings)
             time.sleep(60)

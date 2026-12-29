@@ -10,7 +10,7 @@ import hashlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, NoReturn
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -176,7 +176,13 @@ def public_catalog_vouchers(
 def check_staff(db: Session, staff_id: UUID | None) -> None:
     if staff_id is None:
         return
-    acc = db.get(InternalAccount, staff_id)
+    # Khóa chia sẻ: không giao việc cho người đang bị khóa trong giao dịch khác.
+    acc = db.get(
+        InternalAccount,
+        staff_id,
+        with_for_update={"read": True},
+        populate_existing=True,
+    )
     if acc is None or acc.role_code != "STAFF":
         fail("INVALID_STAFF", "Cần tài khoản STAFF đang hoạt động.", 422)
     if acc.status != "ACTIVE":
@@ -186,6 +192,8 @@ def check_staff(db: Session, staff_id: UUID | None) -> None:
 def scoped_release(
     db: Session, release_id: UUID, actor: InternalAccount, *, lock: bool = False
 ) -> VoucherRelease:
+    if actor.status != "ACTIVE":
+        fail("ACCOUNT_INACTIVE", "Tài khoản nội bộ không còn hoạt động.", 403)
     row = required(repo.release(db, release_id, lock=lock))
     if actor.role_code != "ADMIN" and (
         actor.role_code != "STAFF" or row.assigned_staff_id != actor.id
@@ -325,9 +333,9 @@ def assign(
     version: int,
     actor: InternalAccount,
 ) -> VoucherRelease:
+    check_staff(db, staff_id)
     row = required(repo.release(db, release_id, lock=True))
     versioned(row, version)
-    check_staff(db, staff_id)
     row.assigned_staff_id = staff_id
     row.version += 1
     record_audit(
@@ -365,36 +373,34 @@ def release_dto(
             .where(
                 CustomerVoucher.release_id == row.id,
                 CustomerVoucher.status == "AVAILABLE",
-                CustomerVoucher.expires_at <= now(),
+                or_(
+                    CustomerVoucher.expires_at <= now(),
+                    row.status == "ENDED",
+                    row.ends_at <= now(),
+                ),
             )
         )
         or 0
     )
-    recipients: list[dict[str, Any]] = []
-    if details:
-        rows = db.execute(
-            text(
-                """
-                SELECT cv.id AS voucher_id, cv.voucher_code, c.email,
-                       e.id AS delivery_id, e.status AS mail_status,
-                       e.attempt_count AS attempts, e.last_error_code
-                FROM customer_vouchers cv
-                JOIN customers c ON c.id = cv.customer_id
-                LEFT JOIN email_outbox e
-                  ON e.voucher_id = cv.id AND e.event_type = 'VOUCHER_GRANTED'
-                WHERE cv.release_id = :id
-                ORDER BY cv.issued_at, cv.id
-                LIMIT 200
-                """
-            ),
-            {"id": row.id},
-        ).mappings()
-        for r in rows:
-            item = dict(r)
-            if staff and item["email"]:
-                local, _, domain = item["email"].partition("@")
-                item["email"] = local[:1] + "***@" + domain
-            recipients.append(item)
+    recipient_result = (
+        recipient_page(db, row.id, 1, 20, staff=staff) if details else None
+    )
+    summary = dict(
+        db.execute(
+            select(VoucherRecipient.status, func.count())
+            .where(VoucherRecipient.release_id == row.id)
+            .group_by(VoucherRecipient.status)
+        ).all()
+    )
+    unresolved_count = (
+        db.scalar(
+            text("""SELECT coalesce(sum(jsonb_array_length(
+        coalesce(changes->'unresolved_recipients', '[]'::jsonb))),0)
+        FROM audit_logs WHERE action='VOUCHER_PUBLISH' AND entity_id=:id"""),
+            {"id": str(row.id)},
+        )
+        or 0
+    )
     return ReleaseDTO(
         id=row.id,
         code=row.code,
@@ -415,8 +421,64 @@ def release_dto(
         held_count=int(counts.get("HELD", 0)),
         used_count=int(counts.get("USED", 0)),
         expired_count=int(counts.get("EXPIRED", 0)) + int(expired_available),
-        recipients=recipients,
+        recipient_total=recipient_result["total"]
+        if recipient_result
+        else sum(summary.values()) + int(unresolved_count),
+        selected_count=int(summary.get("SELECTED", 0)),
+        skipped_count=int(summary.get("SKIPPED", 0)) + int(unresolved_count),
+        recipients=recipient_result["items"] if recipient_result else [],
     )
+
+
+def recipient_page(
+    db: Session, release_id: UUID, page: int, page_size: int, *, staff: bool = False
+) -> dict[str, Any]:
+    # Invalid ids cannot be inserted into an FK-backed audience; their durable
+    # publish audit supplies rejected rows alongside the real audience/wallet.
+    cte = """WITH recipients AS (
+      SELECT c.id customer_id, vr.status, vr.reason, c.email, cv.id voucher_id,
+             cv.voucher_code, e.id delivery_id, e.status mail_status,
+             e.attempt_count attempts, e.last_error_code, '0' stable_key
+      FROM voucher_recipients vr JOIN customers c ON c.id=vr.customer_id
+      LEFT JOIN customer_vouchers cv ON cv.release_id=vr.release_id AND cv.customer_id=c.id
+      LEFT JOIN email_outbox e ON e.voucher_id=cv.id AND e.event_type='VOUCHER_GRANTED'
+      WHERE vr.release_id=:id
+      UNION ALL
+      SELECT c.id, 'GRANTED', NULL, c.email, cv.id, cv.voucher_code, e.id, e.status,
+             e.attempt_count, e.last_error_code, '1'
+      FROM customer_vouchers cv JOIN customers c ON c.id=cv.customer_id
+      LEFT JOIN email_outbox e ON e.voucher_id=cv.id AND e.event_type='VOUCHER_GRANTED'
+      WHERE cv.release_id=:id AND NOT EXISTS (SELECT 1 FROM voucher_recipients vr
+        WHERE vr.release_id=cv.release_id AND vr.customer_id=cv.customer_id)
+      UNION ALL
+      SELECT (item->>'customer_id')::uuid, 'SKIPPED', item->>'reason', NULL,
+             NULL::uuid, NULL, NULL::uuid, NULL, NULL::integer, NULL, ord::text
+      FROM audit_logs a CROSS JOIN LATERAL jsonb_array_elements(
+        coalesce(a.changes->'unresolved_recipients','[]'::jsonb)) WITH ORDINALITY AS x(item,ord)
+      WHERE a.action='VOUCHER_PUBLISH' AND a.entity_id=:audit_id
+    ) """
+    params = {
+        "id": release_id,
+        "audit_id": str(release_id),
+        "offset": (page - 1) * page_size,
+        "limit": page_size,
+    }
+    total = db.scalar(text(cte + "SELECT count(*) FROM recipients"), params) or 0
+    rows = db.execute(
+        text(
+            cte
+            + "SELECT customer_id,status,reason,email,voucher_id,voucher_code,delivery_id,mail_status,attempts,last_error_code FROM recipients ORDER BY customer_id,stable_key OFFSET :offset LIMIT :limit"
+        ),
+        params,
+    ).mappings()
+    items = []
+    for row in rows:
+        item = dict(row)
+        if item["email"]:
+            local, _, domain = item["email"].partition("@")
+            item["email"] = f"{local[:1]}***@{domain}"
+        items.append(item)
+    return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 def audience_preview(
@@ -481,77 +543,51 @@ def publish(
         fail("PROGRAM_ARCHIVED", "Chương trình đã lưu trữ.")
     row.rule_snapshot, row.scope_snapshot = snapshots(db, program)
     ids = list(dict.fromkeys(data.customer_ids))
-    if len(ids) != len(data.customer_ids) or len(ids) > row.quota:
-        fail("INVALID_AUDIENCE", "Danh sách trùng hoặc vượt hạn mức.", 422)
     if row.channel == "PUBLIC" and (ids or data.audience_filter):
         fail("INVALID_CHANNEL", "Đợt công khai không nhận danh sách khách.", 422)
+    seen = set()
+    unresolved = []
+    for customer_id in data.customer_ids:
+        if customer_id in seen:
+            unresolved.append(
+                {
+                    "customer_id": str(customer_id),
+                    "status": "SKIPPED",
+                    "reason": "DUPLICATE_CUSTOMER",
+                }
+            )
+        seen.add(customer_id)
     if row.channel == "TARGETED":
         if not ids:
             fail("INVALID_AUDIENCE", "Chưa chọn khách nhận.", 422)
-        customers = list(
-            db.scalars(
-                select(Customer)
-                .where(Customer.id.in_(ids))
-                .order_by(Customer.id)
-                .with_for_update()
-            )
-        )
-        if len(customers) != len(ids) or any(
-            c.status != "ACTIVE" or c.email_verified_at is None or not c.email
-            for c in customers
-        ):
-            fail(
-                "INVALID_AUDIENCE",
-                "Khách phải có email xác minh và tài khoản đang hoạt động.",
-                422,
-            )
-        if data.audience_filter:
-            eligible = {
-                x["id"] for x in repo.audience(db, data.audience_filter.model_dump())
-            }
-            if not set(ids) <= eligible:
-                fail("AUDIENCE_CHANGED", "Danh sách khách không còn thỏa điều kiện.")
-            row.audience_filter = data.audience_filter.model_dump(mode="json")
-        for cust in customers:
-            voucher = CustomerVoucher(
-                id=uuid4(),
-                voucher_code=allocate_unique_voucher_code(db),
-                release_id=row.id,
-                customer_id=cust.id,
-                expires_at=row.ends_at,
-            )
-            db.add(voucher)
+        existing_ids = set(db.scalars(select(Customer.id).where(Customer.id.in_(ids))))
+        unresolved += [
+            {"customer_id": str(i), "status": "SKIPPED", "reason": "CUSTOMER_NOT_FOUND"}
+            for i in ids
+            if i not in existing_ids
+        ]
+        for customer_id in sorted(existing_ids):
             db.add(
                 VoucherRecipient(
                     release_id=row.id,
-                    customer_id=cust.id,
+                    customer_id=customer_id,
                     selected_by=actor.id,
-                    status="GRANTED",
+                    status="SELECTED",
                 )
             )
-            db.flush()
-            notif_service.enqueue_email(
-                db,
-                environment=environment,
-                voucher_id=voucher.id,
-                event_type="VOUCHER_GRANTED",
-                dedup_key=f"voucher-granted:{voucher.id}",
-                recipient=cust.email or "",
-                payload={
-                    "voucher_id": str(voucher.id),
-                    "voucher_code": voucher.voucher_code,
-                    "release_id": str(row.id),
-                    "release_name": row.title,
-                    "title": row.title,
-                    "customer_name": cust.full_name or cust.username,
-                    "expires_at": row.ends_at.isoformat(),
-                },
-                next_attempt_at=max(now(), row.starts_at),
-            )
-        row.issued_count = len(ids)
+        row.audience_filter = (
+            data.audience_filter.model_dump(mode="json")
+            if data.audience_filter
+            else None
+        )
     row.status = "SCHEDULED" if row.starts_at > now() else "ACTIVE"
     row.published_by, row.published_at = actor.id, now()
     row.version += 1
+    db.flush()
+    if row.channel == "TARGETED" and row.status == "ACTIVE":
+        from app.modules.vouchers.issuance import issue_selected
+
+        issue_selected(db, row, environment, now())
     record_audit(
         db,
         actor_type="INTERNAL",
@@ -565,6 +601,7 @@ def publish(
             "code": row.code,
             "key": digest,
             "request_hash": request_hash,
+            "unresolved_recipients": unresolved,
         },
     )
     db.commit()
@@ -591,8 +628,28 @@ def transition(
         row.status, row.paused_reason = "PAUSED", reason
     elif action == "end":
         row.status, row.ended_reason = "ENDED", reason
+        for recipient in db.scalars(
+            select(VoucherRecipient).where(
+                VoucherRecipient.release_id == row.id,
+                VoucherRecipient.status == "SELECTED",
+            )
+        ):
+            recipient.status, recipient.reason = "SKIPPED", "RELEASE_ENDED"
+        notif_service.cancel_pending_voucher_emails(db, row.id)
     else:
-        row.status = "SCHEDULED" if row.starts_at > now() else "ACTIVE"
+        row.status = (
+            "SCHEDULED"
+            if row.starts_at > now()
+            or db.scalar(
+                select(VoucherRecipient.id)
+                .where(
+                    VoucherRecipient.release_id == row.id,
+                    VoucherRecipient.status == "SELECTED",
+                )
+                .limit(1)
+            )
+            else "ACTIVE"
+        )
     row.version += 1
     record_audit(
         db,
@@ -609,10 +666,17 @@ def transition(
     return row
 
 
-def wallet_status(voucher: CustomerVoucher) -> str:
+def wallet_status(
+    voucher: CustomerVoucher, release: VoucherRelease, *, moment: datetime | None = None
+) -> str:
     return (
         "EXPIRED"
-        if voucher.status == "AVAILABLE" and voucher.expires_at <= now()
+        if voucher.status == "AVAILABLE"
+        and (
+            voucher.expires_at <= (moment or now())
+            or release.ends_at <= (moment or now())
+            or release.status == "ENDED"
+        )
         else voucher.status
     )
 
@@ -636,7 +700,7 @@ def wallet_dto(
         release_id=row.id,
         title=row.title,
         channel=row.channel,
-        status=wallet_status(voucher),
+        status=wallet_status(voucher, row),
         starts_at=row.starts_at,
         expires_at=voucher.expires_at,
         rule=row.rule_snapshot,
@@ -671,7 +735,7 @@ def promotion_dto(
         issued_count=row.issued_count,
         remaining_quota=max(0, row.quota - row.issued_count),
         claimed_by_me=voucher is not None,
-        my_voucher_status=wallet_status(voucher) if voucher else None,
+        my_voucher_status=wallet_status(voucher, row) if voucher else None,
         applicable_variants=variants,
         applicable_variants_total=total,
     )
@@ -722,42 +786,20 @@ def claim(
 def validate(
     db: Session, customer_id: UUID, voucher_id: UUID, items: list[BasketItem]
 ) -> ValidationDTO:
-    voucher = db.get(CustomerVoucher, voucher_id)
-    if voucher is None or voucher.customer_id != customer_id:
-        return ValidationDTO(eligible=False, reason="VOUCHER_NOT_OWNED")
-    row = required(repo.release(db, voucher.release_id))
-    status = wallet_status(voucher)
-    if status != "AVAILABLE":
-        return ValidationDTO(eligible=False, reason=f"VOUCHER_{status}")
-    if row.status == "ENDED" or now() >= row.ends_at:
-        return ValidationDTO(eligible=False, reason="VOUCHER_EXPIRED")
-    if row.starts_at > now() or row.status not in {"ACTIVE", "SCHEDULED", "PAUSED"}:
-        return ValidationDTO(eligible=False, reason="VOUCHER_UNAVAILABLE")
-    quantities: dict[str, int] = {}
-    for item in items:
-        quantities[item.variant_id] = quantities.get(item.variant_id, 0) + item.quantity
-    lines = repo.basket(db, list(quantities))
-    if len(lines) != len(quantities):
-        return ValidationDTO(eligible=False, reason="INVALID_ITEMS")
-    scope = row.scope_snapshot
-    column = {"CATEGORY": "category", "PRODUCT": "product", "VARIANT": "id"}.get(
-        scope["scope_type"]
+    result = evaluate_voucher_discount(
+        db,
+        customer_id=customer_id,
+        voucher_id=voucher_id,
+        lines=[
+            QuoteLineInput(item.variant_id, "", None, 0, item.quantity)
+            for item in items
+        ],
     )
-    subtotal = sum(
-        line["list_price"] * quantities[line["id"]]
-        for line in lines
-        if column is None or line[column] in scope["scope_ids"]
-    )
-    if subtotal == 0:
-        return ValidationDTO(eligible=False, reason="NO_ELIGIBLE_ITEMS")
-    if subtotal < row.rule_snapshot["min_spend_amount"]:
-        return ValidationDTO(
-            eligible=False, eligible_subtotal=subtotal, reason="MIN_SPEND_NOT_MET"
-        )
     return ValidationDTO(
-        eligible=True,
-        eligible_subtotal=subtotal,
-        discount_amount=discount(row.rule_snapshot, subtotal),
+        eligible=result.eligible,
+        eligible_subtotal=result.eligible_subtotal,
+        discount_amount=result.discount_amount,
+        reason=result.reason_code,
     )
 
 
@@ -769,93 +811,62 @@ def evaluate_voucher_discount(
     lines: list[QuoteLineInput],
     ts: datetime | None = None,
 ) -> VoucherEvalResult:
+    """One ownership/time/scope/minimum/visibility rule for HTTP and Checkout.
+
+    Catalog owns current public SKU visibility and list prices. Caller-supplied
+    metadata/prices never override that source, even for internal callers.
+    """
     moment = ts or now()
+
+    def rejected(code: str, subtotal: int = 0) -> VoucherEvalResult:
+        return VoucherEvalResult(False, subtotal, 0, code, code, None)
+
     voucher = db.get(CustomerVoucher, voucher_id)
     if voucher is None or voucher.customer_id != customer_id:
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Voucher không thuộc ví của bạn hoặc không tồn tại.",
-            reason_code="VOUCHER_NOT_OWNED",
-            snapshot=None,
-        )
-    if voucher.status == "HELD":
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Voucher đang được giữ cho một đơn hàng khác.",
-            reason_code="VOUCHER_HELD",
-            snapshot=None,
-        )
-    if voucher.status == "USED":
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Voucher này đã được sử dụng.",
-            reason_code="VOUCHER_USED",
-            snapshot=None,
-        )
-    if voucher.status == "EXPIRED" or voucher.expires_at <= moment:
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Voucher đã hết hạn sử dụng.",
-            reason_code="VOUCHER_EXPIRED",
-            snapshot=None,
-        )
+        return rejected("VOUCHER_NOT_OWNED")
     release = db.get(VoucherRelease, voucher.release_id)
-    if release is None or release.status == "ENDED" or release.ends_at <= moment:
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Đợt khuyến mãi của voucher này đã kết thúc.",
-            reason_code="VOUCHER_EXPIRED",
-            snapshot=None,
-        )
-    if release.starts_at > moment:
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Voucher chưa tới thời điểm áp dụng.",
-            reason_code="VOUCHER_UNAVAILABLE",
-            snapshot=None,
-        )
-    eligible_subtotal = sum(
-        line.unit_list_price * line.quantity
-        for line in lines
+    if release is None:
+        return rejected("VOUCHER_EXPIRED")
+    status = wallet_status(voucher, release, moment=moment)
+    if status != "AVAILABLE":
+        return rejected(f"VOUCHER_{status}")
+    if release.starts_at > moment or release.status not in {
+        "SCHEDULED",
+        "ACTIVE",
+        "PAUSED",
+    }:
+        return rejected("VOUCHER_UNAVAILABLE")
+    quantities: dict[str, int] = {}
+    for line in lines:
+        if line.quantity <= 0:
+            return rejected("INVALID_ITEMS")
+        quantities[line.variant_id] = quantities.get(line.variant_id, 0) + line.quantity
+    if not quantities or len(quantities) > 100:
+        return rejected("INVALID_ITEMS")
+    from app.modules.catalog.schemas import CatalogQuery
+    from app.modules.catalog.service import public_catalog
+
+    products = public_catalog(
+        db, CatalogQuery(page_size=100), variant_ids=list(quantities)
+    )["items"]
+    actual = {v["id"]: (p, v) for p in products for v in p["variants"]}
+    if set(actual) != set(quantities):
+        return rejected("INVALID_ITEMS")
+    subtotal = sum(
+        v["list_price"] * quantities[v["id"]]
+        for p, v in actual.values()
         if release_matches_variant(
             release.scope_snapshot,
-            variant_id=line.variant_id,
-            product_id=line.product_id,
-            category_id=line.category_id,
+            variant_id=v["id"],
+            product_id=p["id"],
+            category_id=p["category"],
         )
     )
-    if eligible_subtotal <= 0:
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=0,
-            discount_amount=0,
-            reason="Không có sản phẩm nào trong đơn thuộc phạm vi áp dụng của voucher.",
-            reason_code="NO_ELIGIBLE_ITEMS",
-            snapshot=None,
-        )
-    min_spend = int(release.rule_snapshot.get("min_spend_amount") or 0)
-    if eligible_subtotal < min_spend:
-        return VoucherEvalResult(
-            eligible=False,
-            eligible_subtotal=eligible_subtotal,
-            discount_amount=0,
-            reason=f"Đơn đủ điều kiện cần tối thiểu {min_spend:,} ₫ (hiện tại {eligible_subtotal:,} ₫).",
-            reason_code="MIN_SPEND_NOT_MET",
-            snapshot=None,
-        )
-    amount = discount(release.rule_snapshot, eligible_subtotal)
+    if subtotal <= 0:
+        return rejected("NO_ELIGIBLE_ITEMS")
+    if subtotal < release.rule_snapshot.get("min_spend_amount", 0):
+        return rejected("MIN_SPEND_NOT_MET", subtotal)
+    amount = discount(release.rule_snapshot, subtotal)
     snapshot = {
         "voucher_id": str(voucher.id),
         "voucher_code": voucher.voucher_code,
@@ -865,17 +876,10 @@ def evaluate_voucher_discount(
         "channel": release.channel,
         "rule_snapshot": release.rule_snapshot,
         "scope_snapshot": release.scope_snapshot,
-        "eligible_subtotal": eligible_subtotal,
+        "eligible_subtotal": subtotal,
         "discount_amount": amount,
     }
-    return VoucherEvalResult(
-        eligible=True,
-        eligible_subtotal=eligible_subtotal,
-        discount_amount=amount,
-        reason=None,
-        reason_code=None,
-        snapshot=snapshot,
-    )
+    return VoucherEvalResult(True, subtotal, amount, None, None, snapshot)
 
 
 def lock_voucher(
@@ -917,10 +921,12 @@ def hold_voucher_for_order(
     )
     if existing is not None:
         if existing.voucher_id == voucher_id and existing.status in {"HELD", "USED"}:
-            ev_existing = evaluate_voucher_discount(
-                db, customer_id=customer_id, voucher_id=voucher_id, lines=lines
-            )
-            return existing.discount_amount, ev_existing.snapshot or {}
+            # A held order keeps its agreed snapshot even after early release end.
+            stored = db.execute(
+                text("SELECT voucher_snapshot FROM orders WHERE id=:id"),
+                {"id": order_id},
+            ).scalar_one()
+            return existing.discount_amount, stored or {}
         fail("REDEMPTION_CONFLICT", "Đơn đã có lịch sử áp dụng voucher.")
     result = evaluate_voucher_discount(
         db, customer_id=customer_id, voucher_id=voucher_id, lines=lines
@@ -1128,13 +1134,67 @@ def list_promotions(db: Session, customer: Customer | None) -> list[PromotionDTO
 
 
 def list_wallet(
-    db: Session, customer: Customer, status: VoucherStatus | None
-) -> list[WalletVoucherDTO]:
+    db: Session,
+    customer: Customer,
+    status: VoucherStatus | None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, Any]:
+    from sqlalchemy import case
+
+    moment = now()
+    effective = case(
+        (
+            (CustomerVoucher.status == "AVAILABLE")
+            & (
+                (CustomerVoucher.expires_at <= moment)
+                | (VoucherRelease.ends_at <= moment)
+                | (VoucherRelease.status == "ENDED")
+            ),
+            "EXPIRED",
+        ),
+        else_=CustomerVoucher.status,
+    )
+    base = (
+        select(CustomerVoucher)
+        .join(VoucherRelease, VoucherRelease.id == CustomerVoucher.release_id)
+        .where(
+            CustomerVoucher.customer_id == customer.id,
+            VoucherRelease.status != "DRAFT",
+            VoucherRelease.starts_at <= moment,
+        )
+    )
+    counts = dict(
+        db.execute(
+            select(effective, func.count())
+            .select_from(CustomerVoucher)
+            .join(VoucherRelease, VoucherRelease.id == CustomerVoucher.release_id)
+            .where(
+                CustomerVoucher.customer_id == customer.id,
+                VoucherRelease.status != "DRAFT",
+                VoucherRelease.starts_at <= moment,
+            )
+            .group_by(effective)
+        ).all()
+    )
+    if status:
+        base = base.where(effective == status)
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
     rows = db.scalars(
-        select(CustomerVoucher).where(CustomerVoucher.customer_id == customer.id)
+        base.order_by(
+            case((effective == "AVAILABLE", 0), else_=1),
+            CustomerVoucher.expires_at,
+            CustomerVoucher.id,
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
     )
-    items = [wallet_dto(db, row) for row in rows]
-    return sorted(
-        (r for r in items if status is None or r.status == status),
-        key=lambda r: (r.status != "AVAILABLE", r.expires_at, str(r.id)),
-    )
+    return {
+        "items": [wallet_dto(db, row) for row in rows],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "counts": {
+            key: counts.get(key, 0) for key in ("AVAILABLE", "HELD", "USED", "EXPIRED")
+        },
+    }

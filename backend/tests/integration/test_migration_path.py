@@ -41,9 +41,11 @@ def disposable_database(test_database_url):
 
 
 def structure(conn):
+    # PostgreSQL keeps holes in attnum after DROP COLUMN. Compare visible order.
     return (
         conn.execute("""
-        SELECT table_name, column_name, ordinal_position::text, data_type, is_nullable,
+        SELECT table_name, column_name,
+               (row_number() OVER (PARTITION BY table_name ORDER BY ordinal_position))::text, data_type, is_nullable,
                column_default, character_maximum_length::text, is_identity, identity_start
         FROM information_schema.columns WHERE table_schema='public'
         ORDER BY table_name, ordinal_position
@@ -98,6 +100,7 @@ def test_snapshot_matches_upgrade_and_reversible_last_step(test_database_url):
         assert structure(db) == old
         command.upgrade(cfg, "head")
         assert structure(db) == current
+
         command.check(cfg)
     with disposable_database(test_database_url) as (cfg, db):
         db.execute(
@@ -109,3 +112,71 @@ def test_snapshot_matches_upgrade_and_reversible_last_step(test_database_url):
             db.execute("SELECT version_num FROM alembic_version").fetchone() == version
         )
         assert structure(db) == current
+
+
+def test_task05_upgrade_preserves_customer_and_refuses_nonempty_inbox_downgrade(
+    test_database_url,
+):
+    from sqlalchemy.exc import DBAPIError
+
+    with disposable_database(test_database_url) as (cfg, db):
+        command.upgrade(cfg, "0011_erd_v7")
+        customer_id = db.execute(
+            "INSERT INTO public.customers(customer_code,username) VALUES ('KH-T05-MIG','task05_migration') RETURNING id"
+        ).fetchone()[0]
+        command.upgrade(cfg, "head")
+        assert db.execute(
+            "SELECT username FROM public.customers WHERE id=%s", (customer_id,)
+        ).fetchone() == ("task05_migration",)
+        db.execute(
+            "INSERT INTO public.customer_notifications(customer_id,event_type,source_key,title,body,target_path) VALUES (%s,'VOUCHER_GRANTED','task05-migration','Test','Local fixture','/account/vouchers')",
+            (customer_id,),
+        )
+        with pytest.raises(DBAPIError, match="preserve notifications"):
+            command.downgrade(cfg, "0011_erd_v7")
+        assert db.execute(
+            "SELECT version_num FROM public.alembic_version"
+        ).fetchone() == ("0013_order_settlement",)
+        assert (
+            db.execute("SELECT count(*) FROM public.customer_notifications").fetchone()[
+                0
+            ]
+            == 1
+        )
+
+
+def test_cod_upgrade_leaves_old_orders_unpaid_and_protects_receipts(test_database_url):
+    from sqlalchemy.exc import DBAPIError
+
+    with disposable_database(test_database_url) as (cfg, db):
+        command.upgrade(cfg, "0012_customer_notifications")
+        oid = db.execute("""
+        WITH buyer AS (
+          INSERT INTO customers(customer_code,username,email,email_verified_at)
+          VALUES ('KH-BIN03','bin03','customer@example.test',now()) RETURNING id
+        )
+        INSERT INTO orders(customer_id,status,customer_name,customer_phone,customer_email,
+          shipping_address,payment_method,subtotal_amount,total_amount,idempotency_key,request_hash,payment_deadline)
+        SELECT id,'COMPLETED','Test','0905123456','customer@example.test','{}','COD',50000,50000,'test','hash',now()
+        FROM buyer RETURNING id
+        """).fetchone()[0]
+        command.upgrade(cfg, "head")
+        assert db.execute(
+            "SELECT settled_payment_id,paid_at FROM orders WHERE id=%s", (oid,)
+        ).fetchone() == (None, None)
+        insert = """
+        INSERT INTO payments(order_id,transaction_code,provider,status,expected_amount,paid_amount,paid_at,
+          idempotency_key,requested_expires_at)
+        VALUES (%s,'GD-BIN03','COD','SUCCEEDED',50000,%s,now(),'receipt',now())
+        """
+        for invalid in (None, 49000):
+            with pytest.raises(
+                psycopg.errors.CheckViolation, match="payments_cod_check"
+            ):
+                db.execute(insert, (oid, invalid))
+        db.execute(insert, (oid, 50000))
+        with pytest.raises(DBAPIError, match="preserve settlement"):
+            command.downgrade(cfg, "0012_customer_notifications")
+        assert db.execute(
+            "SELECT paid_amount FROM payments WHERE order_id=%s", (oid,)
+        ).fetchone() == (50000,)

@@ -19,6 +19,8 @@ const copy: Record<PaymentView, [string, string]> = {
   success: ["Thanh toán thành công", "Đơn hàng đã được xác nhận."],
   placed: ["Đặt hàng thành công", "Trả tiền mặt cho người giao hàng khi nhận hàng."],
   failed: ["Thanh toán thất bại", "Đơn chưa được thanh toán."],
+  returned: ["Kho đã nhận lại hàng", "Xem chi tiết đơn để theo dõi kết quả xử lý."],
+  refunded: ["Đã hoàn tiền", "Stripe đã xác nhận hoàn tiền cho đơn này."],
   cancelled: ["Đơn đã hủy", "Đơn này không còn thanh toán được."],
   expired: ["Đơn đã hết hạn", "Hãy đặt lại theo giá và tồn kho hiện tại."],
   review: ["Cần đối soát", "Chúng tôi đang kiểm tra khoản thanh toán. Vui lòng không thanh toán lại."],
@@ -65,7 +67,7 @@ function Result({ id, profile }: { id: string; profile: UserMe }) {
   }, [view, checks, refetch]);
 
   useEffect(() => {
-    if (view === "success" || view === "placed" || view === "cancelled" || view === "expired")
+    if (view === "success" || view === "placed" || view === "cancelled" || view === "expired" || view === "returned" || view === "refunded")
       forgetOrderKey(id);
   }, [view, id]);
 

@@ -6,7 +6,9 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.modules.users.phone import normalize_vn_phone
 
 
 class StaffDTO(BaseModel):
@@ -21,6 +23,9 @@ class StaffDTO(BaseModel):
     status: Literal["INVITED", "ACTIVE", "SUSPENDED", "REVOKED"]
     version: int
     invitation_expires_at: datetime | None = None
+    invitation_status: Literal["PENDING", "EXPIRED", "ACTIVATED", "REVOKED"] | None = (
+        None
+    )
     activation_token_preview: str | None = None
     created_at: datetime
 
@@ -38,8 +43,15 @@ class CreateStaffRequest(BaseModel):
     email: str = Field(min_length=5, max_length=254)
     phone: str | None = Field(default=None, max_length=20)
 
+    @field_validator("phone")
+    @classmethod
+    def vietnamese_phone(cls, value: str | None) -> str | None:
+        return normalize_vn_phone(value) if value and value.strip() else None
+
 
 class UpdateStaffStatusRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     status: Literal["ACTIVE", "SUSPENDED", "REVOKED"]
     reason: str = Field(min_length=2, max_length=255)
     version: int = Field(ge=1)

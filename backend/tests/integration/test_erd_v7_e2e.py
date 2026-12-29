@@ -1,4 +1,4 @@
-"""End-to-end integration test suite verifying ERD v7 (42 tables, 83 FKs, 464 cols, 24 scenarios)."""
+"""End-to-end integration test suite verifying ERD v7 (44 tables, 86 FKs, 487 cols; inbox and settlements, 24 scenarios)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,17 @@ def raw_dsn(test_database_url: SecretStr) -> str:
 def client(erd_v7_settings: Settings) -> TestClient:
     app = create_app(erd_v7_settings)
     from app.core.service_auth import require_payment_webhook_service
+    from app.integrations.locations import parse_directory
 
+    app.state.locations_cache.get = lambda settings: parse_directory(
+        [
+            {
+                "code": "48",
+                "name": "Đà Nẵng",
+                "wards": [{"code": "20227", "name": "Hải Châu"}],
+            }
+        ]
+    )
     app.dependency_overrides[require_payment_webhook_service] = lambda: "fixture"
     with TestClient(app) as tc:
         yield tc
@@ -73,25 +83,25 @@ def _logout_all(tc: TestClient) -> None:
 
 
 def test_erd_v7_exact_schema_structure(raw_dsn: str) -> None:
-    """Verify live PostgreSQL schema matches ERD-v7.md exact counts: 42 / 464 / 83 / 7."""
+    """Verify live PostgreSQL schema matches ERD-v7.md exact counts: 44 / 487 / 86 / 7 (through 0013)."""
     with psycopg.connect(raw_dsn) as conn, conn.cursor() as cur:
         cur.execute(
             "SELECT count(*) FROM information_schema.tables "
             "WHERE table_schema='public' AND table_name <> 'alembic_version'"
         )
-        assert cur.fetchone()[0] == 42
+        assert cur.fetchone()[0] == 44
 
         cur.execute(
             "SELECT count(*) FROM information_schema.columns "
             "WHERE table_schema='public' AND table_name <> 'alembic_version'"
         )
-        assert cur.fetchone()[0] == 464
+        assert cur.fetchone()[0] == 487
 
         cur.execute(
             "SELECT count(*) FROM information_schema.table_constraints "
             "WHERE table_schema='public' AND constraint_type='FOREIGN KEY'"
         )
-        assert cur.fetchone()[0] == 83
+        assert cur.fetchone()[0] == 86
 
         cur.execute(
             "SELECT count(*) FROM pg_indexes "

@@ -23,12 +23,14 @@ from app.modules.orders.models import (
     OrderStatusHistory,
 )
 from app.modules.orders.schemas import CheckoutSessionResponse
-from app.modules.payments.models import Payment, PaymentEvent
+from app.modules.payments.models import ASYNC_PAYMENT_FAILED, Payment, PaymentEvent
 from app.modules.payments.schemas import PaymentWebhookEventRequest
 from app.modules.users.models import Customer, InternalAccount
 from app.modules.vouchers import service as voucher_service
 
 OPEN = ("CREATING", "PENDING", "PROCESSING", "REVIEW_REQUIRED")
+UNVERIFIED_ASYNC_FAILURE = "ASYNC_FAILURE_UNVERIFIED"
+PAID_AFTER_ASYNC_FAILURE = "PAID_AFTER_ASYNC_FAILURE"
 
 
 def _check_session(
@@ -51,6 +53,10 @@ def _check_session(
         or not isinstance(info.get("session_id"), str)
         or not info["session_id"]
         or (sid is not None and info["session_id"] != sid)
+        or (
+            info.get("intent_id") is not None
+            and (not isinstance(info["intent_id"], str) or not info["intent_id"])
+        )
         or type(info.get("amount_total")) is not int
         or info["amount_total"] != expected
         or str(info.get("currency")).upper() != "VND"
@@ -121,8 +127,26 @@ def start_order_checkout(
     active = db.scalar(
         select(Payment).where(Payment.order_id == order.id, Payment.status.in_(OPEN))
     )
+    if db.scalar(
+        select(Payment.id)
+        .where(
+            Payment.order_id == order_id,
+            (Payment.paid_at.is_not(None))
+            | (Payment.paid_amount > 0)
+            | Payment.review_required
+            | Payment.unresolved_failure,
+        )
+        .limit(1)
+    ):
+        raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED")
     if active and active.status == "PENDING" and active.session_id:
         return _resume(db, settings, active)
+    if (
+        active
+        and active.status == "CREATING"
+        and active.updated_at < now - timedelta(minutes=1)
+    ):
+        _flag_unknown(db, active.id)
     if active:
         raise HTTPException(409, "Đang chờ kết quả giao dịch trước.")
     db.execute(
@@ -213,7 +237,7 @@ def start_order_checkout(
         raise HTTPException(
             503, "Chưa xác nhận được phiên Stripe, cần đối soát."
         ) from exc
-    except (StripeClientError, RuntimeError) as exc:
+    except StripeClientError as exc:
         p_row = db.scalar(
             select(Payment)
             .where(Payment.id == payment_id)
@@ -226,6 +250,10 @@ def start_order_checkout(
             p_row.updated_at = datetime.now(UTC)
             db.commit()
         raise HTTPException(503, "Không thể khởi tạo phiên Stripe.") from exc
+
+    except RuntimeError as exc:
+        _flag_unknown(db, payment_id)
+        raise HTTPException(503, "PAYMENT_REVIEW_REQUIRED") from exc
 
     # Re-lock payment before transitioning CREATING -> PENDING so an early webhook is never overwritten
     p_row = db.scalar(
@@ -262,6 +290,48 @@ def start_order_checkout(
     )
 
 
+def _reconciliation_id(payment_id: UUID, state: str, paid: str) -> str:
+    return f"reconcile:{payment_id}:{state}:{paid}"
+
+
+def _correct_reconciled_time(
+    db: Session,
+    order: Order,
+    payment: Payment,
+    payload: PaymentWebhookEventRequest,
+    now: datetime,
+) -> None:
+    # Only replace a provisional inspection time, never an earlier webhook's evidence.
+    inspection_id = _reconciliation_id(payment.id, "complete", "paid")
+    if (
+        payload.provider_event_id == inspection_id
+        or payment.session_id != payload.session_id
+    ):
+        return
+    provisional = db.scalar(
+        select(PaymentEvent.id).where(
+            PaymentEvent.provider == payment.provider,
+            PaymentEvent.environment == payment.environment,
+            PaymentEvent.payment_mode == payment.payment_mode,
+            PaymentEvent.provider_event_id == inspection_id,
+            PaymentEvent.payment_id == payment.id,
+            PaymentEvent.status == "PROCESSED",
+            PaymentEvent.event_created_at == payment.paid_at,
+        )
+    )
+    if provisional is not None:
+        payment.paid_at = order.paid_at = payload.event_created_at
+        payment.updated_at = order.updated_at = now
+
+
+def _lock_event(db: Session, event_id: str) -> None:
+    # Always lock the event before Order -> Payment, including reconciliation.
+    db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 2))"),
+        {"key": event_id},
+    )
+
+
 def apply_verified_payment_event(
     db: Session,
     *,
@@ -273,11 +343,7 @@ def apply_verified_payment_event(
             422, {"code": "ENVIRONMENT_MISMATCH", "message": "Môi trường không khớp."}
         )
 
-    # Serialize duplicate provider deliveries before touching orders or inserting the FK.
-    db.execute(
-        text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 2))"),
-        {"key": payload.provider_event_id},
-    )
+    _lock_event(db, payload.provider_event_id)
     existing_ev = db.scalars(
         select(PaymentEvent).where(
             PaymentEvent.provider == "STRIPE",
@@ -292,7 +358,16 @@ def apply_verified_payment_event(
     payment_lookup: Payment | None = None
     if payload.payment_id is not None:
         payment_lookup = db.get(Payment, payload.payment_id)
-    if payload.payment_id is None and payload.session_id:
+    if payload.payment_id is None and payload.intent_id:
+        payment_lookup = db.scalar(
+            select(Payment).where(
+                Payment.intent_id == payload.intent_id,
+                Payment.provider == "STRIPE",
+                Payment.environment == settings.app_env,
+                Payment.payment_mode == payload.payment_mode,
+            )
+        )
+    if not payment_lookup and payload.payment_id is None and payload.session_id:
         payment_lookup = db.scalars(
             select(Payment).where(
                 Payment.session_id == payload.session_id,
@@ -346,11 +421,16 @@ def apply_verified_payment_event(
         "checkout.session.async_payment_succeeded",
     )
     expired = payload.event_type == "checkout.session.expired"
+    async_failed = payload.event_type == "checkout.session.async_payment_failed"
+    closed_unpaid = expired or async_failed
+    same_scope = (
+        payment.environment == payload.environment
+        and payment.payment_mode == payload.payment_mode
+        and payment.provider == payload.provider
+        and order.payment_method == "STRIPE"
+    )
     mismatch = (
-        payment.environment != payload.environment
-        or payment.payment_mode != payload.payment_mode
-        or payment.provider != payload.provider
-        or order.payment_method != "STRIPE"
+        not same_scope
         or payload.payment_id != payment.id
         or payload.order_id != order.id
         or (
@@ -363,7 +443,7 @@ def apply_verified_payment_event(
         )
         or (
             payment.intent_id
-            and payload.intent_id
+            and (payload.intent_id or async_failed)
             and payment.intent_id != payload.intent_id
         )
     )
@@ -372,52 +452,76 @@ def apply_verified_payment_event(
     if mismatch:
         ev.status = "REVIEW_REQUIRED"
         ev.error_code = "PAYMENT_REFERENCE_MISMATCH"
-    elif (success or expired) and (
+    elif (success or closed_unpaid) and (
         payload.amount_total != payment.expected_amount
         or payment.expected_amount != order.total_amount
         or (payload.currency or "").upper() != payment.currency
         or payment.currency != order.currency
         or payload.payment_status not in {"paid", "unpaid"}
-        or (expired and payload.payment_status != "unpaid")
+        or (closed_unpaid and payload.payment_status != "unpaid")
     ):
         ev.status = "REVIEW_REQUIRED"
         ev.error_code = "PAYMENT_EVIDENCE_MISMATCH"
-        if payment.status in OPEN:
+    # Neither a repeated success nor a stale failure resolves conflicting evidence.
+    if payment.review_reason == PAID_AFTER_ASYNC_FAILURE:
+        ev.status = "REVIEW_REQUIRED"
+        ev.error_code = ev.error_code or PAID_AFTER_ASYNC_FAILURE
+    elif ev.status == "REVIEW_REQUIRED":
+        if same_scope and payment.status in OPEN and (not mismatch or async_failed):
             payment.review_required = True
-            payment.review_reason = ev.error_code
+            if async_failed:
+                payment.review_reason = UNVERIFIED_ASYNC_FAILURE
+            elif payment.review_reason != UNVERIFIED_ASYNC_FAILURE:
+                payment.review_reason = ev.error_code
             payment.status = "REVIEW_REQUIRED"
-    elif payment.status == "SUCCEEDED" and order.settled_payment_id == payment.id:
-        pass
-    elif (success or expired) and (
+            payment.updated_at = now
+    elif (
+        payment.status in ("SUCCEEDED", "REFUNDED")
+        and order.settled_payment_id == payment.id
+    ):
+        if success and payload.payment_status == "paid":
+            _correct_reconciled_time(db, order, payment, payload, now)
+    elif (success or closed_unpaid) and (
         order.status != "PENDING_PAYMENT"
         or order.settled_payment_id
         or payment.status not in OPEN
     ):
         ev.status = "REVIEW_REQUIRED"
         ev.error_code = "LATE_PAYMENT_EVENT"
-    elif expired:
-        payment.status = "EXPIRED"
+        if success and payload.payment_status == "paid":
+            payment.review_required = True
+            payment.review_reason = ev.error_code
+    elif closed_unpaid:
+        payment.status = "FAILED" if async_failed else "EXPIRED"
         payment.session_id = payload.session_id
+        if async_failed:
+            payment.intent_id = payload.intent_id or payment.intent_id
+            payment.last_error_code = ASYNC_PAYMENT_FAILED
         payment.review_required = False
         payment.review_reason = None
         payment.updated_at = now
     elif success and payload.payment_status == "unpaid":
         payment.session_id = payload.session_id
-        payment.status = "PROCESSING"
+        payment.intent_id = payload.intent_id or payment.intent_id
+        # A stale complete/unpaid snapshot cannot disprove a disputed failure.
+        if payment.review_reason != UNVERIFIED_ASYNC_FAILURE:
+            payment.review_required = False
+            payment.review_reason = None
+            payment.status = "PROCESSING"
         payment.updated_at = now
     elif success and payload.payment_status == "paid":
         paid_amt = payload.amount_total
         payment.session_id = payload.session_id
         payment.intent_id = payload.intent_id or payment.intent_id
         payment.paid_amount = paid_amt
-        payment.paid_at = now
+        payment.paid_at = payload.event_created_at
         payment.status = "SUCCEEDED"
         payment.review_required = False
         payment.review_reason = None
         payment.last_error_code = None
         payment.updated_at = now
         order.settled_payment_id = payment.id
-        order.paid_at = now
+        order.paid_at = payment.paid_at
         order.status = "CONFIRMED"
         order.version += 1
         order.updated_at = now
@@ -432,7 +536,7 @@ def apply_verified_payment_event(
                 customer_id=None,
                 from_status="PENDING_PAYMENT",
                 to_status="CONFIRMED",
-                reason=f"Stripe xác nhận thanh toán ({payment.transaction_code})",
+                reason="Stripe xác nhận thanh toán",
                 created_at=now,
             )
         )
@@ -485,6 +589,68 @@ def apply_verified_payment_event(
     return {"status": ev.status, "event_id": str(ev.id), "payment_id": str(payment.id)}
 
 
+def record_cod(
+    db: Session, order: Order, settings: Settings, amount: int, when: datetime
+) -> Payment:
+    """Caller holds the order lock and owns the transaction."""
+    if (
+        order.payment_method != "COD"
+        or order.settled_payment_id
+        or amount != order.total_amount
+    ):
+        raise HTTPException(409, "COD_RECEIPT_CONFLICT")
+    receipt = Payment(
+        transaction_code=next_transaction_code(db),
+        order_id=order.id,
+        provider="COD",
+        environment=settings.app_env,
+        payment_mode="TEST" if settings.app_env == "test" else "LIVE",
+        idempotency_key=f"cod:{order.id}",
+        expected_amount=order.total_amount,
+        paid_amount=amount,
+        status="SUCCEEDED",
+        paid_at=when,
+        requested_expires_at=order.payment_deadline,
+    )
+    db.add(receipt)
+    db.flush()
+    return receipt
+
+
+def _flag_unknown(db: Session, payment_id: UUID) -> None:
+    payment = db.get(Payment, payment_id, with_for_update=True, populate_existing=True)
+    if payment and payment.status in OPEN:
+        payment.status = "REVIEW_REQUIRED"
+        payment.review_required = True
+        if payment.review_reason not in (
+            UNVERIFIED_ASYNC_FAILURE,
+            PAID_AFTER_ASYNC_FAILURE,
+        ):
+            payment.review_reason = "PROVIDER_OUTCOME_UNCERTAIN"
+        payment.updated_at = datetime.now(UTC)
+    db.commit()
+
+
+def close_for_release(db: Session, settings: Settings, order_id: UUID) -> None:
+    """Caller re-locks and checks the order and ALL attempts after network I/O."""
+    ids = list(
+        db.scalars(
+            select(Payment.id).where(
+                Payment.order_id == order_id,
+                Payment.status.in_(OPEN) | Payment.unresolved_failure,
+            )
+        )
+    )
+    for pid in ids:
+        try:
+            reconcile_payment(
+                db, settings=settings, admin=None, payment_id=pid, expire=True
+            )
+        except HTTPException as exc:
+            db.rollback()
+            raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED") from exc
+
+
 def reconcile_payment(
     db: Session,
     *,
@@ -492,30 +658,115 @@ def reconcile_payment(
     admin: InternalAccount | None,
     payment_id: UUID,
     expire: bool = False,
+    session_id: str | None = None,
+    intent_id: str | None = None,
 ) -> dict[str, Any]:
-    payment = db.get(Payment, payment_id)
+    payment = db.get(Payment, payment_id, populate_existing=True)
     if not payment:
-        raise HTTPException(404, "Không tìm thấy giao dịch thanh toán.")
-    if payment.environment != settings.app_env or payment.payment_mode != "TEST":
+        raise HTTPException(404, "PAYMENT_NOT_FOUND")
+    if (
+        payment.provider != "STRIPE"
+        or payment.environment != settings.app_env
+        or payment.payment_mode != "TEST"
+    ):
         raise HTTPException(409, "PAYMENT_SCOPE_MISMATCH")
-    if not payment.session_id:
-        raise HTTPException(409, "Chưa có mã phiên Stripe, cần kiểm tra trên Stripe.")
-    oid, sid, amount = payment.order_id, payment.session_id, payment.expected_amount
+    if (session_id and payment.session_id and session_id != payment.session_id) or (
+        intent_id and payment.intent_id and intent_id != payment.intent_id
+    ):
+        raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
+    oid, amount = payment.order_id, payment.expected_amount
+    sid = payment.session_id or session_id
+    intent = payment.intent_id or intent_id
     actor_id = admin.id if admin else None
-    args = {"order_id": str(oid), "payment_id": str(payment_id), "session_id": sid}
-    db.commit()
-    try:
+    if payment.status == "CREATING" and not payment.session_id:
+        _flag_unknown(db, payment_id)
+    else:
+        db.commit()
+    args = {"order_id": str(oid), "payment_id": str(payment_id)}
+    if sid:
+        args["session_id"] = sid
+    elif intent:
+        args["intent_id"] = intent
+
+    def inspect() -> dict[str, Any]:
         info = stripe_client.inspect_checkout_session(settings, **args)
         _check_session(info, settings, oid, payment_id, amount, sid)
+        if intent and intent != info.get("intent_id"):
+            raise StripeUncertainError("Intent mismatch")
+        return info
+
+    try:
+        info = inspect()
+        sid = info["session_id"]
         if (
             expire
             and info.get("status") == "open"
             and info.get("payment_status") == "unpaid"
         ):
-            info = stripe_client.expire_checkout_session(settings, **args)
-            _check_session(info, settings, oid, payment_id, amount, sid)
+            args = {
+                "order_id": str(oid),
+                "payment_id": str(payment_id),
+                "session_id": sid,
+            }
+            try:
+                stripe_client.expire_checkout_session(settings, **args)
+            except StripeClientError:
+                # A timeout or a payment race still needs an authoritative read.
+                pass
+            info = inspect()
+        state, paid = info.get("status"), info.get("payment_status")
+        if (state, paid) not in (
+            ("expired", "unpaid"),
+            ("complete", "paid"),
+            ("complete", "unpaid"),
+            ("open", "unpaid"),
+        ) or (expire and state == "open"):
+            raise StripeUncertainError("Closure not confirmed")
     except RuntimeError as exc:
-        raise HTTPException(503, "Chưa xác nhận được trạng thái Stripe.") from exc
+        _flag_unknown(db, payment_id)
+        raise HTTPException(503, "PAYMENT_REVIEW_REQUIRED") from exc
+    event_id = _reconciliation_id(payment_id, state, paid)
+    if paid == "paid":
+        _lock_event(db, event_id)
+    order = db.get(Order, oid, with_for_update=True, populate_existing=True)
+    payment = db.get(Payment, payment_id, with_for_update=True, populate_existing=True)
+    if (
+        not order
+        or not payment
+        or (payment.session_id and payment.session_id != sid)
+        or (payment.intent_id and payment.intent_id != info.get("intent_id"))
+    ):
+        raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
+    already_disputed = payment.review_reason == PAID_AFTER_ASYNC_FAILURE
+    disputed = already_disputed or (
+        paid == "paid"
+        and payment.status == "FAILED"
+        and payment.last_error_code == ASYNC_PAYMENT_FAILED
+    )
+    if disputed:
+        # A retry may already occupy the unique active slot. The review flag
+        # blocks the order even while the earlier attempt must remain FAILED.
+        if payment.status == "FAILED" and not db.scalar(
+            select(Payment.id).where(Payment.order_id == oid, Payment.status.in_(OPEN))
+        ):
+            payment.status = "REVIEW_REQUIRED"
+        payment.review_required = True
+        payment.review_reason = PAID_AFTER_ASYNC_FAILURE
+        payment.updated_at = datetime.now(UTC)
+    elif payment.unresolved_failure and order.status == "PENDING_PAYMENT":
+        payment.status = "REVIEW_REQUIRED"
+    if payment.status in OPEN and not disputed:
+        payment.session_id = sid
+        payment.intent_id = info.get("intent_id") or payment.intent_id
+        payment.updated_at = datetime.now(UTC)
+        if (
+            state == "open"
+            and order.status == "PENDING_PAYMENT"
+            and payment.review_reason != UNVERIFIED_ASYNC_FAILURE
+        ):
+            payment.status = "PENDING"
+            payment.review_required = False
+            payment.review_reason = None
     if actor_id:
         record_audit(
             db,
@@ -525,46 +776,43 @@ def reconcile_payment(
             action="PAYMENT_RECONCILED",
             entity_type="PAYMENT",
             entity_id=str(payment_id),
-            changes={
-                "status": info.get("status"),
-                "payment_status": info.get("payment_status"),
-            },
+            changes={"status": state, "payment_status": paid},
+            reason=payment.review_reason if disputed else None,
         )
-    state = info.get("status")
-    if state in ("expired", "complete") and info.get("payment_status") in (
-        "paid",
-        "unpaid",
+    if (
+        already_disputed
+        or state == "open"
+        or (payment.status not in OPEN and not disputed)
     ):
-        event_id = f"reconcile:{payment_id}:{state}:{info['payment_status']}"
-        result = apply_verified_payment_event(
-            db,
-            settings=settings,
-            payload=PaymentWebhookEventRequest(
-                version=1,
-                request_id=event_id,
-                provider="STRIPE",
-                payment_mode="TEST",
-                event_created_at=datetime.now(UTC),
-                provider_event_id=event_id,
-                environment=settings.app_env,
-                event_type="checkout.session.expired"
-                if state == "expired"
-                else "checkout.session.completed",
-                object_id=sid,
-                order_id=oid,
-                payment_id=payment_id,
-                session_id=sid,
-                intent_id=info.get("intent_id"),
-                amount_total=amount,
-                currency="VND",
-                payment_status=info["payment_status"],
-            ),
-        )
+        status = "REVIEW_REQUIRED" if disputed else payment.status
         db.commit()
-        return result
-    db.refresh(payment, with_for_update=True)
-    if payment.status in OPEN:
-        payment.updated_at = datetime.now(UTC)
-    status = payment.status
-    db.commit()
-    return {"payment_id": str(payment_id), "status": status}
+        return {"payment_id": str(payment_id), "status": status}
+    if disputed:
+        # The event lock is already held. Persist the hold and evidence atomically.
+        db.flush()
+    else:
+        db.commit()
+    return apply_verified_payment_event(
+        db,
+        settings=settings,
+        payload=PaymentWebhookEventRequest(
+            version=1,
+            request_id=event_id,
+            provider="STRIPE",
+            payment_mode="TEST",
+            event_created_at=datetime.now(UTC),
+            provider_event_id=event_id,
+            environment=settings.app_env,
+            event_type="checkout.session.expired"
+            if state == "expired"
+            else "checkout.session.completed",
+            object_id=sid,
+            order_id=oid,
+            payment_id=payment_id,
+            session_id=sid,
+            intent_id=info.get("intent_id"),
+            amount_total=amount,
+            currency="VND",
+            payment_status=paid,
+        ),
+    )

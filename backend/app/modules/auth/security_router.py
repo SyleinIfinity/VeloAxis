@@ -7,7 +7,7 @@ from app.core.security import hash_token
 from app.db.session import get_db
 from app.integrations.oauth.client import OAuthProvider
 from app.modules.auth import challenges, service
-from app.modules.auth.dependencies import get_current_customer, get_current_internal
+from app.modules.auth.dependencies import get_current_internal, get_locked_customer
 from app.modules.auth.schemas import AuthMessage, ChangePasswordRequest, OtpRequest
 from app.modules.users.models import Customer, InternalAccount
 from app.modules.users.schemas import InternalMe, UserMe
@@ -24,16 +24,6 @@ def _customer_session_hash(request: Request) -> str:
 def _internal_session_hash(request: Request) -> str:
     return hash_token(
         request.cookies[request.app.state.settings.internal_session_cookie_name]
-    )
-
-
-def _locked_customer(
-    request: Request,
-    customer: Customer = Depends(get_current_customer),
-    db: Session = Depends(get_db),
-) -> Customer:
-    return challenges.locked_customer_account(
-        db, customer.id, _customer_session_hash(request)
     )
 
 
@@ -56,7 +46,7 @@ class InternalChangePasswordRequest(BaseModel):
 @router.delete("/me/social/{provider}", operation_id="unlinkSocial")
 def unlink_social(
     provider: OAuthProvider,
-    customer: Customer = Depends(_locked_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> UserMe:
     return service.unlink(db, customer, provider)
@@ -65,7 +55,7 @@ def unlink_social(
 @router.post("/me/password/send-otp", operation_id="sendPasswordOtp")
 def send_password_otp(
     request: Request,
-    customer: Customer = Depends(_locked_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> AuthMessage:
     challenges.send_account_otp(
@@ -78,7 +68,7 @@ def send_password_otp(
 def change_password(
     payload: ChangePasswordRequest,
     request: Request,
-    customer: Customer = Depends(_locked_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> UserMe:
     return challenges.change_customer_password(
@@ -89,7 +79,7 @@ def change_password(
 @router.post("/me/email/verification", operation_id="sendEmailVerification")
 def send_verification(
     request: Request,
-    customer: Customer = Depends(_locked_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> AuthMessage:
     challenges.send_account_otp(
@@ -101,7 +91,7 @@ def send_verification(
 @router.post("/me/email/verify", operation_id="verifyEmail")
 def verify_email(
     payload: OtpRequest,
-    customer: Customer = Depends(_locked_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> UserMe:
     return challenges.verify_customer_email(db, customer, payload.otp_code)

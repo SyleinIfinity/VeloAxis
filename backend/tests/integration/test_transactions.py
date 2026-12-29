@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.security import hash_password
 from app.db.session import database_engine
+from app.integrations.locations import parse_directory
 from app.integrations.stripe import client as stripe_client
 from app.jobs.order_expiry import expire_overdue_orders
 from app.modules.checkout import service as checkout_service
@@ -31,6 +32,16 @@ from app.modules.payments import service as payment_service
 from app.modules.payments.models import Payment
 from app.modules.payments.schemas import PaymentWebhookEventRequest
 from app.modules.users.models import Customer
+
+DIRECTORY = parse_directory(
+    [
+        {
+            "code": "48",
+            "name": "Đà Nẵng",
+            "wards": [{"code": "20227", "name": "Hải Châu"}],
+        }
+    ]
+)
 
 
 @pytest.fixture(scope="module")
@@ -91,6 +102,7 @@ def test_atomic_rollback_and_idempotency_on_order_creation(tx_engine) -> None:
         with pytest.raises(HTTPException) as exc:
             checkout_service.create_order(
                 db,
+                directory=DIRECTORY,
                 customer=cust,
                 payload=_order_req([("ZFL-SP-BLK-650", 1), ("NON-EXISTENT-SKU", 1)]),
                 idempotency_key=f"tx-rollback-{tag}",
@@ -105,15 +117,24 @@ def test_atomic_rollback_and_idempotency_on_order_creation(tx_engine) -> None:
         # Valid idempotent create_order: replay returns identical order, conflict payload -> 409
         req = _order_req([("ZFL-SP-BLK-650", 1)], method="COD")
         o1 = checkout_service.create_order(
-            db, customer=cust, payload=req, idempotency_key=f"tx-idem-{tag}"
+            db,
+            directory=DIRECTORY,
+            customer=cust,
+            payload=req,
+            idempotency_key=f"tx-idem-{tag}",
         )
         o2 = checkout_service.create_order(
-            db, customer=cust, payload=req, idempotency_key=f"tx-idem-{tag}"
+            db,
+            directory=DIRECTORY,
+            customer=cust,
+            payload=req,
+            idempotency_key=f"tx-idem-{tag}",
         )
         assert o1.id == o2.id
         with pytest.raises(HTTPException) as conflict:
             checkout_service.create_order(
                 db,
+                directory=DIRECTORY,
                 customer=cust,
                 payload=_order_req([("ZFL-SP-BLK-650", 2)], method="COD"),
                 idempotency_key=f"tx-idem-{tag}",
@@ -151,6 +172,7 @@ def test_payment_uncertain_review_currency_mismatch_and_expiry_job(
         cust = _new_customer(db, tag)
         order_dto = checkout_service.create_order(
             db,
+            directory=DIRECTORY,
             customer=cust,
             payload=_order_req([("GNT-CTD3-BLK-M", 1)], method="STRIPE"),
             idempotency_key=f"tx-pay-{tag}",
@@ -211,6 +233,7 @@ def test_payment_uncertain_review_currency_mismatch_and_expiry_job(
         # Separate overdue order with NO active payment gets expired cleanly by expire_overdue_orders()
         overdue_dto = checkout_service.create_order(
             db,
+            directory=DIRECTORY,
             customer=cust,
             payload=_order_req([("ZFL-SP-BLK-650", 1)], method="STRIPE"),
             idempotency_key=f"tx-exp-{tag}",
@@ -241,6 +264,7 @@ def test_stripe_evidence(tx_engine, monkeypatch, case):
         customer = _new_customer(db, tag)
         order = checkout_service.create_order(
             db,
+            directory=DIRECTORY,
             customer=customer,
             payload=_order_req([("GNT-CTD3-BLK-S", 1)]),
             idempotency_key=tag,
@@ -295,12 +319,19 @@ def test_stripe_evidence(tx_engine, monkeypatch, case):
             idempotency_key=tag,
         )
         if case == "resume_expire":
+            closed = False
 
             def inspect(settings, **kw):
-                return dict(create(settings, **kw), payment_status="unpaid")
+                return dict(
+                    create(settings, **kw),
+                    payment_status="unpaid",
+                    status="expired" if closed else "open",
+                )
 
             def expire(settings, **kw):
-                return dict(inspect(settings, **kw), status="expired")
+                nonlocal closed
+                closed = True
+                return inspect(settings, **kw)
 
             monkeypatch.setattr(stripe_client, "inspect_checkout_session", inspect)
             monkeypatch.setattr(stripe_client, "expire_checkout_session", expire)
@@ -382,6 +413,7 @@ def test_outbox_claim_and_uncertain_delivery(tx_engine, monkeypatch):
         tag = uuid4().hex[:10]
         order = checkout_service.create_order(
             db,
+            directory=DIRECTORY,
             customer=_new_customer(db, tag),
             payload=_order_req([("ZFL-SP-BLK-650", 1)], method="COD"),
             idempotency_key=f"mail-{tag}",
@@ -392,8 +424,8 @@ def test_outbox_claim_and_uncertain_delivery(tx_engine, monkeypatch):
             order_id=order.id,
             event_type="ORDER_STATUS_UPDATED",
             dedup_key=uuid4().hex,
-            recipient="test@example.invalid",
-            payload={},
+            recipient=db.get(Order, order.id).customer_email,
+            payload={"status": db.get(Order, order.id).status},
         )
         entry_id = entry.id
 
@@ -405,6 +437,6 @@ def test_outbox_claim_and_uncertain_delivery(tx_engine, monkeypatch):
                 assert not dispatch_outbox_entry(other, settings, row)
             return False
 
-        monkeypatch.setattr(client, "send_mail", deliver)
+        monkeypatch.setattr(client, "deliver_mail", deliver)
         assert not dispatch_outbox_entry(db, settings, entry)
         assert entry.status == "OUTCOME_UNKNOWN"

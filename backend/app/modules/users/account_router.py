@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
 from app.integrations.locations import Province, get_locations
-from app.modules.auth.dependencies import get_current_customer
+from app.modules.auth.dependencies import get_current_customer, get_locked_customer
 from app.modules.users import account_service as service
 from app.modules.users.account_schemas import AddressDTO, AddressInput, FavoriteDTO
 from app.modules.users.models import Customer
@@ -33,7 +33,7 @@ def addresses(
 def create_address(
     payload: AddressInput,
     directory: list[Province] = Depends(get_locations),
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> AddressDTO:
     return service.save_address(db, customer.id, payload, directory)
@@ -44,7 +44,7 @@ def update_address(
     address_id: UUID,
     payload: AddressInput,
     directory: list[Province] = Depends(get_locations),
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> AddressDTO:
     return service.save_address(db, customer.id, payload, directory, address_id)
@@ -55,7 +55,7 @@ def update_address(
 )
 def default_address(
     address_id: UUID,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> AddressDTO:
     return service.change_default(db, customer.id, address_id)
@@ -64,7 +64,7 @@ def default_address(
 @router.delete("/me/addresses/{address_id}", status_code=204, dependencies=write)
 def delete_address(
     address_id: UUID,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> Response:
     service.delete_address(db, customer.id, address_id)
@@ -81,7 +81,7 @@ def favorites(
 @router.post("/me/favorites/{variant_id}", status_code=204, dependencies=write)
 def save_favorite(
     variant_id: str,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> Response:
     service.save_favorite(db, customer.id, variant_id, saving=True)
@@ -91,7 +91,7 @@ def save_favorite(
 @router.delete("/me/favorites/{variant_id}", status_code=204, dependencies=write)
 def delete_favorite(
     variant_id: str,
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> Response:
     service.save_favorite(db, customer.id, variant_id, saving=False)

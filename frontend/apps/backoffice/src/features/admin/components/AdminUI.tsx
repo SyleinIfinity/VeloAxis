@@ -56,9 +56,11 @@ const productStatus: Record<ProductStatus, [string, string]> = {
   DRAFT: ["Bản nháp", "neutral"], ACTIVE: ["Đang bán", "success"], HIDDEN: ["Đang ẩn", "warning"], DISCONTINUED: ["Ngừng bán", "danger"],
 };
 const orderStatus: Record<OrderStatus, [string, string]> = {
+  RETURNED: ["Đã nhận lại hàng", "neutral"],
   PENDING_PAYMENT: ["Chờ thanh toán", "warning"], CONFIRMED: ["Đã xác nhận", "info"], PREPARING: ["Đang chuẩn bị", "info"], SHIPPING: ["Đang giao", "info"], COMPLETED: ["Hoàn thành", "success"], CANCELLED: ["Đã hủy", "danger"], EXPIRED: ["Hết hạn", "neutral"],
 };
 const paymentStatus: Record<PaymentStatus, [string, string]> = {
+  REFUNDED: ["Đã hoàn tiền", "info"],
   CREATING: ["Đang tạo phiên", "neutral"], PENDING: ["Chờ thanh toán", "warning"], PROCESSING: ["Đang xử lý", "info"], SUCCEEDED: ["Đã thu", "success"], FAILED: ["Thất bại", "danger"], EXPIRED: ["Hết hạn", "neutral"], CANCELLED: ["Đã hủy", "neutral"], REVIEW_REQUIRED: ["Cần đối soát", "danger"],
 };
 export function StatusBadge({ value }: { value: ProductStatus | OrderStatus | PaymentStatus | "ACTIVE" | "HIDDEN" | "LOW" | "OUT" | "QUEUED" | "SENDING" | "ACCEPTED" | "UNKNOWN" }) {

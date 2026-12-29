@@ -113,7 +113,9 @@ def test_payment_events_requires_verified_oidc_service_account(
         )
 
 
-def test_media_visibility_and_soft_delete_enforcement() -> None:
+def test_media_visibility_and_soft_delete_enforcement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     cust_a_id = uuid4()
     cust_b_id = uuid4()
     staff_id = uuid4()
@@ -129,7 +131,10 @@ def test_media_visibility_and_soft_delete_enforcement() -> None:
         db.get.return_value = asset
         return db
 
-    # Public catalog asset is readable by guests
+    # A linked public catalog asset is readable by guests.
+    monkeypatch.setattr(
+        "app.modules.catalog.service.is_public_catalog_image", lambda *_: True
+    )
     public_asset = MediaAsset(
         id=uuid4(),
         bucket="veloaxis-static",
@@ -143,6 +148,12 @@ def test_media_visibility_and_soft_delete_enforcement() -> None:
         _resolve_readable_asset(fake_db(public_asset), public_asset.id, None, None)
         is public_asset
     )
+    monkeypatch.setattr(
+        "app.modules.catalog.service.is_public_catalog_image", lambda *_: False
+    )
+    with pytest.raises(HTTPException) as unlinked:
+        _resolve_readable_asset(fake_db(public_asset), public_asset.id, None, None)
+    assert unlinked.value.status_code == 404
 
     # Soft-deleted public catalog asset returns 404
     deleted_asset = MediaAsset(
@@ -265,8 +276,8 @@ def test_all_protected_routes_declare_auth_dependencies() -> None:
                         full_path,
                         guard,
                     )
-    assert len(api_ops) == 115
-    assert sum(1 for _, _, inc in api_ops if inc) == 113
+    assert len(api_ops) == 141
+    assert sum(1 for _, _, inc in api_ops if inc) == 139
     assert sum(1 for _, _, inc in api_ops if not inc) == 2
 
     matrix_path = (

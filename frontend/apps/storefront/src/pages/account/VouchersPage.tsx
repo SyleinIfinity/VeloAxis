@@ -23,17 +23,16 @@ const tabs: { status: VoucherStatus; label: string }[] = [
 export function VouchersPage() {
   const { user } = useAuth();
   const [status, setStatus] = useState<VoucherStatus>("AVAILABLE");
+  const [page, setPage] = useState(1);
   const [details, setDetails] = useState<WalletVoucher | null>(null);
   const isCustomer = user?.role === "CUSTOMER";
   const query = useQuery({
-    queryKey: ["vouchers", user?.id],
-    queryFn: fetchWallet,
+    queryKey: ["vouchers", user?.id, status, page],
+    queryFn: () => fetchWallet(status, page),
     enabled: isCustomer,
     refetchInterval: 60_000,
   });
-  const items = (query.data ?? []).filter(
-    (voucher) => voucher.status === status,
-  );
+  const items = query.data?.items ?? [];
   if (!isCustomer) {
     return (
       <section className="voucher-wallet">
@@ -62,10 +61,10 @@ export function VouchersPage() {
           <button
             key={tab.status}
             aria-pressed={status === tab.status}
-            onClick={() => setStatus(tab.status)}
+            onClick={() => { setStatus(tab.status); setPage(1); }}
           >
             {tab.label} (
-            {query.data?.filter((v) => v.status === tab.status).length ?? 0})
+            {query.data?.counts[tab.status] ?? 0})
           </button>
         ))}
       </div>
@@ -117,6 +116,13 @@ export function VouchersPage() {
             </VoucherCard>
           ))}
         </div>
+      )}
+      {query.data && (page > 1 || query.data.total > 20) && (
+        <nav aria-label="Phân trang ví voucher" className="voucher-filters">
+          <button disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
+          <span>Trang {page} / {Math.max(1, Math.ceil(query.data.total / 20))}</span>
+          <button disabled={page * 20 >= query.data.total} onClick={() => setPage(page + 1)}>Trang sau</button>
+        </nav>
       )}
       {details && (
         <VoucherConditions voucher={details} close={() => setDetails(null)} />

@@ -1,12 +1,12 @@
 # VeloAxis · ERD v7
 
-[**Mở sơ đồ PNG**](ERD-v7.png) · [Thiết kế CSDL](../database-design.md) · [Phân quyền API](../api-permissions.md) · **42 bảng · 83 khóa ngoại · 464 cột**
+[**Mở sơ đồ PNG**](ERD-v7.png) · [Thiết kế CSDL](../database-design.md) · [Phân quyền API](../api-permissions.md) · **ERD v7: 42 bảng · mở rộng Task 05: 43 bảng · Bin 03 (0013) 44 bảng · 86 khóa ngoại · 487 cột**
 
 **Khách mua hàng bằng tài khoản A01. Nhân viên và quản trị viên làm việc bằng tài khoản G02.** Hai tài khoản có thể dùng cùng Gmail nhưng có ID, thông tin đăng nhập, phiên và lịch sử riêng. Khi một nhân viên nghỉ việc, tài khoản mua hàng cá nhân vẫn hoạt động.
 
 Chín nhóm bảng A–I tách tài khoản khách và nội bộ, bắt buộc logo thương hiệu, tách lịch sử AI khỏi tư vấn trực tiếp và lưu giỏ theo SKU. Bảng quyền bên dưới mô tả thiết kế đích. Xem [ma trận API](../api-permissions.md) để phân biệt phần đã triển khai và phần còn chờ.
 
-Thiết kế PostgreSQL ngày 28/12/2026. Ánh xạ vật lý theo Alembic `0011_erd_v7`.
+Thiết kế PostgreSQL ngày 28/12/2026. Ánh xạ gốc theo Alembic `0011_erd_v7`. Mở rộng Task 05 được Võ Hoàng Định phê duyệt thêm D05 qua `0012_customer_notifications`; sơ đồ PNG vẫn là baseline v7, bảng D05 bên dưới là phần bổ sung.
 
 ## 1. Tài khoản và nghiệp vụ
 
@@ -138,6 +138,7 @@ C05 định dạng ID số 125 thành BDK-000125 khi hiển thị. Các mã khá
 ### 3.6. Thanh toán và thư
 
 - C02 khởi tạo với khoản thu được ghi nhận để trống. D01 tạo lần thử gắn đơn trước khi gọi Stripe. Khi xác minh đủ số tiền, tiền tệ, định danh, môi trường và trạng thái đã thu, khóa lại đơn rồi gán khoản thu của chính đơn qua F3. Việc ghi nhận, trừ tồn, ghi dùng voucher, lịch sử và outbox cùng commit. Khoản thu bất thường được lưu riêng để đối soát. Không tự mở lại đơn.
+- Mở rộng 0013 trên nhánh Bin 03. D01 nhận COD khi đã thu đủ, không gắn Session hay Intent. C02 liên kết đúng khoản thu. Khi đã hoàn tất và đã thu, phát một thư. C06 tách ghi chú nội bộ, mã sự kiện giao hàng và số lượng kho kiểm nhận. C02 chuyển RETURNED khi kho kiểm nhận. D06 lưu một yêu cầu hoàn toàn bộ cho mỗi khoản thu Stripe, chỉ ghi REFUNDED khi nhà cung cấp xác nhận.
 - D02 tiếp nhận webhook đã xác thực, chống trùng bằng U1 trước khi xác nhận tiếp nhận. Có thể chưa có payment_id. Sau khi liên kết phải khớp nhà cung cấp, môi trường và chế độ. Không xác nhận bằng redirect, không giữ giao dịch DB khi gọi mạng. Hủy hoặc hết hạn chỉ nhả hàng và voucher khi đã chắc chắn không thể thu. Chỉ cho thử lại khi phiên cũ đã đóng an toàn và đơn vẫn đủ hạn.
 - D03 có đúng một trong năm FK nguồn. Dùng CHECK theo loại sự kiện và khóa chống trùng theo từng sự kiện nghiệp vụ. Thư trạng thái có thể dùng mã lịch sử C06 trong khóa chống trùng. Mỗi lần thử ghi một D04. Trạng thái nhà cung cấp tiếp nhận khác với thư đã phát tới hộp nhận. Không gửi lại tự động khi kết quả chưa rõ. Mailtrap Live/Sandbox độc lập với Stripe test/live.
 
@@ -278,6 +279,7 @@ C05 định dạng ID số 125 thành BDK-000125 khi hiển thị. Các mã khá
 | D03 F3 | `hang_doi_email (loi_moi_id)` | G03 `loi_moi_nhan_vien (id)` | 0..1 | 0..N |
 | D03 F4 | `hang_doi_email (voucher_id)` | E04 `vi_voucher_khach_hang (id)` | 0..1 | 0..N |
 | D03 F5 | `hang_doi_email (xac_thuc_noi_bo_id)` | G05 `xac_thuc_noi_bo (id)` | 0..1 | 0..N |
+| D05 F1 | `thong_bao_khach_hang (khach_hang_id)` | A01 `khach_hang (id)` | 1 | 0..N |
 | D04 F1 | `lan_gui_email (hang_doi_email_id)` | D03 `hang_doi_email (id)` | 1 | 0..N |
 
 ### E · Chương trình voucher
@@ -346,7 +348,7 @@ C05 định dạng ID số 125 thành BDK-000125 khi hiển thị. Các mã khá
 
 ## 6. Khởi tạo và nâng cấp lên ERD v7
 
-- **Cài mới** — Ưu tiên Alembic tới `0011_erd_v7`. [Createdb.sql](../../../infrastructure/postgres/Createdb.sql) là lựa chọn thay thế cho DB trống.
+- **Cài mới** — Ưu tiên Alembic tới `0012_customer_notifications`. [Createdb.sql](../../../infrastructure/postgres/Createdb.sql) là lựa chọn thay thế cho DB trống.
 - **Nâng cấp** — Theo [quy trình chuyển đổi](../../development/database-migration.md), kiểm tra phiên bản nguồn, ánh xạ chủ tài khoản, logo và lịch sử tư vấn trước khi chuyển dữ liệu. Giữ nguyên khách hàng, đơn hàng và tồn kho.
 - **Giỏ hàng** — I01 và I02 khởi tạo trống. Dữ liệu trình duyệt chỉ đồng bộ qua luồng ứng dụng. Chỉ hạ phiên bản khi chưa có dữ liệu giỏ.
 
@@ -622,6 +624,10 @@ Các trường được sắp cùng thứ tự với sơ đồ. Cột bắt bu�
 | `den_trang_thai` | VARCHAR(24) | Có | — |
 | `ly_do` | VARCHAR(255) | Không | — |
 | `ngay_tao` | TIMESTAMPTZ | Có | — |
+| `ghi_chu_noi_bo` | VARCHAR(255) | Không | — |
+| `loai_su_kien` | VARCHAR(32) | Không | — |
+| `ma_su_kien` | UUID | Không | U1 |
+| `chi_tiet_noi_bo` | JSONB | Không | — |
 
 ### C07 · `lich_su_phan_cong` · `order_assignments`
 
@@ -658,6 +664,21 @@ Các trường được sắp cùng thứ tự với sơ đồ. Cột bắt bu�
 | `han_yeu_cau` | TIMESTAMPTZ | Có | — |
 | `han_phien_stripe` | TIMESTAMPTZ | Không | — |
 | `thanh_toan_luc` | TIMESTAMPTZ | Không | — |
+| `ngay_tao` | TIMESTAMPTZ | Có | — |
+| `ngay_cap_nhat` | TIMESTAMPTZ | Có | — |
+
+### D06 · `hoan_tien` · `payment_refunds`
+
+| Cột | Kiểu | Bắt buộc | Khóa |
+|---|---|---|---|
+| `thanh_toan_id` | UUID | Có | PK · F1 |
+| `nguoi_yeu_cau` | UUID | Có | F2 |
+| `khoa_chong_lap` | VARCHAR(128) | Có | U1 |
+| `so_tien` | BIGINT | Có | — |
+| `ly_do` | VARCHAR(255) | Có | — |
+| `ma_hoan_stripe` | VARCHAR(255) | Không | U2 |
+| `trang_thai` | VARCHAR(24) | Có | — |
+| `lich_su_doi_soat` | JSONB | Có | — |
 | `ngay_tao` | TIMESTAMPTZ | Có | — |
 | `ngay_cap_nhat` | TIMESTAMPTZ | Có | — |
 
@@ -721,6 +742,22 @@ Các trường được sắp cùng thứ tự với sơ đồ. Cột bắt bu�
 | `ma_loi` | VARCHAR(80) | Không | — |
 | `bat_dau_luc` | TIMESTAMPTZ | Có | — |
 | `ket_thuc_luc` | TIMESTAMPTZ | Không | — |
+
+### D05 · `thong_bao_khach_hang` · `customer_notifications`
+
+Mở rộng Task 05: trạng thái đọc chỉ do khách sở hữu xác nhận, độc lập với email/attempt. U1 chống trùng theo sự kiện; index `(customer_id, created_at, id)` hỗ trợ phân trang.
+
+| Cột | Kiểu | Bắt buộc | Khóa |
+|---|---|---|---|
+| `id` | UUID | Có | PK |
+| `khach_hang_id` | UUID | Có | F1 |
+| `loai_su_kien` | VARCHAR(40) | Có | — |
+| `khoa_nguon` | VARCHAR(160) | Có | U1 |
+| `tieu_de` | VARCHAR(160) | Có | — |
+| `noi_dung` | VARCHAR(1000) | Có | — |
+| `duong_dan` | VARCHAR(300) | Có | — |
+| `doc_luc` | TIMESTAMPTZ | Không | — |
+| `tao_luc` | TIMESTAMPTZ | Có | — |
 
 ### E01 · `chuong_trinh_khuyen_mai` · `voucher_programs`
 

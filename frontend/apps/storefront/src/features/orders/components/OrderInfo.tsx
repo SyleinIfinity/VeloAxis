@@ -30,6 +30,7 @@ export const orderLabels: Record<OrderStatus, string> = {
   SHIPPING: "Đang giao",
   COMPLETED: "Hoàn thành",
   CANCELLED: "Đã hủy",
+  RETURNED: "Đã nhận lại hàng",
   EXPIRED: "Hết hạn",
 };
 
@@ -41,6 +42,7 @@ const paymentLabels: Record<PaymentStatus, string> = {
   FAILED: "Thất bại",
   CANCELLED: "Đã đóng phiên",
   EXPIRED: "Phiên hết hạn",
+  REFUNDED: "Đã hoàn tiền",
   REVIEW_REQUIRED: "Cần đối soát",
 };
 

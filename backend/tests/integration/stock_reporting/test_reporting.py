@@ -8,13 +8,13 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlalchemy import case, select
-from sqlalchemy.orm import Session, aliased
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.modules.auth.dependencies import get_current_internal
 from app.modules.orders.models import Order, OrderAssignment, OrderStatusHistory
 from app.modules.payments.models import Payment
-from app.modules.reporting import repository, service
+from app.modules.reporting import service
 from app.modules.reporting.schemas import ReportQuery
 from app.modules.users.models import InternalAccount
 from app.modules.vouchers.models import (
@@ -187,13 +187,9 @@ def test_report_boundaries_and_attempts(
     assert client.get(SUMMARY).status_code == 200
 
 
-def test_cod_handoff_with_future_provider_projection(
-    db: Session,
-    admin: InternalAccount,
-    monkeypatch: pytest.MonkeyPatch,
+def test_cod_revenue_requires_matching_receipt(
+    db: Session, admin: InternalAccount
 ) -> None:
-    # D01 on dev accepts STRIPE only. Project a future COD row in a SELECT, with no DDL
-    # and no change to the writer. This covers the consumer contract, not COD collection.
     item = variant(db, admin)
     order = order_for(db, item, created=MIDNIGHT, method="COD", status="COMPLETED")
     query = ReportQuery.model_validate(DAY)
@@ -202,19 +198,9 @@ def test_cod_handoff_with_future_provider_projection(
     assert (
         service.get_admin_summary(db, query).paid_orders == 0
     )  # STRIPE cannot settle COD.
-    projected = select(
-        *(
-            case((Payment.id == pay.id, "COD"), else_=Payment.provider).label(
-                "provider"
-            )
-            if col.name == "provider"
-            else col
-            for col in Payment.__table__.c
-        )
-    ).subquery()
-    monkeypatch.setattr(
-        repository, "Payment", aliased(Payment, projected, adapt_on_names=True)
-    )
+    # From 0013 onward, exercise the actual COD constraints in PostgreSQL.
+    pay.provider = "COD"
+    db.flush()
     _receipt(db, order_for(db, item, created=MIDNIGHT, status="CONFIRMED"), MIDNIGHT)
     report = service.get_admin_summary(db, query)
     assert report.paid_orders == 2 and report.paid_revenue_vnd == 100_000

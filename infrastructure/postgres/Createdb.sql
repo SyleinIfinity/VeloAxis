@@ -1,5 +1,5 @@
--- VeloAxis · PostgreSQL · ERD v7 (Alembic 0011_erd_v7)
--- 42 bảng nghiệp vụ · 83 khóa ngoại · 464 cột · 7 chỉ mục duy nhất có điều kiện (P1)
+-- VeloAxis · PostgreSQL · ERD v7 + inbox và quyết toán (Alembic 0013_order_settlement)
+-- 44 bảng nghiệp vụ · 86 khóa ngoại · 487 cột · 7 chỉ mục duy nhất có điều kiện (P1)
 -- Tách biệt hoàn toàn tài khoản Khách hàng (A01–A05) và Tài khoản nội bộ Staff/Admin (G01–G05).
 -- Dùng một lần cho database UTF-8 trống có sẵn schema public.
 
@@ -465,7 +465,7 @@ CREATE TABLE public.orders (
     CONSTRAINT orders_customer_idempotency_key UNIQUE (customer_id, idempotency_key),
     CONSTRAINT orders_settled_payment_id_key UNIQUE (settled_payment_id),
     CONSTRAINT orders_id_customer_id_key UNIQUE (id, customer_id),
-    CONSTRAINT orders_status_check CHECK (status IN ('PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'COMPLETED', 'CANCELLED', 'EXPIRED')),
+    CONSTRAINT orders_status_check CHECK (status IN ('PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'COMPLETED', 'CANCELLED', 'EXPIRED', 'RETURNED')),
     CONSTRAINT orders_payment_method_check CHECK (payment_method IN ('STRIPE', 'COD')),
     CONSTRAINT orders_amounts_check CHECK (
         subtotal_amount > 0
@@ -559,6 +559,10 @@ CREATE TABLE public.order_status_history (
     to_status varchar(24) NOT NULL,
     reason varchar(255),
     created_at timestamptz DEFAULT now() NOT NULL,
+    internal_note varchar(255),
+    event_kind varchar(32),
+    event_id uuid UNIQUE,
+    details jsonb,
     CONSTRAINT order_status_history_pkey PRIMARY KEY (id),
     CONSTRAINT order_status_history_actor_check CHECK (
         (actor_type = 'CUSTOMER' AND customer_id IS NOT NULL AND internal_account_id IS NULL)
@@ -587,7 +591,7 @@ CREATE TABLE public.order_assignments (
 );
 
 -- ============================================================================
--- D. Thanh toán & email (4 bảng: D01–D04; D03 tạo sau E04)
+-- D. Thanh toán và email (D01–D06, D03 tạo sau E04)
 -- ============================================================================
 
 -- D01 · thanh_toan (1 — N từ orders)
@@ -620,12 +624,31 @@ CREATE TABLE public.payments (
     CONSTRAINT payments_provider_env_mode_session_key UNIQUE (provider, environment, payment_mode, session_id),
     CONSTRAINT payments_provider_env_mode_intent_key UNIQUE (provider, environment, payment_mode, intent_id),
     CONSTRAINT payments_transaction_code_key UNIQUE (transaction_code),
-    CONSTRAINT payments_provider_check CHECK (provider IN ('STRIPE')),
+    CONSTRAINT payments_provider_check CHECK (provider IN ('STRIPE','COD')),
+    CONSTRAINT payments_cod_check CHECK (provider <> 'COD' OR (
+        status = 'SUCCEEDED' AND paid_at IS NOT NULL AND paid_amount IS NOT NULL
+        AND paid_amount = expected_amount AND session_id IS NULL AND intent_id IS NULL
+    )),
     CONSTRAINT payments_mode_check CHECK (payment_mode IN ('TEST', 'LIVE')),
-    CONSTRAINT payments_status_check CHECK (status IN ('CREATING', 'PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'EXPIRED', 'CANCELLED', 'REVIEW_REQUIRED')),
+    CONSTRAINT payments_status_check CHECK (status IN ('CREATING', 'PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'EXPIRED', 'CANCELLED', 'REVIEW_REQUIRED', 'REFUNDED')),
     CONSTRAINT payments_amounts_check CHECK (expected_amount > 0 AND (paid_amount IS NULL OR paid_amount >= 0)),
     CONSTRAINT payments_currency_check CHECK (currency = 'VND'),
     CONSTRAINT payments_order_id_fkey FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE RESTRICT
+);
+
+-- D06 · Hoàn tiền toàn phần
+CREATE TABLE public.payment_refunds (
+    payment_id uuid PRIMARY KEY REFERENCES public.payments(id) ON DELETE RESTRICT,
+    requested_by uuid NOT NULL REFERENCES public.internal_accounts(id) ON DELETE RESTRICT,
+    idempotency_key varchar(128) NOT NULL UNIQUE,
+    amount bigint NOT NULL CHECK (amount > 0),
+    reason varchar(255) NOT NULL,
+    refund_id varchar(255) UNIQUE,
+    status varchar(24) NOT NULL CHECK (status IN ('REQUESTED','REVIEW_REQUIRED','FAILED','REFUNDED')),
+    history jsonb NOT NULL,
+    created_at timestamptz DEFAULT now() NOT NULL,
+    updated_at timestamptz DEFAULT now() NOT NULL,
+    CHECK (status <> 'REFUNDED' OR refund_id IS NOT NULL)
 );
 
 -- C02 F3 · composite FK bảo đảm khoản thu ghi nhận thuộc đúng đơn hàng
@@ -1167,10 +1190,27 @@ CREATE TABLE public.cart_items (
 CREATE INDEX cart_items_variant_idx ON public.cart_items (variant_id);
 
 -- Snapshot standalone, applied only to a blank database.
+-- Task 05 approved extension: independent website inbox (D05).
+CREATE TABLE public.customer_notifications (
+    id UUID DEFAULT gen_random_uuid() NOT NULL,
+    customer_id UUID NOT NULL,
+    event_type VARCHAR(40) NOT NULL,
+    source_key VARCHAR(160) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    body VARCHAR(1000) NOT NULL,
+    target_path VARCHAR(300) NOT NULL,
+    read_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT now() NOT NULL,
+    CONSTRAINT customer_notifications_pkey PRIMARY KEY (id),
+    CONSTRAINT customer_notifications_source_key_key UNIQUE (source_key),
+    CONSTRAINT customer_notifications_customer_id_fkey FOREIGN KEY (customer_id) REFERENCES public.customers(id) ON DELETE RESTRICT
+);
+CREATE INDEX customer_notifications_customer_created_idx ON public.customer_notifications (customer_id, created_at, id);
+
 CREATE TABLE public.alembic_version (
     version_num varchar(32) NOT NULL,
     CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
 );
-INSERT INTO public.alembic_version (version_num) VALUES ('0011_erd_v7');
+INSERT INTO public.alembic_version (version_num) VALUES ('0013_order_settlement');
 
 COMMIT;

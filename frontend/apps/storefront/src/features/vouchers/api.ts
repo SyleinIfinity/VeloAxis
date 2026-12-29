@@ -29,8 +29,10 @@ export async function claimVoucher(releaseId: string) {
   return data;
 }
 
-export async function fetchWallet() {
-  const { data, error, response } = await api.GET("/api/v1/me/vouchers");
+export async function fetchWallet(status: VoucherStatus, page = 1) {
+  const { data, error, response } = await api.GET("/api/v1/me/vouchers", {
+    params: { query: { status, page, page_size: 20 } },
+  });
   if (!response.ok || !data)
     throw extractApiError(error, response.status, "Chưa tải được ví voucher.");
   return data;
