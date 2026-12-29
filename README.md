@@ -44,7 +44,7 @@ Công cụ: Git, GNU Make, Python + uv, Node.js + npm, Docker Compose và Google
 - Development: chạy ứng dụng local, kết nối Cloud SQL và bucket GCS dev đã tạo theo [Local Setup](docs/development/local-setup.md).
 - Test/CI: dùng PostgreSQL cô lập, không dùng dữ liệu hay credentials shared dev/demo.
 
-Dự án dùng [hai ứng dụng web](docs/architecture/frontend-architecture.md) trên cùng FastAPI và PostgreSQL ERD-v7. Chọn DB local đúng schema theo [Local Setup](docs/development/local-setup.md) rồi chạy `make setup`. Mở từng tiến trình ở một terminal.
+Dự án dùng [hai ứng dụng web](docs/architecture/frontend-architecture.md) trên cùng FastAPI và PostgreSQL [ERD v9](docs/architecture/erd-v9/ERD-v9.md). Chọn DB local đúng schema theo [Local Setup](docs/development/local-setup.md) rồi chạy `make setup`. Mở từng tiến trình ở một terminal.
 
 | Lệnh | URL mặc định |
 |---|---|

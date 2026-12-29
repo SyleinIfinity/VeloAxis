@@ -2,7 +2,7 @@
 
 ## Trạng thái thực thi
 
-Tất cả các module backend được tổ chức theo kiến trúc **FastAPI Modular Monolith** đồng bộ với [ERD v7](erd-v7/ERD-v7.md) (**42 ORM models** đăng ký tại `app/db/registry.py`, chuỗi Alembic `0006` → `0011_erd_v7`), ranh giới module tại [module-boundaries.md](module-boundaries.md) và ma trận quyền tại [api-permissions.md](api-permissions.md).
+Tất cả các module backend được tổ chức theo kiến trúc **FastAPI Modular Monolith** đồng bộ với [ERD v9](erd-v9/ERD-v9.md) (**46 ORM models** đăng ký tại `app/db/registry.py`, chuỗi Alembic `0006` → … → `0014_inventory_stocktakes`), ranh giới module tại [module-boundaries.md](module-boundaries.md) và ma trận quyền tại [api-permissions.md](api-permissions.md).
 
 - Tách hoàn toàn xác thực Khách hàng (`A01–A05`, cookie `veloaxis_session`) và Nội bộ Staff/Admin (`G01–G05`, cookie `veloaxis_internal_session`).
 - Hai ứng dụng web gọi chung FastAPI; `core/web_origins.py` phân nhóm origin Storefront và Backoffice, `/api/v1/media` phục vụ cả hai theo kiểm tra quyền `PUBLIC_CATALOG` / `PRIVATE`.
@@ -36,7 +36,7 @@ backend/
 │   │   ├── reporting/
 │   │   ├── chatbot/
 │   │   ├── cart/       # I01–I02 models
-│   │   ├── support/    # H01–H03 models (ERD v7)
+│   │   ├── support/    # H01–H03 models (ERD v9)
 │   │   └── audit/      # models, schemas, router (F05 audit_logs)
 │   ├── integrations/   # oauth, gcs, mail, stripe, ollama, locations
 │   └── jobs/           # outbox_dispatcher.py, order_expiry.py
@@ -62,17 +62,17 @@ Mỗi module tổ chức theo tầng `router.py` (hoặc `customer_router.py` / 
 | `media` | `media_assets` (`F01`) | `upload_media`, `_resolve_readable_asset` (`PUBLIC_CATALOG` / `PRIVATE` owner check) |
 | `catalog` | `categories`, `brands`, `products`, `product_variants`, `product_images` | public search/detail, admin catalog CRUD |
 | `pricing` | Quy tắc tính tiền VND nguyên (không ghi DB) | `total_vnd` |
-| `inventory` | `inventories`, `inventory_reservations`, `stock_movements` (`C01`, `C04`, `C05`) | `initialize_stock`, `list_staff_inventory`, `adjust_stock`, `reserve`, `finish` (`CONSUME`/`RELEASE`) |
+| `inventory` | `inventories`, `inventory_reservations`, `stock_movements`, `stocktakes`, `stocktake_items` (`C01`, `C04`, `C05`, `C08`, `C09`) | `initialize_stock`, `list_stock`, `adjust_stock`, `reserve`, `finish`, `stocktake_service` |
 | `vouchers` | `voucher_programs`, `voucher_releases`, `voucher_recipients`, `customer_vouchers`, `voucher_redemptions` | `publish`, `claim`, `evaluate_voucher_discount`, `hold_voucher_for_order`, `mark_voucher_used`, `release_voucher_for_order` |
 | `checkout` | Điều phối báo giá và tạo đơn (không có bảng riêng) | `compute_quote`, `create_order` |
 | `orders` | `orders`, `order_items`, `order_status_history`, `order_assignments` | `list_orders`, `build_order_dto`, `transition_order`, `assign_order`, `cancel_order_*` |
-| `payments` | `payments`, `payment_events` (`D01`, `D02`) | `start_order_checkout`, `apply_verified_payment_event`, `reconcile_payment` |
+| `payments` | `payments`, `payment_events`, `payment_refunds` (`D01`, `D02`, `D06`) | `start_order_checkout`, `apply_verified_payment_event`, `reconcile_payment` |
 | `operations` | `operational_issues` (`F04`) | `report_order_issue`, `report_inventory_issue`, `list_issues`, `update_issue` |
-| `notifications` | `email_outbox`, `email_attempts` (`D03`, `D04`) | `enqueue_email`, `cancel_pending_invitation_emails`, `build_send_mail_command`, `dispatch_outbox_entry` |
+| `notifications` | `email_outbox`, `email_attempts`, `customer_notifications` (`D03`, `D04`, `D05`) | `enqueue_email`, `cancel_pending_invitation_emails`, `build_send_mail_command`, `dispatch_outbox_entry` |
 | `reporting` | Truy vấn tổng hợp KPI (`schemas.py`, `service.py`, `router.py`) | `get_admin_summary` |
 | `chatbot` | `chat_sessions`, `chat_messages` (`F02`, `F03`; `schemas.py`, `service.py`, `router.py`) | `handle_user_chat`, `get_user_chat_history`, `handle_admin_chat` |
 | `cart` | `carts`, `cart_items` (I01–I02) | Đã có ORM. API giỏ khách hàng chờ triển khai. |
-| `support` | `support_conversations`, `support_assignments`, `support_messages` (`H01–H03`) | Mô hình dữ liệu hội thoại hỗ trợ người thật (ERD v7) |
+| `support` | `support_conversations`, `support_assignments`, `support_messages` (`H01–H03`) | Mô hình dữ liệu hội thoại hỗ trợ người thật (ERD v9) |
 | `audit` | `audit_logs` (`F05`) | `record_audit`, `admin_audit_logs` |
 
 Mỗi module sở hữu thao tác ghi bảng của chính mình. Chi tiết sơ đồ phối hợp Checkout → Payments → Notifications/Audit xem tại [module-boundaries.md](module-boundaries.md).
@@ -91,6 +91,8 @@ Mỗi module sở hữu thao tác ghi bảng của chính mình. Chi tiết sơ 
 | Use case | Ranh giới |
 |---|---|
 | Checkout quote | Đọc giá niêm yết, tồn và điều kiện ví, chưa giữ |
+| `submit_stocktake` | Khóa tài khoản Staff, đối chiếu khóa gửi lại, đọc tồn theo thứ tự ID và lưu phiếu kèm chi tiết, nhật ký. Không ghi biến động. |
+| `review_stocktake` | Kiểm tra Admin, khóa phiếu và khi duyệt khóa tất cả SKU theo ID tăng dần. Đối chiếu phiên bản trước khi ghi. Quyết định, cập nhật tồn, biến động và nhật ký cùng giao dịch. |
 | `create_order` | Khóa khách hàng chống lặp idempotency, khóa `inventories` theo thứ tự SKU ID tăng dần, kiểm tra giá/tồn, tạo đơn + gọi `inventory.reservations.reserve` + `vouchers.hold_voucher_for_order` + ghi lịch sử trong 1 commit |
 | `start_order_checkout` | Khóa đơn, kiểm tra at-most-one active attempt, tạo `CREATING` và commit trước khi gọi Stripe Checkout; sau phản hồi khóa lại `Payment` và chỉ chuyển `CREATING -> PENDING` (timeout/502/504 chuyển `REVIEW_REQUIRED`) |
 | `apply_verified_payment_event` / `reconcile_payment` | Xác thực OIDC/Stripe trước; khóa theo thứ tự **`Order` → `Payment`** chống AB-BA deadlock, xác minh môi trường/tiền tệ/số tiền/trạng thái, gọi `inventory.reservations.finish(consume=True)`, `vouchers.mark_voucher_used`, ghi audit + `email_outbox` cùng transaction |

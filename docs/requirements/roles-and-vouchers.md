@@ -14,7 +14,7 @@ User là khách mua hàng, mã API `CUSTOMER` để giữ tương thích. `STAFF
 | Địa chỉ, yêu thích, giỏ, mua, xem/hủy đơn trước thu, tiếp tục trả tiền | — | Của mình | — | — |
 | Thu thập, xem ví, áp voucher | — | Của mình | — | — |
 | Hãng, danh mục, sản phẩm, SKU, ảnh, giá niêm yết | — | — | Tra cứu hàng và tồn | Tạo, sửa, xuất bản, ẩn, ngừng bán |
-| Tồn kho | Còn/hết | Còn/hết | Xem, báo chênh lệch | Xem, điều chỉnh có lý do |
+| Tồn kho | Còn/hết | Còn/hết | Xem, báo chênh lệch, gửi và xem phiếu kiểm kê của mình | Xem, điều chỉnh có lý do, duyệt hoặc từ chối phiếu của nhân viên |
 | Phân công và xem chi tiết đơn vận hành | — | — | Chỉ đơn được giao, thông tin cần giao | Toàn bộ, phân công lại |
 | Chuẩn bị, giao, hoàn tất | — | — | Đơn được giao, đúng bước | Đúng bước |
 | Hủy nghiệp vụ, yêu cầu đối soát, xử lý ngoại lệ | — | — | Chuyển yêu cầu lên Admin | Theo điều kiện an toàn |

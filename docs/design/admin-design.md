@@ -6,7 +6,7 @@
 
 Staff và Admin đăng nhập tại `/login` của Backoffice bằng tài khoản nội bộ. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩm · Đơn hàng · Voucher · Nhân viên · Trợ lý AI**. Staff có **Đơn được giao · Tra cứu kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
+Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩm · Kiểm kê kho · Đơn hàng · Voucher · Nhân viên · Trợ lý AI**. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
 
 | Đường dẫn giao diện | Mục đích | Yêu cầu |
 |---|---|---|
@@ -21,7 +21,9 @@ Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩ
 | `/admin/staff` | Nhân viên, trạng thái lời mời và quyền làm việc | FR-A06–07 |
 | `/admin/vouchers` | Chương trình tái sử dụng, đợt phát hành, danh sách khách và kết quả gửi | FR-V01–03 |
 | `/staff`, `/staff/orders/:id` | Hàng đợi và chi tiết được giao | FR-A07, FR-O03 |
-| `/staff/inventory` | Xem tồn và báo chênh lệch | FR-C03 |
+| `/staff` → Tra cứu tồn kho | Xem tồn và báo chênh lệch | FR-C03 |
+| `/staff` → Kiểm kê kho | Tìm SKU, nhập số đếm, gửi phiếu, xem quyết định và mã biến động từng dòng | FR-C03 |
+| `/admin/stocktakes` | Mặc định lọc chờ duyệt. Xem toàn bộ, tra theo mã, đối chiếu chênh lệch, xác nhận duyệt hoặc từ chối có lý do | FR-C03 |
 | `/staff/vouchers` | Theo dõi đợt, tạm dừng cấp, xử lý thư lỗi | FR-V03 |
 | `/admin/assistant` | Tra cứu số liệu bằng hội thoại chỉ đọc | FR-B03–04 |
 

@@ -852,25 +852,122 @@
             "title": "Active Voucher Releases",
             "type": "integer"
           },
+          "as_of": {
+            "format": "date-time",
+            "title": "As Of",
+            "type": "string"
+          },
+          "cancellation_rate_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancellation Rate Pct"
+          },
+          "cancelled_orders": {
+            "title": "Cancelled Orders",
+            "type": "integer"
+          },
           "customer_count": {
             "title": "Customer Count",
             "type": "integer"
           },
+          "discount_vnd": {
+            "title": "Discount Vnd",
+            "type": "integer"
+          },
+          "filters": {
+            "$ref": "#/components/schemas/ReportQuery"
+          },
           "issued_vouchers": {
             "title": "Issued Vouchers",
+            "type": "integer"
+          },
+          "low_stock_items": {
+            "items": {
+              "$ref": "#/components/schemas/StockAvailabilityDTO"
+            },
+            "title": "Low Stock Items",
+            "type": "array"
+          },
+          "low_stock_skus": {
+            "title": "Low Stock Skus",
             "type": "integer"
           },
           "open_issues": {
             "title": "Open Issues",
             "type": "integer"
           },
+          "orders_by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Orders By Status",
+            "type": "object"
+          },
+          "out_of_stock_skus": {
+            "title": "Out Of Stock Skus",
+            "type": "integer"
+          },
+          "paid_orders": {
+            "title": "Paid Orders",
+            "type": "integer"
+          },
           "paid_revenue_vnd": {
             "title": "Paid Revenue Vnd",
+            "type": "integer"
+          },
+          "paid_voucher_discount_vnd": {
+            "title": "Paid Voucher Discount Vnd",
+            "type": "integer"
+          },
+          "revenue_by_method": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueDTO"
+            },
+            "title": "Revenue By Method",
+            "type": "array"
+          },
+          "revenue_series": {
+            "items": {
+              "$ref": "#/components/schemas/RevenueBucketDTO"
+            },
+            "title": "Revenue Series",
+            "type": "array"
+          },
+          "shipping_vnd": {
+            "title": "Shipping Vnd",
             "type": "integer"
           },
           "staff_count": {
             "title": "Staff Count",
             "type": "integer"
+          },
+          "staff_performance": {
+            "items": {
+              "$ref": "#/components/schemas/StaffPerformanceDTO"
+            },
+            "title": "Staff Performance",
+            "type": "array"
+          },
+          "subtotal_vnd": {
+            "title": "Subtotal Vnd",
+            "type": "integer"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "top_products": {
+            "items": {
+              "$ref": "#/components/schemas/TopProductDTO"
+            },
+            "title": "Top Products",
+            "type": "array"
           },
           "total_brands": {
             "title": "Total Brands",
@@ -899,9 +996,40 @@
           "total_variants": {
             "title": "Total Variants",
             "type": "integer"
+          },
+          "used_vouchers": {
+            "title": "Used Vouchers",
+            "type": "integer"
+          },
+          "voucher_performance": {
+            "items": {
+              "$ref": "#/components/schemas/VoucherReportDTO"
+            },
+            "title": "Voucher Performance",
+            "type": "array"
           }
         },
         "required": [
+          "filters",
+          "timezone",
+          "as_of",
+          "total_orders",
+          "orders_by_status",
+          "cancelled_orders",
+          "cancellation_rate_pct",
+          "paid_orders",
+          "paid_revenue_vnd",
+          "subtotal_vnd",
+          "discount_vnd",
+          "shipping_vnd",
+          "revenue_by_method",
+          "revenue_series",
+          "top_products",
+          "issued_vouchers",
+          "used_vouchers",
+          "paid_voucher_discount_vnd",
+          "voucher_performance",
+          "staff_performance",
           "total_categories",
           "total_brands",
           "total_products",
@@ -909,10 +1037,10 @@
           "total_variants",
           "total_on_hand",
           "total_reserved",
-          "total_orders",
-          "paid_revenue_vnd",
+          "low_stock_skus",
+          "low_stock_items",
+          "out_of_stock_skus",
           "active_voucher_releases",
-          "issued_vouchers",
           "staff_count",
           "customer_count",
           "open_issues"
@@ -4085,6 +4213,110 @@
         "title": "MergeItem",
         "type": "object"
       },
+      "MovementDTO": {
+        "properties": {
+          "actor_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "delta_on_hand": {
+            "title": "Delta On Hand",
+            "type": "integer"
+          },
+          "delta_reserved": {
+            "title": "Delta Reserved",
+            "type": "integer"
+          },
+          "employee_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employee Code"
+          },
+          "kind": {
+            "enum": [
+              "IMPORT",
+              "ADJUST",
+              "RESERVE",
+              "RELEASE",
+              "CONSUME"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "movement_code": {
+            "title": "Movement Code",
+            "type": "string"
+          },
+          "order_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Code"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "stocktake_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stocktake Code"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "movement_code",
+          "stocktake_code",
+          "variant_id",
+          "sku",
+          "order_code",
+          "kind",
+          "delta_on_hand",
+          "delta_reserved",
+          "reason",
+          "employee_code",
+          "actor_name",
+          "created_at"
+        ],
+        "title": "MovementDTO",
+        "type": "object"
+      },
       "NotificationDTO": {
         "properties": {
           "body": {
@@ -4565,6 +4797,99 @@
           "otp_code"
         ],
         "title": "OtpRequest",
+        "type": "object"
+      },
+      "PageResult_MovementDTO_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MovementDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "PageResult",
+        "type": "object"
+      },
+      "PageResult_ReservationDTO_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReservationDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "PageResult",
+        "type": "object"
+      },
+      "PageResult_StocktakeSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StocktakeSummary"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total"
+        ],
+        "title": "PageResult",
         "type": "object"
       },
       "Page_AttemptDTO_": {
@@ -6418,6 +6743,113 @@
         "title": "ReplaceImages",
         "type": "object"
       },
+      "ReportQuery": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ng\u00e0y \u0111\u1ea7u k\u1ef3 theo gi\u1edd Vi\u1ec7t Nam.",
+            "title": "From"
+          },
+          "group_by": {
+            "default": "month",
+            "enum": [
+              "day",
+              "month",
+              "year"
+            ],
+            "title": "Group By",
+            "type": "string"
+          },
+          "payment_mode": {
+            "default": "TEST",
+            "enum": [
+              "TEST",
+              "LIVE"
+            ],
+            "title": "Payment Mode",
+            "type": "string"
+          },
+          "threshold": {
+            "default": 3,
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Threshold",
+            "type": "integer"
+          },
+          "to": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Ng\u00e0y k\u1ebft th\u00fac, kh\u00f4ng t\u00ednh ng\u00e0y n\u00e0y.",
+            "title": "To"
+          },
+          "top_n": {
+            "default": 10,
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Top N",
+            "type": "integer"
+          }
+        },
+        "title": "ReportQuery",
+        "type": "object"
+      },
+      "ReservationDTO": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "order_code": {
+            "title": "Order Code",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "reserved_at": {
+            "format": "date-time",
+            "title": "Reserved At",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "order_code",
+          "sku",
+          "quantity",
+          "reserved_at",
+          "expires_at"
+        ],
+        "title": "ReservationDTO",
+        "type": "object"
+      },
       "ResetPasswordRequest": {
         "properties": {
           "confirm_password": {
@@ -6509,6 +6941,112 @@
           "sellable"
         ],
         "title": "ReturnInspection",
+        "type": "object"
+      },
+      "RevenueBucketDTO": {
+        "properties": {
+          "discount_vnd": {
+            "title": "Discount Vnd",
+            "type": "integer"
+          },
+          "method": {
+            "enum": [
+              "STRIPE",
+              "COD"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "paid_orders": {
+            "title": "Paid Orders",
+            "type": "integer"
+          },
+          "paid_revenue_vnd": {
+            "title": "Paid Revenue Vnd",
+            "type": "integer"
+          },
+          "period_start": {
+            "format": "date",
+            "title": "Period Start",
+            "type": "string"
+          },
+          "shipping_vnd": {
+            "title": "Shipping Vnd",
+            "type": "integer"
+          },
+          "subtotal_vnd": {
+            "title": "Subtotal Vnd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "paid_orders",
+          "paid_revenue_vnd",
+          "period_start",
+          "subtotal_vnd",
+          "discount_vnd",
+          "shipping_vnd"
+        ],
+        "title": "RevenueBucketDTO",
+        "type": "object"
+      },
+      "RevenueDTO": {
+        "properties": {
+          "method": {
+            "enum": [
+              "STRIPE",
+              "COD"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "paid_orders": {
+            "title": "Paid Orders",
+            "type": "integer"
+          },
+          "paid_revenue_vnd": {
+            "title": "Paid Revenue Vnd",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "method",
+          "paid_orders",
+          "paid_revenue_vnd"
+        ],
+        "title": "RevenueDTO",
+        "type": "object"
+      },
+      "ReviewStocktake": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "enum": [
+              "APPROVE",
+              "REJECT"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 3,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "ReviewStocktake",
         "type": "object"
       },
       "Revision": {
@@ -6883,14 +7421,14 @@
           }
         },
         "required": [
-          "variant_id",
           "sku",
-          "product_id",
           "product_code",
           "product_name",
+          "available",
+          "variant_id",
+          "product_id",
           "on_hand",
           "reserved",
-          "available",
           "version"
         ],
         "title": "StaffInventoryDTO",
@@ -7077,14 +7615,63 @@
         "title": "StaffPageDTO",
         "type": "object"
       },
+      "StaffPerformanceDTO": {
+        "properties": {
+          "cancelled": {
+            "title": "Cancelled",
+            "type": "integer"
+          },
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          },
+          "employee_code": {
+            "title": "Employee Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "employee_code",
+          "completed",
+          "cancelled"
+        ],
+        "title": "StaffPerformanceDTO",
+        "type": "object"
+      },
       "StockAdjustmentRequest": {
         "additionalProperties": false,
         "properties": {
+          "counted_on_hand": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted On Hand"
+          },
           "delta_on_hand": {
             "maximum": 100000.0,
             "minimum": -100000.0,
             "title": "Delta On Hand",
             "type": "integer"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
           },
           "idempotency_key": {
             "maxLength": 120,
@@ -7100,11 +7687,476 @@
           }
         },
         "required": [
-          "delta_on_hand",
           "reason",
-          "idempotency_key"
+          "idempotency_key",
+          "delta_on_hand"
         ],
         "title": "StockAdjustmentRequest",
+        "type": "object"
+      },
+      "StockAvailabilityDTO": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku",
+          "product_code",
+          "product_name",
+          "available"
+        ],
+        "title": "StockAvailabilityDTO",
+        "type": "object"
+      },
+      "StockCountPreviewDTO": {
+        "properties": {
+          "can_adjust": {
+            "title": "Can Adjust",
+            "type": "boolean"
+          },
+          "counted_on_hand": {
+            "title": "Counted On Hand",
+            "type": "integer"
+          },
+          "delta_on_hand": {
+            "title": "Delta On Hand",
+            "type": "integer"
+          },
+          "expected_version": {
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "on_hand": {
+            "title": "On Hand",
+            "type": "integer"
+          },
+          "reserved": {
+            "title": "Reserved",
+            "type": "integer"
+          },
+          "variant_id": {
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "expected_version",
+          "on_hand",
+          "reserved",
+          "counted_on_hand",
+          "delta_on_hand",
+          "can_adjust"
+        ],
+        "title": "StockCountPreviewDTO",
+        "type": "object"
+      },
+      "StocktakeCount": {
+        "additionalProperties": false,
+        "properties": {
+          "counted_on_hand": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Counted On Hand",
+            "type": "integer"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "variant_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "expected_version",
+          "counted_on_hand"
+        ],
+        "title": "StocktakeCount",
+        "type": "object"
+      },
+      "StocktakeDetail": {
+        "properties": {
+          "changed_count": {
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StocktakeLine"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Code"
+          },
+          "reviewer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Name"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stocktake_code": {
+            "title": "Stocktake Code",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitter_code": {
+            "title": "Submitter Code",
+            "type": "string"
+          },
+          "submitter_name": {
+            "title": "Submitter Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "stocktake_code",
+          "status",
+          "reason",
+          "submitter_code",
+          "submitter_name",
+          "submitted_at",
+          "reviewer_code",
+          "reviewer_name",
+          "reviewed_at",
+          "review_note",
+          "item_count",
+          "changed_count",
+          "items"
+        ],
+        "title": "StocktakeDetail",
+        "type": "object"
+      },
+      "StocktakeLine": {
+        "additionalProperties": false,
+        "properties": {
+          "counted_on_hand": {
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Counted On Hand",
+            "type": "integer"
+          },
+          "delta_on_hand": {
+            "title": "Delta On Hand",
+            "type": "integer"
+          },
+          "expected_version": {
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "movement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movement Code"
+          },
+          "on_hand": {
+            "title": "On Hand",
+            "type": "integer"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "reserved": {
+            "title": "Reserved",
+            "type": "integer"
+          },
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "variant_id": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Variant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variant_id",
+          "expected_version",
+          "counted_on_hand",
+          "sku",
+          "product_name",
+          "on_hand",
+          "reserved",
+          "delta_on_hand",
+          "stale",
+          "movement_code"
+        ],
+        "title": "StocktakeLine",
+        "type": "object"
+      },
+      "StocktakeSummary": {
+        "properties": {
+          "changed_count": {
+            "title": "Changed Count",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "review_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Note"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewer_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Code"
+          },
+          "reviewer_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer Name"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "APPROVED",
+              "REJECTED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "stocktake_code": {
+            "title": "Stocktake Code",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "submitter_code": {
+            "title": "Submitter Code",
+            "type": "string"
+          },
+          "submitter_name": {
+            "title": "Submitter Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "stocktake_code",
+          "status",
+          "reason",
+          "submitter_code",
+          "submitter_name",
+          "submitted_at",
+          "reviewer_code",
+          "reviewer_name",
+          "reviewed_at",
+          "review_note",
+          "item_count",
+          "changed_count"
+        ],
+        "title": "StocktakeSummary",
+        "type": "object"
+      },
+      "SubmitStocktake": {
+        "additionalProperties": false,
+        "properties": {
+          "idempotency_key": {
+            "maxLength": 120,
+            "minLength": 8,
+            "title": "Idempotency Key",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StocktakeCount"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason",
+          "idempotency_key",
+          "items"
+        ],
+        "title": "SubmitStocktake",
+        "type": "object"
+      },
+      "TopProductDTO": {
+        "properties": {
+          "paid_orders": {
+            "title": "Paid Orders",
+            "type": "integer"
+          },
+          "product_code": {
+            "title": "Product Code",
+            "type": "string"
+          },
+          "product_name": {
+            "title": "Product Name",
+            "type": "string"
+          },
+          "subtotal_vnd": {
+            "title": "Subtotal Vnd",
+            "type": "integer"
+          },
+          "units_sold": {
+            "title": "Units Sold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "product_code",
+          "product_name",
+          "units_sold",
+          "paid_orders",
+          "subtotal_vnd"
+        ],
+        "title": "TopProductDTO",
         "type": "object"
       },
       "TransitionInput": {
@@ -7687,6 +8739,34 @@
           "version"
         ],
         "title": "VariantPatch",
+        "type": "object"
+      },
+      "VoucherReportDTO": {
+        "properties": {
+          "issued": {
+            "title": "Issued",
+            "type": "integer"
+          },
+          "paid_discount_vnd": {
+            "title": "Paid Discount Vnd",
+            "type": "integer"
+          },
+          "release_code": {
+            "title": "Release Code",
+            "type": "string"
+          },
+          "used": {
+            "title": "Used",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "release_code",
+          "issued",
+          "used",
+          "paid_discount_vnd"
+        ],
+        "title": "VoucherReportDTO",
         "type": "object"
       },
       "WalletPage": {
@@ -8973,6 +10053,259 @@
         "summary": "Retry",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/admin/inventory/movements": {
+      "get": {
+        "operationId": "admin_list_movements_api_v1_admin_inventory_movements_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "movement_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[Bb][Dd][Kk]-[0-9]{6,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Movement Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stocktake_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[Pp][Kk][Kk]-[0-9]{6,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stocktake Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sku",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sku"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[Vv][Aa]-[0-9]{6,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Order Code"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "IMPORT",
+                    "ADJUST",
+                    "RESERVE",
+                    "RELEASE",
+                    "CONSUME"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResult_MovementDTO_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin List Movements",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/admin/inventory/stocktakes/{stocktake_id}/review": {
+      "post": {
+        "description": "Admin duy\u1ec7t tr\u1ecdn phi\u1ebfu ho\u1eb7c t\u1eeb ch\u1ed1i k\u00e8m l\u00fd do.",
+        "operationId": "review_stocktake_api_v1_admin_inventory_stocktakes__stocktake_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stocktake_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Stocktake Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewStocktake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StocktakeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Stocktake",
+        "tags": [
+          "inventory"
         ]
       }
     },
@@ -10473,9 +11806,226 @@
         ]
       }
     },
+    "/api/v1/admin/reports/export": {
+      "get": {
+        "operationId": "export_admin_report_api_v1_admin_reports_export_get",
+        "parameters": [
+          {
+            "description": "Ng\u00e0y \u0111\u1ea7u k\u1ef3 theo gi\u1edd Vi\u1ec7t Nam.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ng\u00e0y \u0111\u1ea7u k\u1ef3 theo gi\u1edd Vi\u1ec7t Nam.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Ng\u00e0y k\u1ebft th\u00fac, kh\u00f4ng t\u00ednh ng\u00e0y n\u00e0y.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ng\u00e0y k\u1ebft th\u00fac, kh\u00f4ng t\u00ednh ng\u00e0y n\u00e0y.",
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "month",
+                "year"
+              ],
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payment_mode",
+            "required": false,
+            "schema": {
+              "default": "TEST",
+              "enum": [
+                "TEST",
+                "LIVE"
+              ],
+              "title": "Payment Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "threshold",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Threshold",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "top_n",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Top N",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Export Admin Report",
+        "tags": [
+          "reporting"
+        ]
+      }
+    },
     "/api/v1/admin/reports/summary": {
       "get": {
         "operationId": "admin_report_summary_api_v1_admin_reports_summary_get",
+        "parameters": [
+          {
+            "description": "Ng\u00e0y \u0111\u1ea7u k\u1ef3 theo gi\u1edd Vi\u1ec7t Nam.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ng\u00e0y \u0111\u1ea7u k\u1ef3 theo gi\u1edd Vi\u1ec7t Nam.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Ng\u00e0y k\u1ebft th\u00fac, kh\u00f4ng t\u00ednh ng\u00e0y n\u00e0y.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Ng\u00e0y k\u1ebft th\u00fac, kh\u00f4ng t\u00ednh ng\u00e0y n\u00e0y.",
+              "title": "To"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "default": "month",
+              "enum": [
+                "day",
+                "month",
+                "year"
+              ],
+              "title": "Group By",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "payment_mode",
+            "required": false,
+            "schema": {
+              "default": "TEST",
+              "enum": [
+                "TEST",
+                "LIVE"
+              ],
+              "title": "Payment Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "threshold",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Threshold",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "top_n",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Top N",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -10486,6 +12036,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Admin Report Summary",
@@ -15671,16 +17231,75 @@
     },
     "/api/v1/staff/inventory": {
       "get": {
+        "description": "Keep the original array response for the existing Backoffice inventory panel.",
         "operationId": "staff_list_inventory_api_v1_staff_inventory_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
           {
             "in": "query",
             "name": "q",
             "required": false,
             "schema": {
               "default": "",
+              "maxLength": 200,
               "title": "Q",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stock_status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "OUT_OF_STOCK",
+                    "LOW_STOCK",
+                    "IN_STOCK"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stock Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "threshold",
+            "required": false,
+            "schema": {
+              "default": 3,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Threshold",
+              "type": "integer"
             }
           }
         ],
@@ -15697,7 +17316,15 @@
                 }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Total-Count": {
+                "description": "S\u1ed1 SKU kh\u1edbp b\u1ed9 l\u1ecdc",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -15711,6 +17338,256 @@
           }
         },
         "summary": "Staff List Inventory",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/staff/inventory/stocktakes": {
+      "get": {
+        "description": "Staff xem phi\u1ebfu c\u1ee7a m\u00ecnh. Admin xem to\u00e0n kho.",
+        "operationId": "list_stocktakes_api_v1_staff_inventory_stocktakes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "PENDING",
+                    "APPROVED",
+                    "REJECTED"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stocktake_code",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[Pp][Kk][Kk]-[0-9]{6,19}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stocktake Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResult_StocktakeSummary_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Stocktakes",
+        "tags": [
+          "inventory"
+        ]
+      },
+      "post": {
+        "description": "Ch\u1ec9 Staff \u0111\u01b0\u1ee3c g\u1eedi phi\u1ebfu. Ch\u01b0a thay \u0111\u1ed5i s\u1ed1 l\u01b0\u1ee3ng t\u1ed3n.",
+        "operationId": "submit_stocktake_api_v1_staff_inventory_stocktakes_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-requested-with",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Requested-With"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitStocktake"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StocktakeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Stocktake",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/staff/inventory/stocktakes/{stocktake_id}": {
+      "get": {
+        "operationId": "get_stocktake_api_v1_staff_inventory_stocktakes__stocktake_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stocktake_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Stocktake Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StocktakeDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Stocktake",
+        "tags": [
+          "inventory"
+        ]
+      }
+    },
+    "/api/v1/staff/inventory/{variant_id}/count-preview": {
+      "get": {
+        "operationId": "preview_stock_count_api_v1_staff_inventory__variant_id__count_preview_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "counted_on_hand",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Counted On Hand",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockCountPreviewDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Stock Count",
         "tags": [
           "inventory"
         ]
@@ -15781,6 +17658,72 @@
         "summary": "Staff Report Inventory Issue",
         "tags": [
           "operations"
+        ]
+      }
+    },
+    "/api/v1/staff/inventory/{variant_id}/reservations": {
+      "get": {
+        "operationId": "staff_list_reservations_api_v1_staff_inventory__variant_id__reservations_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "variant_id",
+            "required": true,
+            "schema": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResult_ReservationDTO_"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Staff List Reservations",
+        "tags": [
+          "inventory"
         ]
       }
     },

@@ -225,6 +225,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/inventory/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin List Movements */
+        get: operations["admin_list_movements_api_v1_admin_inventory_movements_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/inventory/stocktakes/{stocktake_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Stocktake
+         * @description Admin duyệt trọn phiếu hoặc từ chối kèm lý do.
+         */
+        post: operations["review_stocktake_api_v1_admin_inventory_stocktakes__stocktake_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/issues": {
         parameters: {
             query?: never;
@@ -544,6 +581,23 @@ export interface paths {
         put?: never;
         /** Create Variant */
         post: operations["create_variant_api_v1_admin_products__id__variants_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reports/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export Admin Report */
+        get: operations["export_admin_report_api_v1_admin_reports_export_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1895,8 +1949,69 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Staff List Inventory */
+        /**
+         * Staff List Inventory
+         * @description Keep the original array response for the existing Backoffice inventory panel.
+         */
         get: operations["staff_list_inventory_api_v1_staff_inventory_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/inventory/stocktakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stocktakes
+         * @description Staff xem phiếu của mình. Admin xem toàn kho.
+         */
+        get: operations["list_stocktakes_api_v1_staff_inventory_stocktakes_get"];
+        put?: never;
+        /**
+         * Submit Stocktake
+         * @description Chỉ Staff được gửi phiếu. Chưa thay đổi số lượng tồn.
+         */
+        post: operations["submit_stocktake_api_v1_staff_inventory_stocktakes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/inventory/stocktakes/{stocktake_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stocktake */
+        get: operations["get_stocktake_api_v1_staff_inventory_stocktakes__stocktake_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/inventory/{variant_id}/count-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview Stock Count */
+        get: operations["preview_stock_count_api_v1_staff_inventory__variant_id__count_preview_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1916,6 +2031,23 @@ export interface paths {
         put?: never;
         /** Staff Report Inventory Issue */
         post: operations["staff_report_inventory_issue_api_v1_staff_inventory__variant_id__issues_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/inventory/{variant_id}/reservations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff List Reservations */
+        get: operations["staff_list_reservations_api_v1_staff_inventory__variant_id__reservations_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2318,16 +2450,56 @@ export interface components {
             active_products: number;
             /** Active Voucher Releases */
             active_voucher_releases: number;
+            /**
+             * As Of
+             * Format: date-time
+             */
+            as_of: string;
+            /** Cancellation Rate Pct */
+            cancellation_rate_pct: number | null;
+            /** Cancelled Orders */
+            cancelled_orders: number;
             /** Customer Count */
             customer_count: number;
+            /** Discount Vnd */
+            discount_vnd: number;
+            filters: components["schemas"]["ReportQuery"];
             /** Issued Vouchers */
             issued_vouchers: number;
+            /** Low Stock Items */
+            low_stock_items: components["schemas"]["StockAvailabilityDTO"][];
+            /** Low Stock Skus */
+            low_stock_skus: number;
             /** Open Issues */
             open_issues: number;
+            /** Orders By Status */
+            orders_by_status: {
+                [key: string]: number;
+            };
+            /** Out Of Stock Skus */
+            out_of_stock_skus: number;
+            /** Paid Orders */
+            paid_orders: number;
             /** Paid Revenue Vnd */
             paid_revenue_vnd: number;
+            /** Paid Voucher Discount Vnd */
+            paid_voucher_discount_vnd: number;
+            /** Revenue By Method */
+            revenue_by_method: components["schemas"]["RevenueDTO"][];
+            /** Revenue Series */
+            revenue_series: components["schemas"]["RevenueBucketDTO"][];
+            /** Shipping Vnd */
+            shipping_vnd: number;
             /** Staff Count */
             staff_count: number;
+            /** Staff Performance */
+            staff_performance: components["schemas"]["StaffPerformanceDTO"][];
+            /** Subtotal Vnd */
+            subtotal_vnd: number;
+            /** Timezone */
+            timezone: string;
+            /** Top Products */
+            top_products: components["schemas"]["TopProductDTO"][];
             /** Total Brands */
             total_brands: number;
             /** Total Categories */
@@ -2342,6 +2514,10 @@ export interface components {
             total_reserved: number;
             /** Total Variants */
             total_variants: number;
+            /** Used Vouchers */
+            used_vouchers: number;
+            /** Voucher Performance */
+            voucher_performance: components["schemas"]["VoucherReportDTO"][];
         };
         /** AdminVariant */
         AdminVariant: {
@@ -3390,6 +3566,39 @@ export interface components {
             /** Variant Id */
             variant_id: string;
         };
+        /** MovementDTO */
+        MovementDTO: {
+            /** Actor Name */
+            actor_name: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Delta On Hand */
+            delta_on_hand: number;
+            /** Delta Reserved */
+            delta_reserved: number;
+            /** Employee Code */
+            employee_code: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "IMPORT" | "ADJUST" | "RESERVE" | "RELEASE" | "CONSUME";
+            /** Movement Code */
+            movement_code: string;
+            /** Order Code */
+            order_code: string | null;
+            /** Reason */
+            reason: string;
+            /** Sku */
+            sku: string;
+            /** Stocktake Code */
+            stocktake_code: string | null;
+            /** Variant Id */
+            variant_id: string;
+        };
         /** NotificationDTO */
         NotificationDTO: {
             /** Body */
@@ -3575,6 +3784,39 @@ export interface components {
         OtpRequest: {
             /** Otp Code */
             otp_code: string;
+        };
+        /** PageResult */
+        PageResult_MovementDTO_: {
+            /** Items */
+            items: components["schemas"]["MovementDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** PageResult */
+        PageResult_ReservationDTO_: {
+            /** Items */
+            items: components["schemas"]["ReservationDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** PageResult */
+        PageResult_StocktakeSummary_: {
+            /** Items */
+            items: components["schemas"]["StocktakeSummary"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
         /** Page[AttemptDTO] */
         Page_AttemptDTO_: {
@@ -4199,6 +4441,65 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ReportQuery */
+        ReportQuery: {
+            /**
+             * From
+             * @description Ngày đầu kỳ theo giờ Việt Nam.
+             */
+            from?: string | null;
+            /**
+             * Group By
+             * @default month
+             * @enum {string}
+             */
+            group_by: "day" | "month" | "year";
+            /**
+             * Payment Mode
+             * @default TEST
+             * @enum {string}
+             */
+            payment_mode: "TEST" | "LIVE";
+            /**
+             * Threshold
+             * @default 3
+             */
+            threshold: number;
+            /**
+             * To
+             * @description Ngày kết thúc, không tính ngày này.
+             */
+            to?: string | null;
+            /**
+             * Top N
+             * @default 10
+             */
+            top_n: number;
+        };
+        /** ReservationDTO */
+        ReservationDTO: {
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Order Code */
+            order_code: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Reserved At
+             * Format: date-time
+             */
+            reserved_at: string;
+            /** Sku */
+            sku: string;
+        };
         /** ResetPasswordRequest */
         ResetPasswordRequest: {
             /** Confirm Password */
@@ -4232,6 +4533,51 @@ export interface components {
             };
             /** Version */
             version: number;
+        };
+        /** RevenueBucketDTO */
+        RevenueBucketDTO: {
+            /** Discount Vnd */
+            discount_vnd: number;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "STRIPE" | "COD";
+            /** Paid Orders */
+            paid_orders: number;
+            /** Paid Revenue Vnd */
+            paid_revenue_vnd: number;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /** Shipping Vnd */
+            shipping_vnd: number;
+            /** Subtotal Vnd */
+            subtotal_vnd: number;
+        };
+        /** RevenueDTO */
+        RevenueDTO: {
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "STRIPE" | "COD";
+            /** Paid Orders */
+            paid_orders: number;
+            /** Paid Revenue Vnd */
+            paid_revenue_vnd: number;
+        };
+        /** ReviewStocktake */
+        ReviewStocktake: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "REJECT";
+            /** Note */
+            note?: string | null;
         };
         /** Revision */
         Revision: {
@@ -4463,14 +4809,187 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** StaffPerformanceDTO */
+        StaffPerformanceDTO: {
+            /** Cancelled */
+            cancelled: number;
+            /** Completed */
+            completed: number;
+            /** Employee Code */
+            employee_code: string;
+        };
         /** StockAdjustmentRequest */
         StockAdjustmentRequest: {
+            /** Counted On Hand */
+            counted_on_hand?: number | null;
             /** Delta On Hand */
             delta_on_hand: number;
+            /** Expected Version */
+            expected_version?: number | null;
             /** Idempotency Key */
             idempotency_key: string;
             /** Reason */
             reason: string;
+        };
+        /** StockAvailabilityDTO */
+        StockAvailabilityDTO: {
+            /** Available */
+            available: number;
+            /** Product Code */
+            product_code: string;
+            /** Product Name */
+            product_name: string;
+            /** Sku */
+            sku: string;
+        };
+        /** StockCountPreviewDTO */
+        StockCountPreviewDTO: {
+            /** Can Adjust */
+            can_adjust: boolean;
+            /** Counted On Hand */
+            counted_on_hand: number;
+            /** Delta On Hand */
+            delta_on_hand: number;
+            /** Expected Version */
+            expected_version: number;
+            /** On Hand */
+            on_hand: number;
+            /** Reserved */
+            reserved: number;
+            /** Variant Id */
+            variant_id: string;
+        };
+        /** StocktakeCount */
+        StocktakeCount: {
+            /** Counted On Hand */
+            counted_on_hand: number;
+            /** Expected Version */
+            expected_version: number;
+            /** Variant Id */
+            variant_id: string;
+        };
+        /** StocktakeDetail */
+        StocktakeDetail: {
+            /** Changed Count */
+            changed_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Items */
+            items: components["schemas"]["StocktakeLine"][];
+            /** Reason */
+            reason: string;
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewer Code */
+            reviewer_code: string | null;
+            /** Reviewer Name */
+            reviewer_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Stocktake Code */
+            stocktake_code: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Submitter Code */
+            submitter_code: string;
+            /** Submitter Name */
+            submitter_name: string;
+        };
+        /** StocktakeLine */
+        StocktakeLine: {
+            /** Counted On Hand */
+            counted_on_hand: number;
+            /** Delta On Hand */
+            delta_on_hand: number;
+            /** Expected Version */
+            expected_version: number;
+            /** Movement Code */
+            movement_code: string | null;
+            /** On Hand */
+            on_hand: number;
+            /** Product Name */
+            product_name: string;
+            /** Reserved */
+            reserved: number;
+            /** Sku */
+            sku: string;
+            /** Stale */
+            stale: boolean;
+            /** Variant Id */
+            variant_id: string;
+        };
+        /** StocktakeSummary */
+        StocktakeSummary: {
+            /** Changed Count */
+            changed_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Reason */
+            reason: string;
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewer Code */
+            reviewer_code: string | null;
+            /** Reviewer Name */
+            reviewer_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Stocktake Code */
+            stocktake_code: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Submitter Code */
+            submitter_code: string;
+            /** Submitter Name */
+            submitter_name: string;
+        };
+        /** SubmitStocktake */
+        SubmitStocktake: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["StocktakeCount"][];
+            /** Reason */
+            reason: string;
+        };
+        /** TopProductDTO */
+        TopProductDTO: {
+            /** Paid Orders */
+            paid_orders: number;
+            /** Product Code */
+            product_code: string;
+            /** Product Name */
+            product_name: string;
+            /** Subtotal Vnd */
+            subtotal_vnd: number;
+            /** Units Sold */
+            units_sold: number;
         };
         /** TransitionInput */
         TransitionInput: {
@@ -4658,6 +5177,17 @@ export interface components {
             status?: ("ACTIVE" | "HIDDEN" | "DISCONTINUED") | null;
             /** Version */
             version: number;
+        };
+        /** VoucherReportDTO */
+        VoucherReportDTO: {
+            /** Issued */
+            issued: number;
+            /** Paid Discount Vnd */
+            paid_discount_vnd: number;
+            /** Release Code */
+            release_code: string;
+            /** Used */
+            used: number;
         };
         /** WalletPage */
         WalletPage: {
@@ -5275,6 +5805,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeliveryDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_list_movements_api_v1_admin_inventory_movements_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                movement_code?: string | null;
+                stocktake_code?: string | null;
+                sku?: string | null;
+                order_code?: string | null;
+                kind?: ("IMPORT" | "ADJUST" | "RESERVE" | "RELEASE" | "CONSUME") | null;
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResult_MovementDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_stocktake_api_v1_admin_inventory_stocktakes__stocktake_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                stocktake_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewStocktake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeDetail"];
                 };
             };
             /** @description Validation Error */
@@ -6043,9 +6649,56 @@ export interface operations {
             };
         };
     };
+    export_admin_report_api_v1_admin_reports_export_get: {
+        parameters: {
+            query?: {
+                /** @description Ngày đầu kỳ theo giờ Việt Nam. */
+                from?: string | null;
+                /** @description Ngày kết thúc, không tính ngày này. */
+                to?: string | null;
+                group_by?: "day" | "month" | "year";
+                payment_mode?: "TEST" | "LIVE";
+                threshold?: number;
+                top_n?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     admin_report_summary_api_v1_admin_reports_summary_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Ngày đầu kỳ theo giờ Việt Nam. */
+                from?: string | null;
+                /** @description Ngày kết thúc, không tính ngày này. */
+                to?: string | null;
+                group_by?: "day" | "month" | "year";
+                payment_mode?: "TEST" | "LIVE";
+                threshold?: number;
+                top_n?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6059,6 +6712,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminSummaryDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -8992,7 +9654,47 @@ export interface operations {
     staff_list_inventory_api_v1_staff_inventory_get: {
         parameters: {
             query?: {
+                page?: number;
+                page_size?: number;
                 q?: string;
+                stock_status?: ("OUT_OF_STOCK" | "LOW_STOCK" | "IN_STOCK") | null;
+                threshold?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    /** @description Số SKU khớp bộ lọc */
+                    "X-Total-Count"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffInventoryDTO"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stocktakes_api_v1_staff_inventory_stocktakes_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: ("PENDING" | "APPROVED" | "REJECTED") | null;
+                stocktake_code?: string | null;
             };
             header?: never;
             path?: never;
@@ -9006,7 +9708,106 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["StaffInventoryDTO"][];
+                    "application/json": components["schemas"]["PageResult_StocktakeSummary_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_stocktake_api_v1_staff_inventory_stocktakes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitStocktake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stocktake_api_v1_staff_inventory_stocktakes__stocktake_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stocktake_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_stock_count_api_v1_staff_inventory__variant_id__count_preview_get: {
+        parameters: {
+            query: {
+                counted_on_hand: number;
+            };
+            header?: never;
+            path: {
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockCountPreviewDTO"];
                 };
             };
             /** @description Validation Error */
@@ -9044,6 +9845,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IssueDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    staff_list_reservations_api_v1_staff_inventory__variant_id__reservations_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResult_ReservationDTO_"];
                 };
             };
             /** @description Validation Error */

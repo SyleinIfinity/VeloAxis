@@ -1,6 +1,6 @@
 # VeloAxis — System Architecture
 
-**Phiên bản 0.6 (ERD v7)** · Thiết kế và triển khai đồng bộ theo [phạm vi](../requirements/project-scope.md), [ranh giới module](module-boundaries.md) và [ma trận quyền API](api-permissions.md). Trạng thái nghiệm thu từng phần xem [báo cáo nhiệm vụ](../team/report/README.md).
+**Mô hình ERD v9** · Thiết kế và triển khai đồng bộ theo [phạm vi](../requirements/project-scope.md), [ranh giới module](module-boundaries.md) và [ma trận quyền API](api-permissions.md). Trạng thái nghiệm thu từng phần xem [báo cáo nhiệm vụ](../team/report/README.md).
 
 ## 1. Kiến trúc
 
@@ -85,7 +85,7 @@ veloaxis/
 └── README.md
 ```
 
-FastAPI trong `backend/` quản lý dữ liệu theo [ERD v7](erd-v7/ERD-v7.md). Storefront và Backoffice nằm trong `frontend/apps/`. Mỗi thành phần triển khai có cấu hình và kiểm thử riêng, giao tiếp qua hợp đồng có phiên bản. Cấu hình AI nằm ở `infrastructure/cloud-run/ai/`. Giao diện chatbot tích hợp trong hai ứng dụng web.
+FastAPI trong `backend/` quản lý dữ liệu theo [ERD v9](erd-v9/ERD-v9.md). Storefront và Backoffice nằm trong `frontend/apps/`. Mỗi thành phần triển khai có cấu hình và kiểm thử riêng, giao tiếp qua hợp đồng có phiên bản. Cấu hình AI nằm ở `infrastructure/cloud-run/ai/`. Giao diện chatbot tích hợp trong hai ứng dụng web.
 
 ## 4. Sở hữu dữ liệu và luồng
 

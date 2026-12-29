@@ -1,19 +1,20 @@
 # API Design
 
-Đối chiếu [ma trận API và quyền](api-permissions.md) (111 thao tác FastAPI: 109 OpenAPI + 2 route ẩn) và [ranh giới module](module-boundaries.md) để xem toàn bộ route thực tế. Các bảng đặc tả bên dưới có cả API dự kiến.
+Đối chiếu [ma trận API và quyền](api-permissions.md) và [ranh giới module](module-boundaries.md) để xem toàn bộ route thực tế. Các bảng đặc tả bên dưới có cả API dự kiến.
 
 Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → generated TypeScript client. Không sửa client generated. JSON Schema riêng cho commands/events liên dịch vụ; version v1. P1 thêm endpoint sau khi scope duyệt.
 
-Đối chiếu [giao diện Admin](../design/admin-design.md#6-phạm-vi-demo-và-nghiệm-thu) khi tích hợp. `/admin/products/new` là đường dẫn React, thao tác tạo nháp dùng `POST /api/v1/admin/products`. Tìm đơn theo mã, lọc theo thanh toán, biểu đồ theo thời gian và cảnh báo tồn được mô phỏng trong nhiệm vụ UI. Các tham số và trường dữ liệu bổ sung còn chờ thống nhất.
+Đối chiếu [giao diện Admin](../design/admin-design.md#6-phạm-vi-demo-và-nghiệm-thu) khi tích hợp. `/admin/products/new` là đường dẫn React, thao tác tạo nháp dùng `POST /api/v1/admin/products`. Tìm đơn theo mã, lọc theo thanh toán, biểu đồ theo thời gian và cảnh báo tồn được mô phỏng trong nhiệm vụ UI. Khi nối dashboard, xem [quy ước báo cáo](#quy-ước-báo-cáo) cho các tham số và trường dữ liệu đã có ở backend.
 
 ## Trạng thái triển khai
 
-Toàn bộ **111 thao tác API** (**109 đường dẫn OpenAPI** + `POST /internal/v1/payment-events` xác thực OIDC service account + `POST /api/v1/auth/staff/activate` tương thích ngược) đã được triển khai trên FastAPI (`app/main.py`) đồng bộ schema **ERD v7 (42 bảng · 464 cột · 83 FK)** và xuất hợp đồng sang `contracts/openapi/openapi.json` + `frontend/packages/api-client/generated/schema.ts`:
+FastAPI (`app/main.py`) có **145 thao tác API**. Trong đó, **143 thao tác OpenAPI** được xuất sang `contracts/openapi/openapi.json` và `frontend/packages/api-client/generated/schema.ts`. Hai thao tác ẩn gồm `POST /internal/v1/payment-events` xác thực dịch vụ bằng OIDC và `POST /api/v1/auth/staff/activate` để tương thích ngược. Mã nguồn sử dụng [ERD v9](erd-v9/ERD-v9.md) tại `0014_inventory_stocktakes`.
+
 - **Tách hoàn toàn xác thực Khách hàng (`A01–A04`) & Nội bộ (`G01–G05`):**
   - Khách hàng: `/api/v1/auth/*` (đăng nhập, đăng ký OTP, Google/Facebook OAuth, quên/đặt lại mật khẩu) + `/api/v1/me` (trả `UserMe` với `customer_code KH-`, `role: "CUSTOMER"`), dùng cookie `veloaxis_session`.
   - Nội bộ (Staff/Admin): `/api/v1/internal/auth/login`, `/api/v1/internal/auth/logout`, `/api/v1/internal/auth/staff/activate`, `/api/v1/internal/auth/password/forgot`, `/api/v1/internal/auth/password/reset`, `/api/v1/internal/me` (trả `InternalMe` với `employee_code NV-/QT-`, `role: "STAFF" | "ADMIN"`), `/api/v1/internal/me/password`, dùng cookie tách biệt `veloaxis_internal_session`.
   - Phiên nội bộ không thể gọi API đặt hàng/voucher khách hàng (`401`); phiên khách hàng không thể gọi API `/staff/*` hay `/admin/*` (`401`); cùng một trình duyệt có thể đăng nhập đồng thời hai phiên độc lập.
-- **Mã nghiệp vụ trả về trên DTO:** `UserMe.customer_code` (`KH-`), `InternalMe.employee_code` / `StaffDTO.employee_code` (`NV-` / `QT-`), `CategoryDTO.category_code` (`DM-`), `BrandDTO.brand_code` (`TH-`), `ProductSummaryDTO/DetailDTO.product_code` (`SP-`), `PublicVariantDTO.barcode`, `OrderDTO.number` (`VA-`), `PaymentAttemptDTO.transaction_code` (`GD-`), `VoucherProgramDTO.program_code` (`KM-`), `VoucherReleaseDTO.release_code` (`PH-`) & `promo_code`, `UserVoucherDTO.voucher_code` (`VX-`), `IssueDTO.issue_code` (`YC-`), `InventoryDTO.movement_code` (`BDK-`).
+- **Mã nghiệp vụ trả về trên DTO:** `UserMe.customer_code` (`KH-`), `InternalMe.employee_code` / `StaffDTO.employee_code` (`NV-` / `QT-`), `CategoryDTO.category_code` (`DM-`), `BrandDTO.brand_code` (`TH-`), `ProductSummaryDTO/DetailDTO.product_code` (`SP-`), `PublicVariantDTO.barcode`, `OrderDTO.number` (`VA-`), `PaymentAttemptDTO.transaction_code` (`GD-`), `VoucherProgramDTO.program_code` (`KM-`), `VoucherReleaseDTO.release_code` (`PH-`) & `promo_code`, `UserVoucherDTO.voucher_code` (`VX-`), `IssueDTO.issue_code` (`YC-`), `InventoryAdjustmentDTO.movement_code` (`BDK-`).
 - **Sổ địa chỉ (`A05`):** `AddressInput` và `AddressDTO` hỗ trợ `recipient_name` và `recipient_phone` để đặt hàng cho người thân.
 - **Nhật ký hệ thống (`F05`):** `AuditLogDTO` phân tách rõ `actor_type` (`CUSTOMER | INTERNAL | SYSTEM`), `customer_id`, `internal_account_id`, `actor_role`, `request_id`.
 
@@ -99,8 +100,30 @@ Các thao tác địa chỉ và yêu thích ở trên chỉ dành cho Customer. 
 | GET /staff/orders, GET /staff/orders/{id} | Staff | Chỉ đơn được giao, dữ liệu giao hàng cần thiết, trạng thái thu, không trả chi tiết giao dịch |
 | POST /staff/orders/{id}/transitions | Staff | to_status, version, reason → bước hợp lệ, kiểm tra lại phân công |
 | POST /staff/orders/{id}/issues | Staff | reason → ghi yêu cầu hỗ trợ cho Admin |
-| GET /staff/inventory, POST /staff/inventory/{variant_id}/issues | Staff | Tra SKU và số tồn, báo chênh lệch kèm lý do, không cập nhật tồn |
 | PATCH /admin/orders/{id}/assignment | Admin | staff_id hoặc null, version → phân công lại và ghi lịch sử |
+
+### Kho và kiểm kê
+
+| Phương thức và đường dẫn | Quyền | Cách sử dụng |
+|---|---|---|
+| GET /staff/inventory | Staff, Admin | `q` tìm tên, mã mẫu, SKU hoặc mã vạch. `stock_status=OUT_OF_STOCK` là 0 khả dụng, `LOW_STOCK` từ 1 đến `threshold` (mặc định 3), `IN_STOCK` lớn hơn 0. Sắp theo SKU. Giữ mảng cũ cho Backoffice, tổng trong header `X-Total-Count`. `page=1`, riêng danh sách này mặc định `page_size=100`. |
+| GET /staff/inventory/{variant_id}/reservations | Staff, Admin | Phân trang các dòng RESERVED kèm mã đơn, SKU, số lượng, lúc giữ và hạn. Staff chỉ thấy đơn được giao nên tổng các dòng có thể nhỏ hơn số đang giữ toàn kho. |
+| GET /staff/inventory/{variant_id}/count-preview | Staff, Admin | Nhập `counted_on_hand` để xem tồn thực, lượng giữ, chênh lệch, `expected_version` và `can_adjust`. Chưa ghi sổ. |
+| POST /staff/inventory/stocktakes | Staff | Gửi `reason` (3–200 ký tự), `idempotency_key` (8–120) và `items` gồm 1–100 dòng `{variant_id, expected_version, counted_on_hand}`, mỗi SKU một lần. Trả chi tiết phiếu `PENDING`, chưa thay đổi tồn. |
+| GET /staff/inventory/stocktakes | Staff, Admin | Staff chỉ xem phiếu đã lập. Admin xem toàn kho. Lọc `stocktake_code=PKK-000001`, `status=PENDING`, `APPROVED` hoặc `REJECTED`. Phân trang `page` và `page_size` (mặc định 20, tối đa 100). |
+| GET /staff/inventory/stocktakes/{stocktake_id} | Staff, Admin | Phạm vi như danh sách. Dùng UUID của phiếu. Trả tồn lúc gửi, số đếm, lượng giữ, chênh lệch, cờ `stale` và `movement_code` của từng dòng. Phiếu ngoài phạm vi trả 404. |
+| POST /admin/inventory/stocktakes/{stocktake_id}/review | Admin | `decision` nhận `APPROVE` hoặc `REJECT`. `note` dài 3–200 ký tự, bắt buộc khi từ chối. Người lập không được xử lý. Trả chi tiết kèm quyết định và người xử lý. |
+| POST /staff/inventory/{variant_id}/issues | Staff, Admin | Báo chênh lệch kèm lý do cho Admin. Xử lý yêu cầu không tự đổi tồn. |
+| POST /admin/variants/{id}/stock-adjustments | Admin | Gửi `delta_on_hand`, `reason`, `idempotency_key`. Khi kiểm kê, gửi cả `counted_on_hand` và `expected_version` từ bước xem trước. |
+| GET /admin/inventory/movements | Admin | Phân trang theo thời gian và ID giảm dần. Lọc `movement_code=BDK-000001`, `stocktake_code=PKK-000001`, `sku`, `order_code=VA-020261`, `kind` và khoảng `[from,to)` dạng ISO 8601 có múi giờ. Trả thay đổi tồn thực, lượng giữ, lý do và nhân sự nếu có. |
+
+**Điều chỉnh trực tiếp.** Backend khóa SKU, kiểm tra phiên bản và tính lại chênh lệch. Số đếm phải khớp tồn thực cộng phần điều chỉnh và không được thấp hơn lượng giữ. Chênh lệch bằng 0 không cần ghi sổ. Gửi lại cùng khóa và nội dung cho cùng SKU trả mã biến động đã tạo cùng số dư hiện tại. Đổi nội dung, sai phiên bản hoặc thiếu hàng trả 409. Tải lại trước khi lập yêu cầu mới.
+
+**Phiếu kiểm kê.** Cùng người lập, khóa và nội dung trả về phiếu đã tạo. Admin duyệt trọn phiếu trong một giao dịch. Cập nhật số tồn theo chênh lệch từng SKU, giữ nguyên số đang giữ, mỗi dòng lệch sinh một biến động. `REJECTED` giữ nguyên tồn. Lặp đúng quyết định, người duyệt và ghi chú trả về kết quả hiện tại. Sửa nội dung khi dùng lại khóa hoặc xử lý khác quyết định đã chốt trả 409.
+
+Nếu số liệu thay đổi trước lúc gửi hoặc duyệt, HTTP 409 `STOCKTAKE_STALE` kèm `details.variant_ids` chỉ ra SKU phải đếm lại. Phiếu đã gửi tiếp tục ở `PENDING`. Admin từ chối kèm lý do để Staff lập phiếu mới. Số đếm thấp hơn lượng đang giữ cần báo chênh lệch. Không tự cập nhật phiên bản rồi gửi lại.
+
+**Hoàn hàng.** Từ `0013_order_settlement`, module đơn hàng lưu biên nhận hàng hoàn bằng sự kiện `RETURN_RECEIVED` trong `order_status_history`. Chỉ nhập lại số lượng đạt kiểm tra. Giao thất bại hoặc giao lại chưa làm tăng tồn.
 
 ### Voucher
 
@@ -219,9 +242,20 @@ Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lạ
 | POST /admin/chat | Admin | Cùng schema, scope ADMIN |
 | GET /admin/chat/sessions/{id} | Admin owner | Hội thoại ADMIN |
 | DELETE /admin/chat/sessions/{id} | Admin owner | Archive |
-| GET /admin/reports/summary | Admin | from,to → số mẫu/SKU/tồn/đơn/tổng thu theo kỳ |
+| GET /admin/reports/summary | Admin | Tổng quan, đơn theo trạng thái, thu theo kỳ và phương thức, sản phẩm bán chạy, hiệu quả voucher và kết quả xử lý đơn của nhân viên |
+| GET /admin/reports/export | Admin | CSV UTF-8 có BOM, dùng cùng bộ lọc và DTO tổng hợp như màn hình |
 
 ChatResponse = {session_id,reply,products[],stats?,sources[],queried_at,warning?}; thẻ/bảng do backend dựng; không nhận role, tool hoặc raw SQL từ client. Session guest cookie riêng; API không tự chuyển scope.
+
+### Quy ước báo cáo
+
+- Ví dụ `GET /api/v1/admin/reports/summary?from=2026-12-01&to=2027-01-01&group_by=day&payment_mode=TEST` lấy tháng 12 theo `Asia/Ho_Chi_Minh`. Khoảng ngày gồm `from` và dừng trước `to`. Bỏ cả hai để lấy toàn kỳ. Thiếu một mốc, sai định dạng `YYYY-MM-DD` hoặc kỳ rỗng trả 422. `group_by` nhận `day`, `month` (mặc định) hoặc `year`. Kỳ không có khoản thu không sinh dòng biểu đồ.
+- `total_orders` đếm đơn tạo trong kỳ, phân theo trạng thái hiện tại. Tỷ lệ hủy bằng số đơn CANCELLED chia cho tất cả đơn tạo trong kỳ, nhân 100 và làm tròn hai chữ số. Mẫu số bằng 0 trả `null`. EXPIRED không tính là hủy.
+- `paid_revenue_vnd` cộng `paid_amount` theo `payments.paid_at`. Chỉ lấy giao dịch `settled_payment_id` của đúng đơn, đã ghi thời điểm thu trên đơn, trạng thái `SUCCEEDED`, không chờ đối soát, đúng phương thức, môi trường, chế độ và đủ tiền VND. Tách `payment_mode=TEST` (mặc định) và `LIVE`. Tiền hàng trước giảm trừ giảm giá rồi cộng phí giao phải khớp tổng thu. COD chỉ được tính sau khi Admin xác nhận thu đủ tiền và hệ thống ghi khoản thu vào D01. Giao dịch đã chuyển sang `REFUNDED` bị loại khỏi tổng.
+- `top_products` cộng số lượng trên các dòng đơn có khoản thu hợp lệ trong kỳ, gộp theo mẫu. Giá trị dòng dùng giá lúc đặt. Mỗi đơn chỉ tính một lần cho một mẫu dù mua nhiều SKU.
+- Voucher tính riêng lượt cấp theo `issued_at`, lượt USED theo `used_at`, tiền giảm thực tế theo khoản thu trong kỳ có lượt USED khớp tiền giảm trên đơn. Các con số có thể thuộc các nhóm đơn khác nhau. `payment_mode` chỉ lọc chỉ số dùng khoản thu.
+- `staff_performance` quy mỗi đơn có sự kiện COMPLETED hoặc CANCELLED trong kỳ cho người nhận phân công gần nhất tại thời điểm sự kiện cuối đó. Bỏ qua đơn không có người phụ trách. `top_n` giới hạn từng bảng xếp hạng sản phẩm, đợt voucher và nhân viên (mặc định 10, tối đa 100), không giới hạn tổng.
+- Danh mục, thương hiệu, mẫu, SKU, tồn, đợt đang mở, nhân viên, khách và yêu cầu đang mở lấy tại thời điểm truy vấn `as_of`. `threshold` dùng cùng định nghĩa sắp hết với kho. `low_stock_skus` đếm toàn bộ SKU sắp hết, `low_stock_items` liệt kê tối đa `top_n` SKU có ít hàng nhất, loại SKU đã hết. Mỗi lần xuất CSV đọc lại dữ liệu hiện tại.
 
 ## 6. Service contracts
 

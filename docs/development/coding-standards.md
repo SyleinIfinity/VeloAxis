@@ -1,15 +1,15 @@
 # Coding Standards
 
-Quy chuẩn áp dụng thống nhất cho toàn monorepo VeloAxis (FastAPI Modular Monolith + Split Storefront/Backoffice theo [ADR-0008](../adr/0008-storefront-and-backoffice.md) + ERD v7 42 bảng). Các quy tắc kiến trúc quan trọng được kiểm tra tự động qua `ruff`, `eslint`, `tsc --noEmit` và [test_architecture_rules.py](../../backend/tests/unit/test_architecture_rules.py).
+Quy chuẩn áp dụng thống nhất cho toàn monorepo VeloAxis (FastAPI Modular Monolith + Split Storefront/Backoffice theo [ADR-0008](../adr/0008-storefront-and-backoffice.md) + ERD v9 46 bảng). Các quy tắc kiến trúc quan trọng được kiểm tra tự động qua `ruff`, `eslint`, `tsc --noEmit` và [test_architecture_rules.py](../../backend/tests/unit/test_architecture_rules.py).
 
 ## 1. Quy tắc chung
 
-- `docs/requirements/` xác định nghiệp vụ; `docs/architecture/` (gồm [module-boundaries.md](../architecture/module-boundaries.md), [api-permissions.md](../architecture/api-permissions.md), [erd-v7/ERD-v7.md](../architecture/erd-v7/ERD-v7.md)) xác định ranh giới và contract. Nếu mâu thuẫn, báo nhóm trưởng; không tự đổi schema, trạng thái hoặc phạm vi.
+- `docs/requirements/` xác định nghiệp vụ; `docs/architecture/` (gồm [module-boundaries.md](../architecture/module-boundaries.md), [api-permissions.md](../architecture/api-permissions.md), [erd-v9/ERD-v9.md](../architecture/erd-v9/ERD-v9.md)) xác định ranh giới và contract. Nếu mâu thuẫn, báo nhóm trưởng; không tự đổi schema, trạng thái hoặc phạm vi.
 - Mỗi thay đổi giải quyết đúng phạm vi nhiệm vụ, ưu tiên P0; không tự cài thêm framework, linter hoặc dependency ngoài phạm vi đã khóa trong `uv.lock` và `package-lock.json`.
 - Code, định danh bảng/cột và API viết tiếng Anh có nghĩa; nội dung giao diện người dùng (UI) và thông báo lỗi nghiệp vụ bằng tiếng Việt; tiền tệ là số nguyên `VND`. Không lặp logic `pricing`, `inventory`, `payments`, `vouchers` hay `reporting`.
 - Không commit secret, `.env`, dữ liệu thật, DB dump, file generated tạm, `node_modules`, `.venv`, `.local_media` hay `test-results`. Luôn commit lockfile, Alembic migration, và contract sinh từ `make contracts`.
 
-### Quy ước mã nghiệp vụ (Business Codes — ERD v7)
+### Quy ước mã nghiệp vụ (Business Codes — ERD v9)
 
 | Thực thể | Tiền tố | Quy ước |
 |---|---|---|
@@ -18,6 +18,7 @@ Quy chuẩn áp dụng thống nhất cho toàn monorepo VeloAxis (FastAPI Modul
 | Biến thể SKU / Mã vạch | SKU / `barcode` | `sku` bắt buộc duy nhất; `barcode` tùy chọn duy nhất |
 | Đơn hàng / Giao dịch / Yêu cầu | `VA-` / `GD-` / `YC-` | Dùng cho tra cứu vận hành và đối soát |
 | Chương trình / Đợt / Voucher ví | `KM-` / `PH-` / `VX-` | `VX-` sinh ngẫu nhiên có kiểm trùng |
+| Phiếu kiểm kê | `PKK-` | Dùng `seq_stocktake_code`, ít nhất 6 chữ số. Giữ UUID nội bộ riêng. |
 | Biến động kho / Hội thoại hỗ trợ | `BDK-` / `TV-` | Định dạng chuẩn từ mã/sequence |
 
 ## 2. Backend (`backend/` & `functions/`)
@@ -28,7 +29,7 @@ Quy chuẩn áp dụng thống nhất cho toàn monorepo VeloAxis (FastAPI Modul
 | `schemas.py` | Pydantic request/response, validation và chuẩn hóa dữ liệu |
 | `service.py` | Business rules, kiểm tra quyền trên bản ghi, quản lý transaction (`commit`/`rollback`), phối hợp public service module khác |
 | `repository.py` | Truy vấn SQLAlchemy thuần; **tuyệt đối không gọi `.commit()`** |
-| `models.py` | Ánh xạ ORM khớp ERD v7 và Alembic; không tự tạo bảng lúc khởi động |
+| `models.py` | Ánh xạ ORM khớp ERD v9 và Alembic; không tự tạo bảng lúc khởi động |
 | `state_machine.py` | Quy tắc chuyển trạng thái và điều kiện hủy đơn an toàn |
 | `integrations/` | Giao tiếp dịch vụ ngoài (`oauth`, `gcs`, `mail`, `stripe`, `ollama`, `locations`); kiểm tra HTTPS origin |
 | `jobs/` | Tác vụ nền ngoài vòng đời HTTP (`outbox_dispatcher`, `order_expiry`) |

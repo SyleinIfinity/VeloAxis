@@ -1,4 +1,4 @@
-"""Alembic metadata registry covering ERD v7 plus the approved Task 05 inbox (43 tables)."""
+"""Alembic metadata registry for all VeloAxis domains."""
 
 from app.db.base import Base
 from app.modules.audit import models as audit_models  # noqa: F401

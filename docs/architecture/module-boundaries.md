@@ -1,16 +1,16 @@
 # Phân chia module và ranh giới kiến trúc VeloAxis
 
-FastAPI tổ chức theo từng module nghiệp vụ và dùng chung [ERD v7](erd-v7/ERD-v7.md) với 42 bảng. Storefront và Backoffice gọi cùng API theo [ADR-0008](../adr/0008-storefront-and-backoffice.md).
+FastAPI tổ chức theo từng module nghiệp vụ và dùng chung [ERD v9](erd-v9/ERD-v9.md) với 46 bảng. Storefront và Backoffice gọi cùng API theo [ADR-0008](../adr/0008-storefront-and-backoffice.md).
 
 ## 1. Kiến trúc Backend (Modular Monolith)
 
-Giữ một FastAPI, một PostgreSQL và một chuỗi Alembic (`0006` → `0011_erd_v7` → `0012_customer_notifications`, mở rộng inbox Task 05 đã được người dùng cho phép). Mỗi bảng nghiệp vụ có đúng một module sở hữu thao tác ghi. Module khác gọi qua public service và dùng chung SQLAlchemy `Session` khi nằm trong cùng giao dịch. Không import router của module bên cạnh.
+Giữ một FastAPI, một PostgreSQL và một chuỗi Alembic (`0006` → … → `0011_erd_v7` → `0012_customer_notifications` → `0013_order_settlement` → `0014_inventory_stocktakes`). Mỗi bảng nghiệp vụ có đúng một module sở hữu thao tác ghi. Module khác gọi qua public service và dùng chung SQLAlchemy `Session` khi nằm trong cùng giao dịch. Không import router của module bên cạnh.
 
 ```text
 backend/app/
 ├── api/            # health.py, internal.py, router.py
 ├── core/           # config, security, codes, web_origins, customer_mutation, service_auth, logging, exceptions
-├── db/             # base.py, session.py, registry.py (42 ERD-v7 ORM models)
+├── db/             # base.py, session.py, registry.py (46 ERD-v9 ORM models)
 ├── common/         # pagination.py
 ├── modules/
 │   ├── auth/       # Phiên, OTP/reset challenge, OAuth khách hàng, dependencies
@@ -19,17 +19,17 @@ backend/app/
 │   ├── cart/       # Giỏ khách hàng và kiểm tra phiên bản
 │   ├── catalog/    # Danh mục, thương hiệu, sản phẩm, SKU, ảnh sản phẩm
 │   ├── media/      # Metadata ảnh F01, upload, kiểm soát PUBLIC_CATALOG / PRIVATE
-│   ├── inventory/  # Tồn thực, giữ/nhả/xuất kho, sổ biến động C01/C04/C05
+│   ├── inventory/  # Tồn thực, giữ/nhả/xuất kho, sổ biến động, kiểm kê C01/C04/C05/C08/C09
 │   ├── pricing/    # Quy tắc tính tiền VND nguyên, không ghi DB
 │   ├── vouchers/   # Chương trình, đợt phát hành, ví voucher, giữ/dùng/hoàn lượt
 │   ├── checkout/   # Điều phối báo giá và tạo đơn hàng nguyên tử
 │   ├── orders/     # Đơn hàng, dòng hàng, lịch sử, phân công, state machine
 │   ├── payments/   # Lần thử Stripe, webhook events, đối soát
 │   ├── operations/ # Báo cáo và xử lý sự cố đơn hàng/kho F04
-│   ├── notifications/ # Email outbox D03, lần gửi D04 và inbox website D05 (Task 05)
-│   ├── reporting/  # Tổng hợp KPI toàn cửa hàng
+│   ├── notifications/ # Hàng đợi email D03, lịch sử gửi D04 và thông báo cá nhân D05
+│   ├── reporting/  # Tổng thu theo kỳ, chỉ số hiện tại, xuất CSV
 │   ├── chatbot/    # Chatbot tư vấn khách hàng và trợ lý quản trị
-│   ├── support/    # Mô hình hội thoại hỗ trợ người thật ERD v7 (H01–H03)
+│   ├── support/    # Mô hình hội thoại hỗ trợ người thật ERD v9 (H01–H03)
 │   └── audit/      # Nhật ký hệ thống F05 (ghi + tra cứu Admin)
 ├── integrations/   # oauth, gcs, mail, stripe, ollama, locations
 ├── jobs/           # outbox_dispatcher.py, order_expiry.py
@@ -74,15 +74,16 @@ Không bắt buộc mọi module đều phải tạo đủ tất cả file; ch�
 | `auth`, `users`, `staff` | Phiên, xác thực, hồ sơ khách/nội bộ, lời mời nhân viên | Hai danh tính tách biệt (`A01` vs `G02`). Staff do Admin mời. `notifications` nhận yêu cầu gửi thư |
 | `cart` | `carts`, `cart_items` | Checkout gọi dịch vụ giỏ trong giao dịch tạo đơn. Giỏ không ghi kho hoặc giá. |
 | `catalog`, `media` | Danh mục, thương hiệu, sản phẩm, SKU, ảnh sản phẩm, metadata ảnh | `catalog` tham chiếu `media_assets` hợp lệ, không tự chỉnh tồn hay tạo sự cố |
-| `inventory` | Tồn thực, giữ, nhả, xuất, sổ biến động (`C01`, `C04`, `C05`) | Duy nhất `inventory` cập nhật số lượng; khóa SKU theo thứ tự ID tăng dần |
+| `inventory` | Tồn thực, giữ, nhả, xuất, sổ biến động, phiếu kiểm kê và dòng phiếu (`C01`, `C04`, `C05`, `C08`, `C09`) | Staff gửi phiếu, Admin xét duyệt. Chỉ `inventory` cập nhật tồn và ghi sổ, khóa SKU theo ID tăng dần |
 | `pricing` | Quy tắc tính tiền VND (`total_vnd`), không ghi DB | Dùng chung cho báo giá và đặt đơn từ dữ liệu đã xác minh |
 | `vouchers` | Chương trình, đợt, người nhận, ví và bản ghi giữ/dùng | Cấp hàm đánh giá, giữ, dùng, hoàn lượt theo chủ đơn |
 | `checkout` | Điều phối báo giá và đặt đơn (`compute_quote`, `create_order`) | Khóa SKU, kiểm tra giá/tồn, tạo đơn + gọi `inventory.reservations.reserve` + `vouchers.hold` trong 1 transaction |
 | `orders` | Đơn, dòng hàng, lịch sử trạng thái, phân công | Trả hành động hợp lệ theo người dùng; tách `customer_router`, `operations_router`, `admin_router` |
 | `payments` | Khoản thu COD, lần thử và đối soát Stripe, hoàn tiền (`D01`, `D02`, `D06`) | `POST /internal/v1/payment-events` xác thực OIDC service account; khi settle gọi `inventory.reservations.finish` và `vouchers.mark_voucher_used` |
 | `operations` | Sự cố đơn hàng và chênh lệch kho (`F04`) | Staff báo sự cố đơn/kho; Admin tra cứu và đóng/giải quyết |
-| `notifications`, `audit` | Email outbox, lần gửi, inbox (`D03`, `D04`, `D05`) và nhật ký (`F05`) | Ghi ý định trong transaction; `jobs/outbox_dispatcher.py` gửi ngoài khóa DB. Inbox chỉ đổi read_at khi khách xác nhận |
-| `reporting`, `chatbot`, `support` | Tổng hợp KPI, hội thoại AI và dữ liệu hỗ trợ người thật (`H01–H03`) | Chỉ dùng truy vấn được cấp quyền; không tự thực thi SQL sinh từ mô hình AI |
+| `notifications`, `audit` | Hàng đợi email, lần gửi, thông báo cá nhân (`D03`, `D04`, `D05`) và nhật ký (`F05`) | Ghi yêu cầu gửi trong giao dịch. `jobs/outbox_dispatcher.py` gửi sau khi nhả khóa DB. Chỉ cập nhật `read_at` khi khách xác nhận đã đọc |
+| `reporting` | Khoản thu đã xác nhận, đơn theo kỳ, tồn hiện tại và CSV | Dashboard và tệp xuất dùng `get_admin_summary`. Bàn giao `get_admin_chat_stats` cho kênh Admin. Đọc tồn qua dịch vụ kho |
+| `chatbot`, `support` | Hội thoại AI và dữ liệu hỗ trợ người thật (`H01–H03`) | Chỉ dùng truy vấn được cấp quyền. Không tự thực thi SQL sinh từ mô hình AI |
 
 ### Luồng nghiệp vụ Checkout → Thanh toán → Xác nhận → Gửi thư
 
@@ -203,4 +204,4 @@ features/orders/
 
 Các màn hình luôn phân biệt rõ trạng thái đang tải, rỗng, lỗi tải (`ErrorState` + nút thử lại), từ chối quyền và thành công — không nuốt lỗi API thành mảng rỗng. Khi đăng xuất hoặc đổi tài khoản phải xóa cache riêng của phiên trước.
 
-Xem [ma trận phân quyền API](api-permissions.md) để đối chiếu toàn bộ 111 thao tác FastAPI theo vai trò và phạm vi.
+Xem [ma trận phân quyền API](api-permissions.md) để đối chiếu toàn bộ các thao tác FastAPI theo vai trò và phạm vi.

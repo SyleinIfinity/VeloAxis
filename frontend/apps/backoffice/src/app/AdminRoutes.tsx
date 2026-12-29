@@ -10,6 +10,7 @@ import { CatalogTaxonomy } from "../pages/admin/CatalogTaxonomy";
 import { DashboardPage } from "../pages/admin/DashboardPage";
 import { OrdersPage } from "../pages/admin/OrdersPage";
 import { StaffPage } from "../pages/admin/StaffPage";
+import { StocktakesPage } from "../pages/admin/StocktakesPage";
 import { VouchersPage } from "../pages/admin/VouchersPage";
 import "../features/admin/catalog/catalog-admin.css";
 
@@ -29,6 +30,7 @@ export default function AdminRoutes() {
         <Route path="products" element={<CatalogProducts />} />
         <Route path="products/new" element={<CatalogProductForm />} />
         <Route path="products/:id" element={<CatalogProductForm />} />
+        <Route path="stocktakes" element={<StocktakesPage />} />
         <Route path="orders" element={<OrdersPage />} />
         <Route path="vouchers" element={<VouchersPage />} />
         <Route path="staff" element={<StaffPage />} />

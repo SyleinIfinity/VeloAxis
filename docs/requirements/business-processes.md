@@ -11,7 +11,7 @@ Các luồng tuân thủ [Business Rules](business-rules.md), mức ưu tiên th
 | BP-03 | Catalog | Admin | FR-C01, FR-C02, FR-C05 |
 | BP-04 | Hình ảnh | Chủ avatar, Admin catalog | FR-A03, FR-C04 |
 | BP-05 | Giá và phát hành voucher | Admin, Staff | FR-C02, FR-V01–03 |
-| BP-06 | Tồn kho | Admin, Staff tra cứu/báo lệch, hệ thống | FR-C03, FR-O01, FR-O04 |
+| BP-06 | Tồn kho | Staff lập phiếu, Admin xét duyệt, hệ thống giữ và nhả tồn | FR-C03, FR-O01, FR-O04 |
 | BP-07 | Khám phá sản phẩm | Công khai | FR-S01, FR-S02, FR-S04, FR-S05 |
 | BP-08 | Mua ngay/giỏ | Customer | FR-O01, FR-S03 |
 | BP-09 | Checkout | Customer, hệ thống | FR-O01, FR-O05, FR-V04 |
@@ -58,6 +58,23 @@ flowchart TD
 - Admin cập nhật giá niêm yết, nhập/điều chỉnh tồn, ẩn hoặc ngừng bán; Storefront và chatbot dùng dữ liệu mới.
 - Media: kiểm tra quyền/file → upload → xác minh → liên kết → dọn ảnh không còn tham chiếu. Lỗi giữ ảnh cũ.
 - SKU trùng, giá sai, tồn nhỏ hơn lượng giữ hoặc thiếu dữ liệu bắt buộc: từ chối thao tác tương ứng. Đơn đã chốt không đổi.
+
+### Kiểm kê kho BP-06
+
+```mermaid
+flowchart TD
+    A[Staff ghi số đếm và lý do] --> B{Số đếm và phiên bản hợp lệ?}
+    B -->|Không| C[Kiểm tra lại SKU hoặc báo chênh lệch]
+    B -->|Có| D[Lưu phiếu chờ duyệt và số liệu từng SKU]
+    D --> E{Admin xét duyệt}
+    E -->|Từ chối| F[Ghi lý do và giữ nguyên tồn]
+    E -->|Duyệt| G{Mọi SKU còn khớp?}
+    G -->|Không| H[Giữ phiếu chờ và đánh dấu dòng cần đếm lại]
+    H --> E
+    G -->|Có| I[Ghi tồn và biến động cho các dòng lệch rồi chốt phiếu]
+```
+
+Khi số đếm thấp hơn lượng đang giữ, Staff báo chênh lệch để xử lý các đơn đang giữ hàng. Với phiếu đã gửi và tồn đã thay đổi, Admin từ chối kèm lý do để Staff kiểm đếm lại trên phiếu mới. Duyệt phiếu khớp hoàn toàn chỉ lưu quyết định và nhật ký. Xem [quy tắc kho](business-rules.md#5-tồn-kho) và [hợp đồng API](../architecture/api-design.md#kho-và-kiểm-kê).
 
 ## 4. Khám phá, mua sắm, Checkout — BP-07–BP-09
 

@@ -80,9 +80,10 @@ Cài dependency một lần tại `frontend/`. Import phần dùng chung qua `@v
 | Storefront | `/checkout`, `/checkout/result/:id` | Địa chỉ, voucher, xác nhận giá và trạng thái đơn sau Stripe |
 | Backoffice | `/`, `/login` | Chưa có phiên vào đăng nhập nội bộ. Staff vào `/staff`, Admin vào `/admin` |
 | Backoffice | `/staff/activate`, `/forgot-password`, `/reset-password` | Kích hoạt theo lời mời, khôi phục nội bộ. Không có đăng ký tự do hay social |
-| Backoffice | `/staff` | Staff hoặc Admin xem đơn được phân công, tra tồn và báo chênh lệch, vận hành đợt voucher |
+| Backoffice | `/staff` | Staff hoặc Admin xem đơn được phân công, tra tồn và báo chênh lệch, vận hành đợt voucher. Riêng Staff có tab Kiểm kê kho để gửi và xem phiếu của mình |
 | Backoffice | `/admin`, `/admin/categories`, `/admin/brands` | Admin xem tổng quan và nhật ký, quản lý danh mục, thương hiệu |
 | Backoffice | `/admin/products`, `/admin/products/new`, `/admin/products/:id` | Admin tạo và sửa sản phẩm, SKU, ảnh và kho |
+| Backoffice | `/admin/stocktakes` | Admin tìm theo mã hoặc trạng thái, duyệt trọn phiếu hoặc từ chối kèm lý do. Dùng chung component trong `features/inventory` và CSS riêng của mỗi vai trò tại `layouts/{admin,staff}/stocktakes.css`. |
 | Backoffice | `/admin/orders`, `/admin/vouchers`, `/admin/staff`, `/admin/assistant` | Admin quản lý đơn, chương trình và đợt phát hành, nhân sự, yêu cầu xử lý và trợ lý nội bộ |
 
 Backoffice nhận thêm các đường dẫn cũ `/internal/login`, `/internal/forgot-password`, `/internal/reset-password` trên chính host nội bộ. Trang nhận token xóa tham số khỏi URL sau khi đọc. Storefront không chuyển tiếp token sang host khác. Xem thêm [thiết kế Admin](../design/admin-design.md).

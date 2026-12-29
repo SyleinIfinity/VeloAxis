@@ -1,6 +1,6 @@
 # Ma trận phân quyền API FastAPI của VeloAxis
 
-Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (137 thao tác API: **135 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
+Đối chiếu quyền trên [ERD v9](erd-v9/ERD-v9.md) với các router FastAPI. Tổng cộng **145 thao tác**, trong đó có **143 thao tác trong OpenAPI** và **2 route ẩn** là `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược. Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
 
 ## Quy ước đọc bảng
 
@@ -22,7 +22,7 @@
 
 ## Quyền khóa tài khoản khách hàng
 
-Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. API: `PATCH /api/v1/admin/customers/{id}`; chưa có màn hình quản lý.
+Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED` qua `PATCH /api/v1/admin/customers/{customer_id}`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. Chưa có màn hình quản lý.
 
 - FastAPI kiểm tra quyền, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
 - Khi khóa, thu hồi các phiên và mã xác thực còn hiệu lực trong cùng giao dịch. Mở khóa yêu cầu đăng nhập lại. Giữ lịch sử đơn và thanh toán.
@@ -64,6 +64,12 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | Thay đổi giá bán | ❌ | ❌ | ❌ | ✅ |
 | Quản lý hình ảnh sản phẩm | ❌ | ❌ | ❌ | ✅ |
 | Tra cứu tồn kho nội bộ | ❌ | ❌ | ✅ | ✅ |
+| Xem số lượng giữ theo đơn | ❌ | ❌ | 📋 | ✅ |
+| Đối chiếu số đếm thực tế | ❌ | ❌ | ✅ | ✅ |
+| Lập phiếu kiểm kê | ❌ | ❌ | ✅ | ❌ |
+| Xem danh sách và chi tiết phiếu kiểm kê | ❌ | ❌ | 👤 | ✅ |
+| Duyệt hoặc từ chối phiếu kiểm kê của người khác | ❌ | ❌ | ❌ | ✅ |
+| Tra lịch sử biến động kho và người thực hiện | ❌ | ❌ | ❌ | ✅ |
 | Báo cáo chênh lệch kho | ❌ | ❌ | ✅ | ✅ |
 | Điều chỉnh số lượng tồn kho | ❌ | ❌ | ❌ | ✅ |
 
@@ -116,12 +122,12 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | Chatbot tư vấn công khai | ✅ | ✅ | ✅ | ✅ |
 | Lịch sử chat khách hàng | 👤 | 👤 | ❌ | ❌ |
 | Chatbot quản trị | ❌ | ❌ | ❌ | ✅ |
-| Báo cáo toàn cửa hàng | ❌ | ❌ | ❌ | ✅ |
+| Báo cáo toàn cửa hàng và xuất CSV | ❌ | ❌ | ❌ | ✅ |
 | Xem Audit Log | ❌ | ❌ | ❌ | ✅ |
 
 ---
 
-## 2. Chi tiết 137 thao tác FastAPI (kèm liên kết mã nguồn)
+## 2. Chi tiết các thao tác FastAPI (kèm liên kết mã nguồn)
 
 ### 2.1. Sản phẩm, kho, ảnh và tiện ích công khai
 
@@ -135,7 +141,14 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `GET /api/v1/products` | Mở | Mở | Mở | Mở | [Công khai](../../backend/app/modules/catalog/router.py#L42) |
 | `GET /api/v1/products/{slug}` | Mở | Mở | Mở | Mở | [Công khai](../../backend/app/modules/catalog/router.py#L54) |
 | `GET /api/v1/variants` | Mở | Mở | Mở | Mở | [Công khai](../../backend/app/modules/catalog/router.py#L62) |
-| `GET /api/v1/staff/inventory` | — | — | ✓ | ✓ | [Tra cứu tồn kho nội bộ](../../backend/app/modules/inventory/router.py#L23) |
+| `GET /api/v1/staff/inventory` | — | — | ✓ | ✓ | [Tra theo SKU, mã vạch, tên, mã mẫu và ngưỡng khả dụng](../../backend/app/modules/inventory/router.py#L39) |
+| `GET /api/v1/staff/inventory/{variant_id}/reservations` | — | — | Giao | ✓ | [Các đơn đang giữ SKU, giới hạn theo người phụ trách](../../backend/app/modules/inventory/router.py#L52) |
+| `GET /api/v1/staff/inventory/{variant_id}/count-preview` | — | — | ✓ | ✓ | [Xem chênh lệch, không ghi số tồn](../../backend/app/modules/inventory/router.py#L62) |
+| `GET /api/v1/staff/inventory/stocktakes` | — | — | Riêng | ✓ | [Tra phiếu theo mã và trạng thái](../../backend/app/modules/inventory/router.py#L91) |
+| `GET /api/v1/staff/inventory/stocktakes/{stocktake_id}` | — | — | Riêng | ✓ | [Đối chiếu từng SKU và biến động](../../backend/app/modules/inventory/router.py#L101) |
+| `POST /api/v1/staff/inventory/stocktakes` | — | — | ✓ | — | [Lập phiếu chờ duyệt](../../backend/app/modules/inventory/router.py#L106) |
+| `POST /api/v1/admin/inventory/stocktakes/{stocktake_id}/review` | — | — | — | ✓ | [Duyệt toàn phiếu hoặc từ chối kèm lý do](../../backend/app/modules/inventory/router.py#L114) |
+| `GET /api/v1/admin/inventory/movements` | — | — | — | ✓ | [Biến động BDK, phiếu PKK, SKU, đơn và người thực hiện](../../backend/app/modules/inventory/router.py#L72) |
 | `POST /api/v1/staff/inventory/{variant_id}/issues` | — | — | ✓ | ✓ | [Báo cáo chênh lệch kho](../../backend/app/modules/operations/router.py#L25) |
 | `GET /api/v1/admin/categories` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L71) |
 | `POST /api/v1/admin/categories` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L76) |
@@ -153,7 +166,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/admin/products/{id}/variants` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L156) |
 | `PATCH /api/v1/admin/variants/{id}` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L166) |
 | `PUT /api/v1/admin/products/{id}/images` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L171) |
-| `POST /api/v1/admin/variants/{id}/stock-adjustments` | — | — | — | ✓ | [Điều chỉnh tồn kho](../../backend/app/modules/inventory/router.py#L32) |
+| `POST /api/v1/admin/variants/{id}/stock-adjustments` | — | — | — | ✓ | [Điều chỉnh trực tiếp từng SKU, độc lập với việc duyệt phiếu](../../backend/app/modules/inventory/router.py#L81) |
 
 ### 2.2. Tài khoản, nhân sự và hồ sơ
 
@@ -273,7 +286,8 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L156) |
 | `GET /api/v1/chat/sessions/{session_id}` | Mở | Mở | Mở | Mở | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L355) |
 | `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L383) |
-| `GET /api/v1/admin/reports/summary` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/reporting/router.py#L38) |
+| `GET /api/v1/admin/reports/summary` | — | — | — | ✓ | [Báo cáo theo kỳ và số liệu hiện tại](../../backend/app/modules/reporting/router.py#L23) |
+| `GET /api/v1/admin/reports/export` | — | — | — | ✓ | [Xuất CSV cùng bộ lọc và cách tính](../../backend/app/modules/reporting/router.py#L28) |
 | `GET /api/v1/admin/audit-logs` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/audit/router.py#L18) |
 
 ### Giỏ hàng cá nhân

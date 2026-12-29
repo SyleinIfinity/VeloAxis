@@ -17,6 +17,7 @@ const navItems = [
   { to: "/admin/categories", label: "Danh mục", icon: "layers" },
   { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
   { to: "/admin/products", label: "Sản phẩm & Kho", icon: "bike" },
+  { to: "/admin/stocktakes", label: "Kiểm kê kho", icon: "package" },
   { to: "/admin/orders", label: "Đơn hàng", icon: "shopping" },
   { to: "/admin/vouchers", label: "Khuyến mãi Voucher", icon: "tag" },
   { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },

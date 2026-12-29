@@ -10,7 +10,7 @@
 
 ## Đọc trước
 
-- [Phan Văn Khánh · 04](../report/04-phan-van-khanh-rp.md) — dữ liệu kho, đơn, voucher. Dùng [ERD hiện tại](../../architecture/erd-v7/ERD-v7.md) khi triển khai.
+- [Phan Văn Khánh · 04](../report/04-phan-van-khanh-rp.md) — dữ liệu kho, đơn, voucher. Dùng [ERD hiện tại](../../architecture/erd-v9/ERD-v9.md) khi triển khai.
 - [Huỳnh Minh Dũng · 04](../report/04-huynh-minh-dung-rp.md) — tạo SKU, tồn ban đầu và điều chỉnh. [Phan Văn Khánh · 03](../report/03-phan-van-khanh-rp.md) — sự kiện Stripe và đối soát.
 - [Đỗ Thành An · 01](../report/01-do-thanh-an-rp.md) — bộ lọc thời gian và chỉ số dashboard. [Võ Hoàng Định · 04](../report/04-vo-hoang-dinh-rp.md) — số cấp, sử dụng voucher và điều kiện thu tiền.
 

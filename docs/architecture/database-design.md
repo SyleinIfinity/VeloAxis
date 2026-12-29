@@ -1,6 +1,6 @@
-# Database Design — PostgreSQL (ERD v7)
+# Database Design — PostgreSQL (ERD v9)
 
-Mô hình chuẩn hóa **ERD v7** (**42 bảng nghiệp vụ · 83 khóa ngoại · 464 cột · 7 chỉ mục duy nhất có điều kiện `P1`**), đối chiếu giữa [Createdb.sql](../../infrastructure/postgres/Createdb.sql), Alembic head `0011_erd_v7` và [Sơ đồ ERD v7](erd-v7/ERD-v7.md) ([PNG](erd-v7/ERD-v7.png)).
+Mô hình chuẩn hóa **ERD v9** (**46 bảng nghiệp vụ · 91 khóa ngoại · 504 cột · 8 chỉ mục duy nhất có điều kiện `P1`**), đối chiếu giữa [Createdb.sql](../../infrastructure/postgres/Createdb.sql), Alembic head `0014_inventory_stocktakes` và [Sơ đồ ERD v9](erd-v9/ERD-v9.md) ([PNG](erd-v9/ERD-v9.png)).
 
 ## 1. Quy ước khóa & Mã định danh nghiệp vụ (Business Codes)
 
@@ -18,6 +18,7 @@ Mô hình chuẩn hóa **ERD v7** (**42 bảng nghiệp vụ · 83 khóa ngoại
 | B04 | `product_variants` | `sku` / `barcode` | `GNT-CTD3-BLK-M` / GTIN-EAN | `sku UNIQUE NOT NULL`, `barcode UNIQUE NULL` |
 | C02 | `orders` | `order_number` | `VA-020261` | `BIGINT IDENTITY UNIQUE NOT NULL` |
 | C05 | `stock_movements` | `id` | `BDK-000001` | `BIGINT IDENTITY PK` |
+| C08 | `stocktakes` | `stocktake_code` | `PKK-000001` | `UNIQUE NOT NULL`, `seq_stocktake_code` và trigger bất biến |
 | D01 | `payments` | `transaction_code` | `GD-000001` | `UNIQUE NOT NULL` |
 | E01 | `voucher_programs` | `program_code` | `KM-000001` | `UNIQUE NOT NULL` |
 | E02 | `voucher_releases` | `code` / `promo_code` | `PH-000001` / `VELO10` | `code UNIQUE NOT NULL`, `promo_code UNIQUE NULL` *(bắt buộc NULL với TARGETED)* |
@@ -32,7 +33,7 @@ Mô hình chuẩn hóa **ERD v7** (**42 bảng nghiệp vụ · 83 khóa ngoại
 - Truy vấn đơn theo nhân viên dùng chỉ mục `(assigned_staff_id, created_at DESC, id DESC)` cho đơn đã phân công.
 - [Kiểm thử cấu trúc](../../backend/tests/integration/test_schema.py) đối chiếu kiểu và nullability từng cột theo thứ tự từ điển ERD, nhóm PK, FK, UNIQUE và P1. Alembic kiểm tra thêm ORM. [Kiểm thử migration](../../backend/tests/integration/test_migration_path.py) so sánh SQL độc lập với đường nâng cấp. Xem [cách nâng cấp](../development/database-migration.md).
 
-## 2. Tổng quan 9 miền (42 bảng)
+## 2. Tổng quan 9 miền (46 bảng)
 
 ### A · Khách hàng & mua sắm (5 bảng: `A01–A05`)
 - Tách hoàn toàn khỏi nhân viên/quản trị. Một Gmail có thể tồn tại đồng thời ở `A01` và `G02` với vòng đời, mật khẩu và phiên hoàn toàn độc lập.
@@ -56,7 +57,7 @@ Mô hình chuẩn hóa **ERD v7** (**42 bảng nghiệp vụ · 83 khóa ngoại
 - `product_images` (`B05`): FK ghép `(product_id, variant_id) → product_variants(product_id, id)`; partial unique `P1` tối đa 1 ảnh chính mỗi sản phẩm.
 - `favorites` (`B06`): `(customer_id, variant_id)` PK ghép — chỉ khách hàng lưu yêu thích.
 
-### C · Đơn hàng & tồn kho (7 bảng: `C01–C07`)
+### C · Đơn hàng & tồn kho (9 bảng, `C01–C09`)
 - `inventories` (`C01`): `on_hand`, `reserved`, `CHECK (0 <= reserved <= on_hand)`, `version`.
 - `orders` (`C02`): tách rõ `customer_id → A01` và `assigned_staff_id → G02`; `order_number` (`VA-`), `payment_deadline NOT NULL`, `settled_payment_id` với FK ghép `F3 (id, settled_payment_id) → payments(order_id, id)` và `U4 (id, customer_id)`.
 - `order_items` (`C03`, 8 cột, lưu snapshot `unit_price`) ↔ `inventory_reservations` (`C04`): quan hệ **`1 — 0..1`** theo khóa ghép `(order_id, variant_id)`.
@@ -64,10 +65,18 @@ Mô hình chuẩn hóa **ERD v7** (**42 bảng nghiệp vụ · 83 khóa ngoại
 - `order_status_history` (`C06`): phân biệt 3 chủ thể `actor_type IN ('CUSTOMER', 'INTERNAL', 'SYSTEM')` với FK ghép `F3 (order_id, customer_id) → orders(id, customer_id)` chống khách khác ghi trạng thái chéo đơn.
 - `order_assignments` (`C07`): lịch sử phân công đơn giữa các tài khoản nội bộ `G02`.
 
-### D · Thanh toán & Email (4 bảng: `D01–D04`)
+- `stocktakes` (C08) lưu phiếu và quyết định. `submitted_by` bắt buộc và `reviewed_by` tùy trạng thái đều tham chiếu G02. Khi chờ duyệt, cả người duyệt, thời điểm và ghi chú phải trống. Quyết định cần người khác người lập. Từ chối cần lý do.
+- `stocktake_items` (C09) dùng PK ghép `(stocktake_id, variant_id)` liên kết C08 và C01. Từng dòng lưu phiên bản, tồn, lượng giữ và số đếm. Khi duyệt, toàn bộ SKU phải còn khớp phiên bản và số dư tại thời điểm lập.
+- C05 liên kết C09 qua FK ghép `(stocktake_id, variant_id)`. P1 chỉ áp dụng cho biến động có `stocktake_id`. Mỗi dòng lệch đã duyệt chỉ sinh một `ADJUST` và dòng khớp không tăng phiên bản. Khi từ chối, tồn kho giữ nguyên. Nếu giao dịch thất bại, toàn bộ thay đổi trong lần xử lý đó được hoàn tác. Xem [quy trình kiểm kê](../requirements/business-processes.md#kiểm-kê-kho-bp-06).
+- Khi nhận hàng hoàn, C06 lưu sự kiện `RETURN_RECEIVED` và chi tiết kiểm nhận trong `details`. C02 có thể chuyển `RETURNED`. Chỉ hàng đạt yêu cầu được nhập lại. Không dùng phiếu kiểm kê để cộng lại lô hàng hoàn.
+
+### D · Thanh toán và thông báo (6 bảng, `D01–D06`)
 - `payments` (`D01`): quan hệ **`1 — N`** từ `orders` (`transaction_code GD-...`), partial unique `P1` tối đa 1 giao dịch đang mở hoặc chờ đối soát mỗi đơn.
 - `payment_events` (`D02`): hỗ trợ webhook đến sớm (`payment_id NULL`), chống lặp `UNIQUE(provider, environment, payment_mode, provider_event_id)`.
 - `email_outbox` (`D03`) & `email_attempts` (`D04`): nối đúng 1 trong **5 nguồn** (`order_id`, `customer_challenge_id`, `invitation_id`, `voucher_id`, `internal_challenge_id`) qua `CHECK (num_nonnulls(...) = 1)`, `dedup_key UNIQUE`, partial unique `P1` cho `ORDER_PAYMENT_SUCCEEDED` mỗi đơn.
+
+- `customer_notifications` (D05) gắn từng thông báo với A01, chống trùng qua `source_key` và lưu thời điểm đọc độc lập với email.
+- `payment_refunds` (D06) dùng `payment_id` làm PK kiêm FK đến D01. `requested_by` trỏ tới G02. D01 hỗ trợ COD đã thu đủ và hoàn tiền Stripe khi được xác nhận.
 
 ### E · Chương trình Voucher (5 bảng: `E01–E05`)
 - Chỉ khách hàng (`A01`) được sở hữu và sử dụng voucher; quản trị và phân công thuộc `G02`.
