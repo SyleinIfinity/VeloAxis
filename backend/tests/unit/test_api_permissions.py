@@ -276,8 +276,8 @@ def test_all_protected_routes_declare_auth_dependencies() -> None:
                         full_path,
                         guard,
                     )
-    assert len(api_ops) == 120
-    assert sum(1 for _, _, inc in api_ops if inc) == 118
+    assert len(api_ops) == 131
+    assert sum(1 for _, _, inc in api_ops if inc) == 129
     assert sum(1 for _, _, inc in api_ops if not inc) == 2
 
     matrix_path = (

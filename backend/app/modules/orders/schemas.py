@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt
+
+from app.modules.notifications.schemas import DeliveryDTO, Page
 
 OrderStatus = Literal[
     "PENDING_PAYMENT",
@@ -10,6 +12,7 @@ OrderStatus = Literal[
     "PREPARING",
     "SHIPPING",
     "COMPLETED",
+    "RETURNED",
     "CANCELLED",
     "EXPIRED",
 ]
@@ -18,6 +21,7 @@ PaymentStatus = Literal[
     "PENDING",
     "PROCESSING",
     "SUCCEEDED",
+    "REFUNDED",
     "FAILED",
     "EXPIRED",
     "CANCELLED",
@@ -52,13 +56,24 @@ class ShippingAddressDTO(BaseModel):
 
 
 class OrderHistoryDTO(BaseModel):
+    event_kind: str | None = None
     status: OrderStatus
     from_status: str | None = None
     reason: str | None = None
     at: datetime
 
 
+class InternalHistoryDTO(OrderHistoryDTO):
+    actor_type: str
+    internal_account_id: UUID | None
+    internal_note: str | None
+    details: dict[str, Any] | None
+
+
 class PaymentAttemptDTO(BaseModel):
+    intent_id: str | None
+    review_reason: str | None
+    last_error_code: str | None
     id: UUID
     transaction_code: str
     provider: str
@@ -72,7 +87,7 @@ class PaymentAttemptDTO(BaseModel):
     created_at: datetime
 
 
-class OrderDTO(BaseModel):
+class OrderView(BaseModel):
     id: UUID
     number: str
     status: OrderStatus
@@ -82,22 +97,49 @@ class OrderDTO(BaseModel):
     shipping_fee: int
     total: int
     currency: str = "VND"
-    voucher_snapshot: dict[str, Any] | None = None
     recipient: RecipientDTO
     shipping_address: ShippingAddressDTO
-    email: str
     created_at: datetime
-    payment_deadline: str
     payment_method: Literal["stripe", "cod"]
-    stripe_mode: Literal["mock", "test"] | None
     payment_status: PaymentStatus
-    paid_at: datetime | None
-    assigned_staff_id: UUID | None = None
+
     version: int = 1
+
+
+class StaffOrderDTO(OrderView):
+    history: list[InternalHistoryDTO]
+
+
+class OrderDTO(OrderView):
+    email: str
+    payment_deadline: str
+    paid_at: datetime | None
+    stripe_mode: Literal["mock", "test"] | None
     history: list[OrderHistoryDTO]
-    payments: list[PaymentAttemptDTO] = Field(default_factory=list)
     checkout_eligible: bool
     cancel_eligible: bool
+
+
+class RefundDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    payment_id: UUID
+    requested_by: UUID
+    refund_id: str | None
+    amount: int
+    status: str
+    history: list[dict[str, Any]]
+    reason: str
+
+
+class AdminOrderDTO(OrderDTO):
+    customer_id: UUID
+    assigned_staff_id: UUID | None
+    voucher_snapshot: dict[str, Any] | None
+    settled_payment_id: UUID | None
+    history: list[InternalHistoryDTO]
+    payments: list[PaymentAttemptDTO]
+    refunds: list[RefundDTO] = Field(default_factory=list)
+    deliveries: Page[DeliveryDTO] | None = None
 
 
 class OrderPageDTO(BaseModel):
@@ -116,7 +158,44 @@ class CheckoutSessionResponse(BaseModel):
     expires_at: datetime | None = None
 
 
-class OrderTransitionRequest(BaseModel):
+class AdminOrderPageDTO(OrderPageDTO):
+    items: list[AdminOrderDTO]
+
+
+class StaffOrderPageDTO(BaseModel):
+    items: list[StaffOrderDTO]
+    page: int
+    page_size: int
+    total: int
+
+
+class ReasonInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    reason: str = Field(min_length=1, max_length=255)
+
+
+class InternalReason(ReasonInput):
+    internal_note: str | None = Field(default=None, max_length=255)
+
+
+class CODConfirmation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    paid_amount: int = Field(strict=True, gt=0)
+    paid_at: AwareDatetime | None = None
+
+
+class DeliveryFailure(InternalReason):
+    version: int = Field(ge=1)
+    action: Literal["REDELIVER", "RETURN"]
+
+
+class ReturnInspection(InternalReason):
+    version: int = Field(ge=1)
+    received: dict[str, StrictInt] = Field(min_length=1)
+    sellable: dict[str, StrictInt]
+
+
+class OrderTransitionRequest(InternalReason):
     to_status: Literal["CONFIRMED", "PREPARING", "SHIPPING", "COMPLETED"]
     version: int = Field(ge=1)
     reason: str = Field(default="Cập nhật tiến độ xử lý đơn", max_length=255)

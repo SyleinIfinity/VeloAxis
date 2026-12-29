@@ -165,6 +165,11 @@ class OrderStatusHistory(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 
+    internal_note: Mapped[str | None] = mapped_column(String(255))
+    event_kind: Mapped[str | None] = mapped_column(String(32))
+    event_id: Mapped[uuid.UUID | None] = mapped_column(unique=True)
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
 
 class OrderAssignment(Base):
     __tablename__ = "order_assignments"

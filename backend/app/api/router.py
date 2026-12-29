@@ -5,6 +5,7 @@ from app.api.internal import router as internal_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.auth.security_router import router as security_router
+from app.modules.cart.router import router as cart_router
 from app.modules.catalog.router import router as catalog_router
 from app.modules.chatbot.router import router as chatbot_router
 from app.modules.inventory.router import router as inventory_router
@@ -30,6 +31,7 @@ router.include_router(account_router)
 router.include_router(staff_router)
 router.include_router(media_router)
 router.include_router(catalog_router)
+router.include_router(cart_router)
 router.include_router(inventory_router)
 router.include_router(vouchers_router)
 router.include_router(notifications_router)

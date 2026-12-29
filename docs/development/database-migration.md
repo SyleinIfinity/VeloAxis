@@ -5,7 +5,7 @@
 Dùng một lịch sử Alembic cho backend. Thứ tự được xác định bởi `down_revision`, giữ nguyên mã của các revision đã áp dụng. Mô hình đích là [ERD v7](../architecture/erd-v7/ERD-v7.md).
 
 ```text
-0006 → 0007 → 0008 → 0001_erd_v5 → 0009_integrity → 0010_erd_v6 → 0011_erd_v7 → 0012_customer_notifications
+0006 → 0007 → 0008 → 0001_erd_v5 → 0009_integrity → 0010_erd_v6 → 0011_erd_v7 → 0012_customer_notifications → 0013_order_settlement
 ```
 
 - `0006` đọc [SQL đóng băng](../../backend/alembic/sql/0006.sql) từ bản trước commit `2701fd5`. Chỉ thay đường dẫn đầu vào của revision cũ. Giữ nguyên nội dung hai revision `0007` và `0008` trên dev.
@@ -14,6 +14,7 @@ Dùng một lịch sử Alembic cho backend. Thứ tự được xác định b�
 - `0010_erd_v6` yêu cầu logo hợp lệ trước khi thêm ràng buộc bắt buộc cho thương hiệu. Kiểm kê và gắn ảnh BRAND công khai, READY, chưa xóa cho từng hãng trước khi chạy. Chỉ hạ revision khi chưa có phiên tư vấn trực tiếp.
 - `0011_erd_v7` thêm hai bảng giỏ trống. Downgrade sẽ dừng khi đã có giỏ. Không chạy lại snapshot để nâng cấp.
 - `0012_customer_notifications` là mở rộng Task 05 đã được người dùng cho phép: inbox D05 tách read_at khỏi trạng thái gửi email; không backfill từ mail cũ. Upgrade giữ nguyên dữ liệu v7; downgrade dừng nếu còn thông báo để tránh mất lịch sử. Chỉ chạy trên DB test cô lập trong quá trình triển khai, môi trường chung cần leader review/phê duyệt.
+- `0013_order_settlement` hỗ trợ biên nhận COD đủ tiền, trạng thái RETURNED và REFUNDED, lịch sử giao nhận C06 và yêu cầu hoàn D06. Đơn COD cũ không tự sinh khoản thu. Hạ phiên bản sẽ dừng khi còn dữ liệu mới. Đối chiếu head với người tích hợp trước khi áp dụng, chỉ kiểm thử trên PostgreSQL riêng.
 - [Createdb.sql](../../infrastructure/postgres/Createdb.sql) là ảnh chụp độc lập tại head, có `alembic_version`. Dùng cho DB hoàn toàn trống khi cần bootstrap bằng SQL. Chọn một cách khởi tạo, ưu tiên Alembic. Không chạy lại SQL trên DB đã có bảng.
 
 | Trạng thái DB | Thao tác |
