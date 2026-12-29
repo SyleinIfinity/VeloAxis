@@ -107,7 +107,8 @@ Bổ sung theo tiến độ dự án.
 | `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương · 01](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, Phụ kiện, Khuyến mãi, Giỏ hàng, Checkout)](team/mission/02-tran-nguyen-thanh-duong.md) |
 | `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin · 01](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) |
 | `team/` | Cơ sở dữ liệu, tư vấn trực tiếp và chatbot AI · [Nguyễn Thành Mạnh · 01](team/mission/01-nguyen-thanh-manh.md) · [02 (Tư vấn khách hàng, Staff và trợ lý Admin)](team/mission/02-nguyen-thanh-manh.md) |
-| `team/` | Phân công Admin · [Đỗ Thành An · 01](team/mission/01-do-thanh-an.md) · [02 (Gộp Danh mục & Thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Redesign Sản phẩm)](team/mission/03-do-thanh-an.md) · [04 (Redesign Đơn hàng)](team/mission/04-do-thanh-an.md) |
+| `team/` | Đỗ Thành An · Thiết kế trước khi tách Backoffice · [01 (Khung Admin)](team/mission/01-do-thanh-an.md) · [02 (Danh mục và thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Sản phẩm)](team/mission/03-do-thanh-an.md) |
+| `team/` | Đỗ Thành An · Giao diện Admin dùng API và dữ liệu thật · [04 (Khung, đơn hàng và khách hàng)](team/mission/04-do-thanh-an.md) → [05 (Hàng hóa, ảnh và kho)](team/mission/05-do-thanh-an.md) → [06 (Vận hành, voucher và báo cáo)](team/mission/06-do-thanh-an.md) |
 | `team/` | Hạ tầng, Cloud Run & CSDL · [Phan Văn Khánh · 01](team/mission/01-phan-van-khanh.md) · [02 (Mail Function)](team/mission/02-phan-van-khanh.md) · [03 (Stripe Functions)](team/mission/03-phan-van-khanh.md) · [04 (Chuẩn hóa DB & Voucher)](team/mission/04-phan-van-khanh.md) |
 | [`team/report/`](team/report/README.md) | Báo cáo từng nhiệm vụ theo [mẫu chung](team/report/README.md) · [Báo cáo 01 của Võ Hoàng Định](team/report/01-vo-hoang-dinh-rp.md) |
 | `report/` | Báo cáo đồ án cuối kỳ |
