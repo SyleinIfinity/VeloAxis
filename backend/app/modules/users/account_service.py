@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -6,6 +7,9 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.integrations.locations import Province
+from app.modules.auth import repository as auth_repo
+from app.modules.catalog import service as catalog_service
+from app.modules.media import service as media_service
 from app.modules.users import account_repository as repo
 from app.modules.users.account_schemas import AddressDTO, AddressInput, FavoriteDTO
 from app.modules.users.schemas import DefaultAddress
@@ -94,11 +98,31 @@ def delete_address(db: Session, owner: UUID, address_id: UUID) -> None:
 
 
 def list_favorites(db: Session, owner: UUID) -> list[FavoriteDTO]:
-    return [FavoriteDTO.model_validate(row) for row in repo.favorites(db, owner)]
+    rows = repo.favorites(db, owner)
+    public = catalog_service.get_public_skus(db, [row["variant_id"] for row in rows])
+    return [
+        FavoriteDTO.model_validate(row) for row in rows if row["variant_id"] in public
+    ]
 
 
 def save_favorite(db: Session, owner: UUID, variant_id: str, *, saving: bool) -> None:
-    if saving and not repo.variant_exists(db, variant_id):
+    if saving and variant_id not in catalog_service.get_public_skus(db, [variant_id]):
         raise HTTPException(404, "Không tìm thấy phiên bản sản phẩm.")
     repo.favorite(db, owner, variant_id, saving=saving)
     db.commit()
+
+
+def change_avatar(db: Session, owner: UUID, asset_id: UUID | None) -> list[UUID]:
+    """Gắn hoặc gỡ ảnh đại diện; trả về ảnh cũ cần xóa sau khi đã commit."""
+    customer = auth_repo.lock_customer(db, owner)
+    old = customer.avatar_asset_id
+    if asset_id == old:
+        return []
+    if asset_id is not None:
+        media_service.lock_private_asset(db, asset_id, customer_id=owner)
+    customer.avatar_asset_id = asset_id
+    customer.version += 1
+    customer.updated_at = datetime.now(UTC)
+    queued = media_service.queue_unreferenced(db, [old] if old else [])
+    db.commit()
+    return queued

@@ -1,7 +1,8 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.modules.users.phone import normalize_vn_phone
 from app.modules.users.schemas import DefaultAddress
 
 
@@ -12,6 +13,11 @@ class AddressInput(BaseModel):
     address_line: str = Field(min_length=3, max_length=300)
     province_code: str = Field(pattern=r"^\d{2}$")
     ward_code: str = Field(pattern=r"^\d{5}$")
+
+    @field_validator("recipient_phone")
+    @classmethod
+    def phone(cls, value: str | None) -> str | None:
+        return normalize_vn_phone(value) if value else None
 
 
 class AddressDTO(DefaultAddress):

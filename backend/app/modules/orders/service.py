@@ -233,13 +233,23 @@ def assign_order(
     version: int,
     reason: str,
 ) -> OrderDTO:
+    # Khóa nhân viên trước đơn (cùng thứ tự với luồng khóa tài khoản).
+    staff = (
+        db.get(
+            InternalAccount,
+            staff_id,
+            with_for_update={"read": True},
+            populate_existing=True,
+        )
+        if staff_id is not None
+        else None
+    )
     order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
     if order is None:
         raise HTTPException(404, "Không tìm thấy đơn hàng.")
     if order.version != version:
         raise HTTPException(409, "VERSION_CONFLICT")
     if staff_id is not None:
-        staff = db.get(InternalAccount, staff_id)
         if staff is None or staff.role_code != "STAFF" or staff.status != "ACTIVE":
             raise HTTPException(422, "Nhân viên được phân công phải đang hoạt động.")
 

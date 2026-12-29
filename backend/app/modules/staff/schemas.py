@@ -21,6 +21,9 @@ class StaffDTO(BaseModel):
     status: Literal["INVITED", "ACTIVE", "SUSPENDED", "REVOKED"]
     version: int
     invitation_expires_at: datetime | None = None
+    invitation_status: Literal["PENDING", "EXPIRED", "ACTIVATED", "REVOKED"] | None = (
+        None
+    )
     activation_token_preview: str | None = None
     created_at: datetime
 

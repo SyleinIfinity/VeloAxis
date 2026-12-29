@@ -87,9 +87,12 @@ Các thao tác địa chỉ và yêu thích ở trên chỉ dành cho Customer. 
 
 | Method + path | Quyền | Hợp đồng đích |
 |---|---|---|
-| GET /admin/staff, GET /admin/staff/{id} | Admin | StaffDTO gồm id, tên, username, email, status, version, hạn mời, tình trạng gửi. Danh sách lọc q, status, phân trang |
+| GET /admin/staff, GET /admin/staff/{id} | Admin | StaffDTO gồm id, tên, username, email, status, version, hạn mời, tình trạng lời mời (PENDING, EXPIRED, ACTIVATED, REVOKED). Danh sách lọc q, status, phân trang |
 | POST /admin/staff | Admin | full_name, username, email, Idempotency-Key → 201 StaffDTO ở INVITED và outbox. Trùng tài khoản khác trả 409 |
 | POST /admin/staff/{id}/invitations | Admin | Gửi lại khi còn chờ, hủy mã cũ, 202 hoặc 429 |
+| GET /admin/customers, GET /admin/customers/{id} | Admin | Mã khách, tên, username, email, số điện thoại, status, version. Danh sách lọc q (mã, tên, email), status, phân trang. Không trả thông tin xác thực |
+| GET /admin/customers/{id}/orders | Admin | OrderPageDTO theo đúng ID khách, phân trang |
+| PATCH /admin/customers/{id} | Admin | status (ACTIVE hoặc SUSPENDED), reason, version → khách hàng. Sai version, trùng trạng thái hoặc REVOKED trả 409. Thu hồi phiên và mã |
 | POST /auth/staff/activate | Người có lời mời | token, password, confirm_password → 204. Kiểm tra và tiêu thụ một lần, không tạo thêm user |
 | PATCH /admin/staff/{id} | Admin | status, reason, version → StaffDTO theo BP-15, từ chối thay vai trò |
 | GET /admin/issues, PATCH /admin/issues/{id} | Admin | Xem yêu cầu về đơn hoặc kho, ghi kết quả xử lý và đóng. Việc thay đổi đơn, tồn vẫn qua API nghiệp vụ |

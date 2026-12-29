@@ -176,7 +176,13 @@ def public_catalog_vouchers(
 def check_staff(db: Session, staff_id: UUID | None) -> None:
     if staff_id is None:
         return
-    acc = db.get(InternalAccount, staff_id)
+    # Khóa chia sẻ: không giao việc cho người đang bị khóa trong giao dịch khác.
+    acc = db.get(
+        InternalAccount,
+        staff_id,
+        with_for_update={"read": True},
+        populate_existing=True,
+    )
     if acc is None or acc.role_code != "STAFF":
         fail("INVALID_STAFF", "Cần tài khoản STAFF đang hoạt động.", 422)
     if acc.status != "ACTIVE":
@@ -327,9 +333,9 @@ def assign(
     version: int,
     actor: InternalAccount,
 ) -> VoucherRelease:
+    check_staff(db, staff_id)
     row = required(repo.release(db, release_id, lock=True))
     versioned(row, version)
-    check_staff(db, staff_id)
     row.assigned_staff_id = staff_id
     row.version += 1
     record_audit(

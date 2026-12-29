@@ -38,13 +38,17 @@ def to_dto(
 ) -> StaffDTO:
     inv = db.scalars(
         select(StaffInvitation)
-        .where(
-            StaffInvitation.staff_account_id == account.id,
-            StaffInvitation.activated_at.is_(None),
-            StaffInvitation.revoked_at.is_(None),
-        )
-        .order_by(StaffInvitation.created_at.desc())
+        .where(StaffInvitation.staff_account_id == account.id)
+        .order_by(StaffInvitation.created_at.desc(), StaffInvitation.id.desc())
     ).first()
+    state = None
+    if inv:
+        if inv.activated_at:
+            state = "ACTIVATED"
+        elif inv.revoked_at:
+            state = "REVOKED"
+        else:
+            state = "EXPIRED" if inv.expires_at <= datetime.now(UTC) else "PENDING"
     return StaffDTO(
         id=account.id,
         employee_code=account.employee_code,
@@ -56,7 +60,10 @@ def to_dto(
         role=account.role_code,  # type: ignore[arg-type]
         status=account.status,  # type: ignore[arg-type]
         version=account.version,
-        invitation_expires_at=inv.expires_at if inv else None,
+        invitation_expires_at=(
+            inv.expires_at if state in {"PENDING", "EXPIRED"} else None
+        ),
+        invitation_status=state,  # type: ignore[arg-type]
         activation_token_preview=raw_token,
         created_at=account.created_at,
     )
@@ -97,6 +104,13 @@ def list_staff(
         page_size=page_size,
         total=total,
     )
+
+
+def get_staff(db: Session, staff_id: UUID) -> StaffDTO:
+    staff = db.get(InternalAccount, staff_id)
+    if staff is None or staff.role_code != "STAFF":
+        raise HTTPException(404, "Không tìm thấy tài khoản nhân viên.")
+    return to_dto(db, staff)
 
 
 def create_staff(
@@ -269,7 +283,14 @@ def update_staff_status(
     staff_id: UUID,
     payload: UpdateStaffStatusRequest,
 ) -> StaffDTO:
-    staff = auth_repo.lock_internal_account(db, staff_id)
+    # FOR NO KEY UPDATE: vẫn chặn phân công đồng thời (FOR SHARE), nhưng không chặn
+    # nhân viên đang giữ đơn hoặc đợt voucher ghi lịch sử tham chiếu tới mình (FK).
+    staff = db.scalar(
+        select(InternalAccount)
+        .where(InternalAccount.id == staff_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     if staff is None or staff.role_code != "STAFF":
         raise HTTPException(404, "Không tìm thấy tài khoản nhân viên.")
     if staff.version != payload.version:
@@ -303,12 +324,16 @@ def update_staff_status(
         )
         open_orders = list(
             db.scalars(
-                select(Order).where(
+                select(Order)
+                .where(
                     Order.assigned_staff_id == staff.id,
                     Order.status.in_(
                         ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "SHIPPING"]
                     ),
                 )
+                .order_by(Order.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         )
         for order in open_orders:
@@ -327,12 +352,16 @@ def update_staff_status(
             )
         assigned_releases = list(
             db.scalars(
-                select(VoucherRelease).where(
+                select(VoucherRelease)
+                .where(
                     VoucherRelease.assigned_staff_id == staff.id,
                     VoucherRelease.status.in_(
                         ["DRAFT", "SCHEDULED", "ACTIVE", "PAUSED"]
                     ),
                 )
+                .order_by(VoucherRelease.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         )
         for rel in assigned_releases:

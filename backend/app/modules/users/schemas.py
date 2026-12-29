@@ -51,6 +51,10 @@ class InternalMe(BaseModel):
     avatar_url: str | None
 
 
+class UpdateAvatarRequest(BaseModel):
+    asset_id: UUID | None
+
+
 class UpdateMeRequest(BaseModel):
     full_name: str | None = Field(default=None, max_length=150)
     phone: str | None = Field(default=None, max_length=20)
