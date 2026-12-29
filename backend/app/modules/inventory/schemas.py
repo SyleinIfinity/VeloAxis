@@ -10,6 +10,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 StockLevel = Literal["OUT_OF_STOCK", "LOW_STOCK", "IN_STOCK"]
 MovementKind = Literal["IMPORT", "ADJUST", "RESERVE", "RELEASE", "CONSUME"]
 MAX_STOCK = 2_147_483_647
+MAX_ADJUSTMENT = 100_000
+StocktakeStatus = Literal["PENDING", "APPROVED", "REJECTED"]
+STOCKTAKE_CODE_PATTERN = r"^[Pp][Kk][Kk]-[0-9]{6,19}$"
 
 
 class PageQuery(BaseModel):
@@ -55,6 +58,7 @@ class ReservationDTO(BaseModel):
 
 class MovementQuery(PageQuery):
     movement_code: str | None = Field(None, pattern=r"^[Bb][Dd][Kk]-[0-9]{6,19}$")
+    stocktake_code: str | None = Field(None, pattern=STOCKTAKE_CODE_PATTERN)
     sku: str | None = Field(None, min_length=1, max_length=80)
     order_code: str | None = Field(None, pattern=r"^[Vv][Aa]-[0-9]{6,19}$")
     kind: MovementKind | None = None
@@ -73,6 +77,7 @@ class MovementQuery(PageQuery):
 
 class MovementDTO(BaseModel):
     movement_code: str
+    stocktake_code: str | None
     variant_id: str
     sku: str
     order_code: str | None
@@ -93,7 +98,7 @@ class StockWriteRequest(BaseModel):
 
 
 class StockAdjustmentRequest(StockWriteRequest):
-    delta_on_hand: int = Field(ge=-100000, le=100000, strict=True)
+    delta_on_hand: int = Field(ge=-MAX_ADJUSTMENT, le=MAX_ADJUSTMENT, strict=True)
     # Delta-only adjustments from the existing Backoffice remain valid.
     expected_version: int | None = Field(None, ge=1, le=MAX_STOCK, strict=True)
     counted_on_hand: int | None = Field(None, ge=0, le=MAX_STOCK, strict=True)
@@ -122,3 +127,69 @@ class InventoryAdjustmentDTO(BaseModel):
     available: int
     version: int
     movement_code: str | None = None
+
+
+class StocktakeQuery(PageQuery):
+    status: StocktakeStatus | None = None
+    stocktake_code: str | None = Field(None, pattern=STOCKTAKE_CODE_PATTERN)
+
+
+class StocktakeCount(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    variant_id: str = Field(min_length=1, max_length=200)
+    expected_version: int = Field(ge=1, le=MAX_STOCK, strict=True)
+    counted_on_hand: int = Field(ge=0, le=MAX_STOCK, strict=True)
+
+
+class SubmitStocktake(StockWriteRequest):
+    items: list[StocktakeCount] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def distinct_variants(self) -> SubmitStocktake:
+        if len({line.variant_id for line in self.items}) != len(self.items):
+            raise ValueError("Mỗi SKU chỉ được xuất hiện một lần trong phiếu.")
+        return self
+
+
+class ReviewStocktake(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    decision: Literal["APPROVE", "REJECT"]
+    note: str | None = Field(None, min_length=3, max_length=200)
+
+    @model_validator(mode="after")
+    def require_rejection_reason(self) -> ReviewStocktake:
+        if self.decision == "REJECT" and not self.note:
+            raise ValueError("Cần nêu lý do từ chối phiếu kiểm kê.")
+        return self
+
+
+class StocktakeSummary(BaseModel):
+    id: UUID
+    stocktake_code: str
+    status: StocktakeStatus
+    reason: str
+    submitter_code: str
+    submitter_name: str
+    submitted_at: AwareDatetime
+    reviewer_code: str | None
+    reviewer_name: str | None
+    reviewed_at: AwareDatetime | None
+    review_note: str | None
+    item_count: int
+    changed_count: int
+
+
+class StocktakeLine(StocktakeCount):
+    sku: str
+    product_name: str
+    on_hand: int
+    reserved: int
+    delta_on_hand: int
+    stale: bool
+    movement_code: str | None
+
+
+class StocktakeDetail(StocktakeSummary):
+    items: list[StocktakeLine]

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.codes import format_order_code
 from app.modules.catalog.models import ProductVariant
-from app.modules.inventory.ledger import post_movement, request_key
+from app.modules.inventory.ledger import locked_stocks, post_movement, request_key
 from app.modules.inventory.models import Inventory, InventoryReservation
 from app.modules.orders.models import Order, OrderItem
 
@@ -94,16 +94,7 @@ def finish(
     terminal = "CONSUMED" if consume else "RELEASED"
     if all(r.status == terminal for r in holds):
         return
-    stocks = {
-        inv.variant_id: inv
-        for inv in db.scalars(
-            select(Inventory)
-            .where(Inventory.variant_id.in_(items))
-            .order_by(Inventory.variant_id.collate("C"))
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-    }
+    stocks = locked_stocks(db, items)
     if any(
         r.status != "RESERVED"
         or r.variant_id not in stocks

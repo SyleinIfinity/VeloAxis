@@ -14,6 +14,7 @@ from app.db.registry import metadata
 from app.db.session import database_engine
 
 ROOT = Path(__file__).resolve().parents[3]
+ERD = ROOT / "docs/architecture/erd-v9/ERD-v9.md"
 
 
 @pytest.fixture(scope="module")
@@ -39,13 +40,13 @@ def test_metadata_matches_postgres(engine):
                     if s.startswith("seq_")
                 ]
             )
-            == 11
+            == 12
         )
 
 
 def test_erd_dictionary(engine):
     """Vietnamese labels correspond to physical columns in documented order."""
-    doc = (ROOT / "docs/architecture/erd-v7/ERD-v7.md").read_text(encoding="utf-8")
+    doc = ERD.read_text(encoding="utf-8")
     sections = doc.split("## 7. ")[1].split("### ")[1:]
     inspector = inspect(engine)
     seen = set()
@@ -54,10 +55,15 @@ def test_erd_dictionary(engine):
         seen.add(name)
         columns = inspector.get_columns(name)
         fields = re.findall(
-            r"^\| `[^`]+` \| ([^|]+) \| (Có|Không) \| (.+) \|$", section, re.M
+            r"^\| `([^`]+)` \| `[^`]+` \| ([^|]+) \| (Có|Không) \| (.+) \|$",
+            section,
+            re.M,
         )
         groups = defaultdict(list)
-        for column, (kind, required, keys) in zip(columns, fields, strict=True):
+        for column, (physical, kind, required, keys) in zip(
+            columns, fields, strict=True
+        ):
+            assert column["name"] == physical, name
             sql_type = column["type"].compile(dialect=engine.dialect)
             sql_type = {
                 "INTEGER": "INT",
@@ -85,6 +91,33 @@ def test_erd_dictionary(engine):
             )
             assert sorted(sorted(x[attr]) for x in rows) == expected, (name, prefix)
     assert seen == set(metadata.tables)
+
+
+def test_erd_foreign_key_targets(engine):
+    """Detect reversed composite keys, wrong endpoints and omitted relationships."""
+    doc = ERD.read_text(encoding="utf-8")
+    tables = dict(re.findall(r"^### (\w+) · `\w+` · `(\w+)`$", doc, re.M))
+    rows = re.findall(
+        r"^\| (\w+) F\d+ \| `(\w+) \(([^)]+)\)` \| (\w+) `(\w+) \(([^)]+)\)` \|",
+        doc,
+        re.M,
+    )
+    documented = []
+    for child, name, fields, parent, target, refs in rows:
+        assert (tables[child], tables[parent]) == (name, target)
+        documented.append((name, fields, target, refs))
+    inspector = inspect(engine)
+    actual = [
+        (
+            name,
+            ", ".join(fk["constrained_columns"]),
+            fk["referred_table"],
+            ", ".join(fk["referred_columns"]),
+        )
+        for name in metadata.tables
+        for fk in inspector.get_foreign_keys(name)
+    ]
+    assert sorted(documented) == sorted(actual)
 
 
 @pytest.mark.parametrize(

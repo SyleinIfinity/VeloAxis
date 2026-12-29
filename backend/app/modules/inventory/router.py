@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
@@ -12,7 +13,7 @@ from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_admin, require_staff_or_admin
 from app.modules.inventory import schemas as s
-from app.modules.inventory import service
+from app.modules.inventory import service, stocktake_service
 from app.modules.users.models import InternalAccount
 
 router = APIRouter(prefix="/api/v1", tags=["inventory"])
@@ -85,3 +86,39 @@ def adjust_stock(
     db: DB,
 ) -> s.InventoryAdjustmentDTO:
     return service.adjust_stock(db, id, payload, actor)
+
+
+@router.get("/staff/inventory/stocktakes")
+def list_stocktakes(
+    query: Annotated[s.StocktakeQuery, Query()],
+    actor: Staff,
+    db: DB,
+) -> PageResult[s.StocktakeSummary]:
+    """Staff xem phiếu của mình. Admin xem toàn kho."""
+    return stocktake_service.list_stocktakes(db, actor, query)
+
+
+@router.get("/staff/inventory/stocktakes/{stocktake_id}")
+def get_stocktake(stocktake_id: UUID, actor: Staff, db: DB) -> s.StocktakeDetail:
+    return stocktake_service.get_stocktake(db, actor, stocktake_id)
+
+
+@router.post("/staff/inventory/stocktakes", dependencies=write_guard)
+def submit_stocktake(
+    payload: s.SubmitStocktake, actor: Staff, db: DB
+) -> s.StocktakeDetail:
+    """Chỉ Staff được gửi phiếu. Chưa thay đổi số lượng tồn."""
+    return stocktake_service.submit_stocktake(db, actor, payload)
+
+
+@router.post(
+    "/admin/inventory/stocktakes/{stocktake_id}/review", dependencies=write_guard
+)
+def review_stocktake(
+    stocktake_id: UUID,
+    payload: s.ReviewStocktake,
+    actor: Admin,
+    db: DB,
+) -> s.StocktakeDetail:
+    """Admin duyệt trọn phiếu hoặc từ chối kèm lý do."""
+    return stocktake_service.review_stocktake(db, actor, stocktake_id, payload)

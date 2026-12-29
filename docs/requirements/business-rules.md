@@ -70,6 +70,9 @@ Chuẩn hóa đơn vị; thông số chưa biết phải đánh dấu chưa xác
 | BR-INV05 | Hủy/hết hạn an toàn giải phóng lượng giữ, không giảm tồn thực tế. |
 | BR-INV06 | Không giải phóng khi phiên còn có khả năng thu, kể cả hết thời hạn giữ dự kiến hoặc kết quả chưa rõ. |
 | BR-INV07 | Mỗi lần giữ theo đơn chỉ được tiêu thụ hoặc giải phóng đúng một lần; ghi dấu vết thay đổi. |
+| BR-INV08 | Chỉ Staff lập phiếu cho 1–100 SKU riêng biệt. Lưu số đếm, tồn, lượng giữ và phiên bản tại lúc gửi. Không điều chỉnh khi lập. |
+| BR-INV09 | Chỉ Admin khác người lập mới được quyết định. Duyệt trọn phiếu một lần khi mọi SKU còn khớp. Từ chối phải nêu lý do và không đổi kho. |
+| BR-INV10 | Mỗi dòng được duyệt có chênh lệch sinh đúng một biến động theo cặp phiếu và SKU. Giữ nguyên lượng đang giữ. Nếu kho đã đổi, chặn duyệt toàn bộ, giữ phiếu chờ xử lý. |
 
 ## 6. Checkout và đơn hàng
 

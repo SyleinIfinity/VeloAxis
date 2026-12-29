@@ -1,6 +1,6 @@
 # Ma trận phân quyền API FastAPI của VeloAxis
 
-Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với các router FastAPI. Tổng cộng **141 thao tác**, trong đó có **139 thao tác trong OpenAPI** và **2 route ẩn** là `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược. Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
+Đối chiếu quyền trên [ERD v9](erd-v9/ERD-v9.md) với các router FastAPI. Tổng cộng **145 thao tác**, trong đó có **143 thao tác trong OpenAPI** và **2 route ẩn** là `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược. Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
 
 ## Quy ước đọc bảng
 
@@ -66,6 +66,9 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | Tra cứu tồn kho nội bộ | ❌ | ❌ | ✅ | ✅ |
 | Xem số lượng giữ theo đơn | ❌ | ❌ | 📋 | ✅ |
 | Đối chiếu số đếm thực tế | ❌ | ❌ | ✅ | ✅ |
+| Lập phiếu kiểm kê | ❌ | ❌ | ✅ | ❌ |
+| Xem danh sách và chi tiết phiếu kiểm kê | ❌ | ❌ | 👤 | ✅ |
+| Duyệt hoặc từ chối phiếu kiểm kê của người khác | ❌ | ❌ | ❌ | ✅ |
 | Tra lịch sử biến động kho và người thực hiện | ❌ | ❌ | ❌ | ✅ |
 | Báo cáo chênh lệch kho | ❌ | ❌ | ✅ | ✅ |
 | Điều chỉnh số lượng tồn kho | ❌ | ❌ | ❌ | ✅ |
@@ -138,10 +141,14 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `GET /api/v1/products` | Mở | Mở | Mở | Mở | [Công khai](../../backend/app/modules/catalog/router.py#L42) |
 | `GET /api/v1/products/{slug}` | Mở | Mở | Mở | Mở | [Công khai](../../backend/app/modules/catalog/router.py#L54) |
 | `GET /api/v1/variants` | Mở | Mở | Mở | Mở | [Công khai](../../backend/app/modules/catalog/router.py#L62) |
-| `GET /api/v1/staff/inventory` | — | — | ✓ | ✓ | [Tra theo SKU, mã vạch, tên, mã mẫu và ngưỡng khả dụng](../../backend/app/modules/inventory/router.py#L38) |
-| `GET /api/v1/staff/inventory/{variant_id}/reservations` | — | — | Giao | ✓ | [Các đơn đang giữ SKU, giới hạn theo người phụ trách](../../backend/app/modules/inventory/router.py#L51) |
-| `GET /api/v1/staff/inventory/{variant_id}/count-preview` | — | — | ✓ | ✓ | [Xem chênh lệch, không ghi số tồn](../../backend/app/modules/inventory/router.py#L61) |
-| `GET /api/v1/admin/inventory/movements` | — | — | — | ✓ | [Biến động BDK, SKU, đơn và người thực hiện](../../backend/app/modules/inventory/router.py#L71) |
+| `GET /api/v1/staff/inventory` | — | — | ✓ | ✓ | [Tra theo SKU, mã vạch, tên, mã mẫu và ngưỡng khả dụng](../../backend/app/modules/inventory/router.py#L39) |
+| `GET /api/v1/staff/inventory/{variant_id}/reservations` | — | — | Giao | ✓ | [Các đơn đang giữ SKU, giới hạn theo người phụ trách](../../backend/app/modules/inventory/router.py#L52) |
+| `GET /api/v1/staff/inventory/{variant_id}/count-preview` | — | — | ✓ | ✓ | [Xem chênh lệch, không ghi số tồn](../../backend/app/modules/inventory/router.py#L62) |
+| `GET /api/v1/staff/inventory/stocktakes` | — | — | Riêng | ✓ | [Tra phiếu theo mã và trạng thái](../../backend/app/modules/inventory/router.py#L91) |
+| `GET /api/v1/staff/inventory/stocktakes/{stocktake_id}` | — | — | Riêng | ✓ | [Đối chiếu từng SKU và biến động](../../backend/app/modules/inventory/router.py#L101) |
+| `POST /api/v1/staff/inventory/stocktakes` | — | — | ✓ | — | [Lập phiếu chờ duyệt](../../backend/app/modules/inventory/router.py#L106) |
+| `POST /api/v1/admin/inventory/stocktakes/{stocktake_id}/review` | — | — | — | ✓ | [Duyệt toàn phiếu hoặc từ chối kèm lý do](../../backend/app/modules/inventory/router.py#L114) |
+| `GET /api/v1/admin/inventory/movements` | — | — | — | ✓ | [Biến động BDK, phiếu PKK, SKU, đơn và người thực hiện](../../backend/app/modules/inventory/router.py#L72) |
 | `POST /api/v1/staff/inventory/{variant_id}/issues` | — | — | ✓ | ✓ | [Báo cáo chênh lệch kho](../../backend/app/modules/operations/router.py#L25) |
 | `GET /api/v1/admin/categories` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L71) |
 | `POST /api/v1/admin/categories` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L76) |
@@ -159,7 +166,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/admin/products/{id}/variants` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L156) |
 | `PATCH /api/v1/admin/variants/{id}` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L166) |
 | `PUT /api/v1/admin/products/{id}/images` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/catalog/router.py#L171) |
-| `POST /api/v1/admin/variants/{id}/stock-adjustments` | — | — | — | ✓ | [Điều chỉnh tồn hoặc xác nhận chênh lệch kiểm kê](../../backend/app/modules/inventory/router.py#L80) |
+| `POST /api/v1/admin/variants/{id}/stock-adjustments` | — | — | — | ✓ | [Điều chỉnh trực tiếp từng SKU, độc lập với việc duyệt phiếu](../../backend/app/modules/inventory/router.py#L81) |
 
 ### 2.2. Tài khoản, nhân sự và hồ sơ
 

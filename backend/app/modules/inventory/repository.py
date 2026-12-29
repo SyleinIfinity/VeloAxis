@@ -11,7 +11,12 @@ from sqlalchemy.orm import Session
 from app.common.pagination import PageResult, offset_for
 from app.core.codes import format_movement_code, format_order_code
 from app.modules.catalog.models import Product, ProductVariant
-from app.modules.inventory.models import Inventory, InventoryReservation, StockMovement
+from app.modules.inventory.models import (
+    Inventory,
+    InventoryReservation,
+    StockMovement,
+    Stocktake,
+)
 from app.modules.inventory.schemas import (
     InventoryQuery,
     MovementDTO,
@@ -172,6 +177,7 @@ def list_movements(db: Session, query: MovementQuery) -> PageResult[MovementDTO]
     stmt = (
         select(
             StockMovement.id,
+            Stocktake.stocktake_code,
             StockMovement.variant_id,
             ProductVariant.sku,
             Order.order_number,
@@ -185,6 +191,7 @@ def list_movements(db: Session, query: MovementQuery) -> PageResult[MovementDTO]
         )
         .select_from(StockMovement)
         .join(ProductVariant, ProductVariant.id == StockMovement.variant_id)
+        .outerjoin(Stocktake, Stocktake.id == StockMovement.stocktake_id)
         .outerjoin(Order, Order.id == StockMovement.order_id)
         .outerjoin(
             InternalAccount, InternalAccount.id == StockMovement.internal_account_id
@@ -193,6 +200,8 @@ def list_movements(db: Session, query: MovementQuery) -> PageResult[MovementDTO]
     )
     if query.movement_code:
         stmt = stmt.where(StockMovement.id == int(query.movement_code.split("-")[1]))
+    if query.stocktake_code:
+        stmt = stmt.where(Stocktake.stocktake_code == query.stocktake_code.upper())
     if query.order_code:
         stmt = stmt.where(Order.order_number == int(query.order_code.split("-")[1]))
     if query.sku:

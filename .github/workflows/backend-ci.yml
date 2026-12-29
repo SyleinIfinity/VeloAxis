@@ -9,7 +9,7 @@ on:
       - 'frontend/packages/**'
       - 'frontend/apps/*/.env.example'
       - 'infrastructure/postgres/Createdb.sql'
-      - 'docs/architecture/erd-v7/ERD-v7.md'
+      - 'docs/architecture/erd-v9/ERD-v9.md'
       - 'docs/architecture/api-permissions.md'
       - '.github/workflows/backend-ci.yml'
   push:
@@ -22,7 +22,7 @@ on:
       - 'frontend/packages/**'
       - 'frontend/apps/*/.env.example'
       - 'infrastructure/postgres/Createdb.sql'
-      - 'docs/architecture/erd-v7/ERD-v7.md'
+      - 'docs/architecture/erd-v9/ERD-v9.md'
       - 'docs/architecture/api-permissions.md'
       - '.github/workflows/backend-ci.yml'
 permissions:

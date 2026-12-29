@@ -13,7 +13,13 @@ FUNCTIONS_DIR = REPO_ROOT / "functions"
 FRONTEND_DIR = REPO_ROOT / "frontend"
 
 OWNED_WRITE_MODELS: dict[str, set[str]] = {
-    "inventory": {"Inventory", "StockMovement", "InventoryReservation"},
+    "inventory": {
+        "Inventory",
+        "StockMovement",
+        "InventoryReservation",
+        "Stocktake",
+        "StocktakeItem",
+    },
     "notifications": {"EmailOutbox", "EmailAttempt", "CustomerNotification"},
     "payments": {"Payment", "PaymentEvent"},
     "vouchers": {

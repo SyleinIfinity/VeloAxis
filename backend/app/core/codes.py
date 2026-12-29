@@ -1,4 +1,4 @@
-"""Business identifier generators backed by PostgreSQL sequences (ERD v7)."""
+"""Business identifier generators backed by PostgreSQL sequences."""
 
 from __future__ import annotations
 
@@ -60,6 +60,10 @@ def format_order_code(order_number: int) -> str:
 
 def format_movement_code(movement_id: int) -> str:
     return f"BDK-{movement_id:06d}"
+
+
+def next_stocktake_code(db: Session) -> str:
+    return f"PKK-{_next_seq(db, 'seq_stocktake_code'):06d}"
 
 
 def generate_voucher_code() -> str:

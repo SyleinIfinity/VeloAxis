@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Iterable
 from datetime import datetime
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.inventory.models import Inventory, StockMovement
@@ -27,6 +29,20 @@ def locked_stock(db: Session, variant_id: str) -> Inventory:
     return inv
 
 
+def locked_stocks(db: Session, variant_ids: Iterable[str]) -> dict[str, Inventory]:
+    """Take all SKU locks in the same byte order for checkout and stocktakes."""
+    return {
+        inv.variant_id: inv
+        for inv in db.scalars(
+            select(Inventory)
+            .where(Inventory.variant_id.in_(list(variant_ids)))
+            .order_by(Inventory.variant_id.collate("C"))
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    }
+
+
 def post_movement(
     db: Session,
     inv: Inventory,
@@ -39,6 +55,7 @@ def post_movement(
     now: datetime,
     actor_id: UUID | None = None,
     order_id: UUID | None = None,
+    stocktake_id: UUID | None = None,
 ) -> StockMovement:
     """Apply a single signed delta to a locked SKU and append its matching ledger row."""
     on_hand = inv.on_hand + delta_on_hand
@@ -54,6 +71,7 @@ def post_movement(
     movement = StockMovement(
         variant_id=inv.variant_id,
         order_id=order_id,
+        stocktake_id=stocktake_id,
         internal_account_id=actor_id,
         kind=kind,
         delta_on_hand=delta_on_hand,

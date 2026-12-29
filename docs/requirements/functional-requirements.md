@@ -20,7 +20,7 @@ Nhóm đã giao phần đăng ký thường của FR-A05 cùng với đăng ký 
 |---|---|---|
 | FR-C01 | Admin quản lý danh mục, hãng, mẫu xe/phụ kiện, thông số theo loại | P0 |
 | FR-C02 | Quản lý SKU, biến thể, giá niêm yết VND và lịch sử thay đổi giá | P0 |
-| FR-C03 | Nhập/điều chỉnh tồn, xem tồn thực, đang giữ và khả dụng | P0 |
+| FR-C03 | Nhập/điều chỉnh tồn, xem tồn thực, đang giữ và khả dụng. Staff lập phiếu kiểm kê theo SKU. Admin duyệt hoặc từ chối toàn phiếu | P0 |
 | FR-C04 | Quản lý ảnh danh mục, ảnh chính, gallery trên GCS | P0 |
 | FR-C05 | Lưu nháp, xuất bản, ẩn/ngừng bán mẫu và SKU | P0 |
 

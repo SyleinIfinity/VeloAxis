@@ -1,4 +1,4 @@
-"""Domain C (C01, C04, C05) ORM models matching ERD v7."""
+"""Domain C inventory, reservations, ledger and stocktakes."""
 
 from __future__ import annotations
 
@@ -78,6 +78,19 @@ class StockMovement(Base):
         Index(
             "stock_movements_variant_created_idx", "variant_id", text("created_at DESC")
         ),
+        ForeignKeyConstraint(
+            ["stocktake_id", "variant_id"],
+            ["stocktake_items.stocktake_id", "stocktake_items.variant_id"],
+            name="stock_movements_stocktake_fkey",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "stock_movements_stocktake_uidx",
+            "stocktake_id",
+            "variant_id",
+            unique=True,
+            postgresql_where=text("stocktake_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
@@ -100,3 +113,47 @@ class StockMovement(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
+    stocktake_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+
+class Stocktake(Base):
+    __tablename__ = "stocktakes"
+    __table_args__ = (
+        Index("stocktakes_submitter_idx", "submitted_by", "submitted_at", "id"),
+        Index("stocktakes_status_idx", "status", "submitted_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    stocktake_code: Mapped[str] = mapped_column(String(24), unique=True)
+    submitted_by: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("internal_accounts.id", ondelete="RESTRICT")
+    )
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    reason: Mapped[str] = mapped_column(String(200))
+    request_key: Mapped[str] = mapped_column(String(128), unique=True)
+    status: Mapped[str] = mapped_column(String(16), server_default=text("'PENDING'"))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("internal_accounts.id", ondelete="RESTRICT")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(String(200))
+
+
+class StocktakeItem(Base):
+    __tablename__ = "stocktake_items"
+    __table_args__ = (Index("stocktake_items_variant_idx", "variant_id"),)
+
+    stocktake_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("stocktakes.id", ondelete="RESTRICT"), primary_key=True
+    )
+    variant_id: Mapped[str] = mapped_column(
+        ForeignKey("inventories.variant_id", ondelete="RESTRICT"), primary_key=True
+    )
+    expected_version: Mapped[int] = mapped_column(Integer)
+    on_hand: Mapped[int] = mapped_column(Integer)
+    reserved: Mapped[int] = mapped_column(Integer)
+    counted_on_hand: Mapped[int] = mapped_column(Integer)

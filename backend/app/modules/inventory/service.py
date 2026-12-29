@@ -23,6 +23,7 @@ from app.modules.inventory.repository import (
 )
 from app.modules.inventory.reservations import finish, reserve
 from app.modules.inventory.schemas import (
+    MAX_ADJUSTMENT,
     MAX_STOCK,
     InventoryAdjustmentDTO,
     StockAdjustmentRequest,
@@ -128,7 +129,7 @@ def preview_stock_count(
         reserved=inv.reserved,
         counted_on_hand=counted_on_hand,
         delta_on_hand=delta,
-        can_adjust=inv.reserved <= counted_on_hand and 0 < abs(delta) <= 100_000,
+        can_adjust=inv.reserved <= counted_on_hand and 0 < abs(delta) <= MAX_ADJUSTMENT,
     )
 
 

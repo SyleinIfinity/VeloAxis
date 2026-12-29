@@ -1,16 +1,16 @@
 # Phân chia module và ranh giới kiến trúc VeloAxis
 
-FastAPI tổ chức theo từng module nghiệp vụ và dùng chung [ERD v7](erd-v7/ERD-v7.md) với 42 bảng. Storefront và Backoffice gọi cùng API theo [ADR-0008](../adr/0008-storefront-and-backoffice.md).
+FastAPI tổ chức theo từng module nghiệp vụ và dùng chung [ERD v9](erd-v9/ERD-v9.md) với 46 bảng. Storefront và Backoffice gọi cùng API theo [ADR-0008](../adr/0008-storefront-and-backoffice.md).
 
 ## 1. Kiến trúc Backend (Modular Monolith)
 
-Giữ một FastAPI, một PostgreSQL và một chuỗi Alembic (`0006` → `0011_erd_v7` → `0012_customer_notifications`, mở rộng inbox Task 05 đã được người dùng cho phép). Mỗi bảng nghiệp vụ có đúng một module sở hữu thao tác ghi. Module khác gọi qua public service và dùng chung SQLAlchemy `Session` khi nằm trong cùng giao dịch. Không import router của module bên cạnh.
+Giữ một FastAPI, một PostgreSQL và một chuỗi Alembic (`0006` → … → `0011_erd_v7` → `0012_customer_notifications` → `0013_order_settlement` → `0014_inventory_stocktakes`). Mỗi bảng nghiệp vụ có đúng một module sở hữu thao tác ghi. Module khác gọi qua public service và dùng chung SQLAlchemy `Session` khi nằm trong cùng giao dịch. Không import router của module bên cạnh.
 
 ```text
 backend/app/
 ├── api/            # health.py, internal.py, router.py
 ├── core/           # config, security, codes, web_origins, customer_mutation, service_auth, logging, exceptions
-├── db/             # base.py, session.py, registry.py (42 ERD-v7 ORM models)
+├── db/             # base.py, session.py, registry.py (46 ERD-v9 ORM models)
 ├── common/         # pagination.py
 ├── modules/
 │   ├── auth/       # Phiên, OTP/reset challenge, OAuth khách hàng, dependencies
@@ -19,7 +19,7 @@ backend/app/
 │   ├── cart/       # Giỏ khách hàng và kiểm tra phiên bản
 │   ├── catalog/    # Danh mục, thương hiệu, sản phẩm, SKU, ảnh sản phẩm
 │   ├── media/      # Metadata ảnh F01, upload, kiểm soát PUBLIC_CATALOG / PRIVATE
-│   ├── inventory/  # Tồn thực, giữ/nhả/xuất kho, sổ biến động C01/C04/C05
+│   ├── inventory/  # Tồn thực, giữ/nhả/xuất kho, sổ biến động, kiểm kê C01/C04/C05/C08/C09
 │   ├── pricing/    # Quy tắc tính tiền VND nguyên, không ghi DB
 │   ├── vouchers/   # Chương trình, đợt phát hành, ví voucher, giữ/dùng/hoàn lượt
 │   ├── checkout/   # Điều phối báo giá và tạo đơn hàng nguyên tử
@@ -29,7 +29,7 @@ backend/app/
 │   ├── notifications/ # Hàng đợi email D03, lịch sử gửi D04 và thông báo cá nhân D05
 │   ├── reporting/  # Tổng thu theo kỳ, chỉ số hiện tại, xuất CSV
 │   ├── chatbot/    # Chatbot tư vấn khách hàng và trợ lý quản trị
-│   ├── support/    # Mô hình hội thoại hỗ trợ người thật ERD v7 (H01–H03)
+│   ├── support/    # Mô hình hội thoại hỗ trợ người thật ERD v9 (H01–H03)
 │   └── audit/      # Nhật ký hệ thống F05 (ghi + tra cứu Admin)
 ├── integrations/   # oauth, gcs, mail, stripe, ollama, locations
 ├── jobs/           # outbox_dispatcher.py, order_expiry.py
@@ -74,7 +74,7 @@ Không bắt buộc mọi module đều phải tạo đủ tất cả file; ch�
 | `auth`, `users`, `staff` | Phiên, xác thực, hồ sơ khách/nội bộ, lời mời nhân viên | Hai danh tính tách biệt (`A01` vs `G02`). Staff do Admin mời. `notifications` nhận yêu cầu gửi thư |
 | `cart` | `carts`, `cart_items` | Checkout gọi dịch vụ giỏ trong giao dịch tạo đơn. Giỏ không ghi kho hoặc giá. |
 | `catalog`, `media` | Danh mục, thương hiệu, sản phẩm, SKU, ảnh sản phẩm, metadata ảnh | `catalog` tham chiếu `media_assets` hợp lệ, không tự chỉnh tồn hay tạo sự cố |
-| `inventory` | Tồn thực, giữ, nhả, xuất, sổ biến động (`C01`, `C04`, `C05`) | Duy nhất `inventory` cập nhật số lượng; khóa SKU theo thứ tự ID tăng dần |
+| `inventory` | Tồn thực, giữ, nhả, xuất, sổ biến động, phiếu kiểm kê và dòng phiếu (`C01`, `C04`, `C05`, `C08`, `C09`) | Staff gửi phiếu, Admin xét duyệt. Chỉ `inventory` cập nhật tồn và ghi sổ, khóa SKU theo ID tăng dần |
 | `pricing` | Quy tắc tính tiền VND (`total_vnd`), không ghi DB | Dùng chung cho báo giá và đặt đơn từ dữ liệu đã xác minh |
 | `vouchers` | Chương trình, đợt, người nhận, ví và bản ghi giữ/dùng | Cấp hàm đánh giá, giữ, dùng, hoàn lượt theo chủ đơn |
 | `checkout` | Điều phối báo giá và đặt đơn (`compute_quote`, `create_order`) | Khóa SKU, kiểm tra giá/tồn, tạo đơn + gọi `inventory.reservations.reserve` + `vouchers.hold` trong 1 transaction |

@@ -49,8 +49,8 @@ Xem thêm [quyền hiện có và quyền dự kiến](architecture/api-permissi
 | [system-architecture.md](architecture/system-architecture.md) | Kiến trúc tổng thể |
 | [backend-architecture.md](architecture/backend-architecture.md) | Kiến trúc Backend |
 | [frontend-architecture.md](architecture/frontend-architecture.md) | Kiến trúc Frontend |
-| [database-design.md](architecture/database-design.md) | Thiết kế cơ sở dữ liệu (ERD v7 · 42 bảng · 83 FK · 464 cột) |
-| [ERD-v7.md](architecture/erd-v7/ERD-v7.md) | Đặc tả chi tiết & [Sơ đồ ERD-v7.png](architecture/erd-v7/ERD-v7.png) |
+| [database-design.md](architecture/database-design.md) | Thiết kế cơ sở dữ liệu (ERD v9 · 46 bảng · 91 FK · 504 cột) |
+| [ERD-v9.md](architecture/erd-v9/ERD-v9.md) | Đặc tả chi tiết & [Sơ đồ ERD-v9.png](architecture/erd-v9/ERD-v9.png) |
 | [module-boundaries.md](architecture/module-boundaries.md) | Phân chia module Backend (Modular Monolith) và hai ứng dụng Frontend |
 | [api-permissions.md](architecture/api-permissions.md) | Ma trận quyền các thao tác FastAPI theo vai trò, phiên và tài nguyên |
 | [api-design.md](architecture/api-design.md) | Thiết kế API |

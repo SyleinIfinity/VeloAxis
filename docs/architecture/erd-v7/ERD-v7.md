@@ -1,5 +1,7 @@
 # VeloAxis · ERD v7
 
+> Bản lưu để đối chiếu lịch sử. Xem [thiết kế hiện tại ở ERD v9](../erd-v9/ERD-v9.md) và [sơ đồ PNG](../erd-v9/ERD-v9.png).
+
 [**Mở sơ đồ PNG**](ERD-v7.png) · [Thiết kế CSDL](../database-design.md) · [Phân quyền API](../api-permissions.md) · **ERD v7: 42 bảng · mở rộng Task 05: 43 bảng · Bin 03 (0013) 44 bảng · 86 khóa ngoại · 487 cột**
 
 **Khách mua hàng bằng tài khoản A01. Nhân viên và quản trị viên làm việc bằng tài khoản G02.** Hai tài khoản có thể dùng cùng Gmail nhưng có ID, thông tin đăng nhập, phiên và lịch sử riêng. Khi một nhân viên nghỉ việc, tài khoản mua hàng cá nhân vẫn hoạt động.

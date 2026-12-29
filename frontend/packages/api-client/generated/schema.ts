@@ -242,6 +242,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/inventory/stocktakes/{stocktake_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Stocktake
+         * @description Admin duyệt trọn phiếu hoặc từ chối kèm lý do.
+         */
+        post: operations["review_stocktake_api_v1_admin_inventory_stocktakes__stocktake_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/issues": {
         parameters: {
             query?: never;
@@ -1942,6 +1962,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/staff/inventory/stocktakes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stocktakes
+         * @description Staff xem phiếu của mình. Admin xem toàn kho.
+         */
+        get: operations["list_stocktakes_api_v1_staff_inventory_stocktakes_get"];
+        put?: never;
+        /**
+         * Submit Stocktake
+         * @description Chỉ Staff được gửi phiếu. Chưa thay đổi số lượng tồn.
+         */
+        post: operations["submit_stocktake_api_v1_staff_inventory_stocktakes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/staff/inventory/stocktakes/{stocktake_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Stocktake */
+        get: operations["get_stocktake_api_v1_staff_inventory_stocktakes__stocktake_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/inventory/{variant_id}/count-preview": {
         parameters: {
             query?: never;
@@ -3533,6 +3594,8 @@ export interface components {
             reason: string;
             /** Sku */
             sku: string;
+            /** Stocktake Code */
+            stocktake_code: string | null;
             /** Variant Id */
             variant_id: string;
         };
@@ -3737,6 +3800,17 @@ export interface components {
         PageResult_ReservationDTO_: {
             /** Items */
             items: components["schemas"]["ReservationDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** PageResult */
+        PageResult_StocktakeSummary_: {
+            /** Items */
+            items: components["schemas"]["StocktakeSummary"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -4495,6 +4569,16 @@ export interface components {
             /** Paid Revenue Vnd */
             paid_revenue_vnd: number;
         };
+        /** ReviewStocktake */
+        ReviewStocktake: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "APPROVE" | "REJECT";
+            /** Note */
+            note?: string | null;
+        };
         /** Revision */
         Revision: {
             /** Version */
@@ -4774,6 +4858,125 @@ export interface components {
             reserved: number;
             /** Variant Id */
             variant_id: string;
+        };
+        /** StocktakeCount */
+        StocktakeCount: {
+            /** Counted On Hand */
+            counted_on_hand: number;
+            /** Expected Version */
+            expected_version: number;
+            /** Variant Id */
+            variant_id: string;
+        };
+        /** StocktakeDetail */
+        StocktakeDetail: {
+            /** Changed Count */
+            changed_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Items */
+            items: components["schemas"]["StocktakeLine"][];
+            /** Reason */
+            reason: string;
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewer Code */
+            reviewer_code: string | null;
+            /** Reviewer Name */
+            reviewer_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Stocktake Code */
+            stocktake_code: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Submitter Code */
+            submitter_code: string;
+            /** Submitter Name */
+            submitter_name: string;
+        };
+        /** StocktakeLine */
+        StocktakeLine: {
+            /** Counted On Hand */
+            counted_on_hand: number;
+            /** Delta On Hand */
+            delta_on_hand: number;
+            /** Expected Version */
+            expected_version: number;
+            /** Movement Code */
+            movement_code: string | null;
+            /** On Hand */
+            on_hand: number;
+            /** Product Name */
+            product_name: string;
+            /** Reserved */
+            reserved: number;
+            /** Sku */
+            sku: string;
+            /** Stale */
+            stale: boolean;
+            /** Variant Id */
+            variant_id: string;
+        };
+        /** StocktakeSummary */
+        StocktakeSummary: {
+            /** Changed Count */
+            changed_count: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Reason */
+            reason: string;
+            /** Review Note */
+            review_note: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewer Code */
+            reviewer_code: string | null;
+            /** Reviewer Name */
+            reviewer_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING" | "APPROVED" | "REJECTED";
+            /** Stocktake Code */
+            stocktake_code: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Submitter Code */
+            submitter_code: string;
+            /** Submitter Name */
+            submitter_name: string;
+        };
+        /** SubmitStocktake */
+        SubmitStocktake: {
+            /** Idempotency Key */
+            idempotency_key: string;
+            /** Items */
+            items: components["schemas"]["StocktakeCount"][];
+            /** Reason */
+            reason: string;
         };
         /** TopProductDTO */
         TopProductDTO: {
@@ -5621,6 +5824,7 @@ export interface operations {
                 page?: number;
                 page_size?: number;
                 movement_code?: string | null;
+                stocktake_code?: string | null;
                 sku?: string | null;
                 order_code?: string | null;
                 kind?: ("IMPORT" | "ADJUST" | "RESERVE" | "RELEASE" | "CONSUME") | null;
@@ -5640,6 +5844,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageResult_MovementDTO_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_stocktake_api_v1_admin_inventory_stocktakes__stocktake_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                stocktake_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewStocktake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeDetail"];
                 };
             };
             /** @description Validation Error */
@@ -9434,6 +9675,106 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffInventoryDTO"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stocktakes_api_v1_staff_inventory_stocktakes_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                status?: ("PENDING" | "APPROVED" | "REJECTED") | null;
+                stocktake_code?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResult_StocktakeSummary_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_stocktake_api_v1_staff_inventory_stocktakes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitStocktake"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_stocktake_api_v1_staff_inventory_stocktakes__stocktake_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stocktake_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StocktakeDetail"];
                 };
             };
             /** @description Validation Error */

@@ -136,7 +136,7 @@ def test_task05_upgrade_preserves_customer_and_refuses_nonempty_inbox_downgrade(
             command.downgrade(cfg, "0011_erd_v7")
         assert db.execute(
             "SELECT version_num FROM public.alembic_version"
-        ).fetchone() == ("0013_order_settlement",)
+        ).fetchone() == ("0014_inventory_stocktakes",)
         assert (
             db.execute("SELECT count(*) FROM public.customer_notifications").fetchone()[
                 0
@@ -180,3 +180,47 @@ def test_cod_upgrade_leaves_old_orders_unpaid_and_protects_receipts(test_databas
         assert db.execute(
             "SELECT paid_amount FROM payments WHERE order_id=%s", (oid,)
         ).fetchone() == (50000,)
+
+
+def test_stocktake_upgrade_preserves_accounts_and_blocks_loss(test_database_url):
+    from sqlalchemy.exc import DBAPIError
+
+    with disposable_database(test_database_url) as (cfg, db):
+        command.upgrade(cfg, "0013_order_settlement")
+        [admin] = db.execute("""
+            INSERT INTO internal_accounts(employee_code,role_code,username,email,full_name)
+            VALUES ('QT-000124','ADMIN','admin124','admin124@example.test','Admin') RETURNING id
+        """).fetchone()
+        [staff] = db.execute(
+            """
+            INSERT INTO internal_accounts(employee_code,role_code,username,email,full_name,created_by)
+            VALUES ('NV-000125','STAFF','staff125','staff125@example.test','Staff',%s) RETURNING id
+        """,
+            (admin,),
+        ).fetchone()
+        command.upgrade(cfg, "head")
+        assert db.execute("SELECT count(*) FROM stocktakes").fetchone() == (0,)
+        assert db.execute("SELECT count(*) FROM internal_accounts").fetchone() == (2,)
+        [ticket] = db.execute(
+            """
+            INSERT INTO stocktakes(stocktake_code,submitted_by,reason,request_key)
+            VALUES ('PKK-000001',%s,'Kiểm kê cuối ca','fixture') RETURNING id
+        """,
+            (staff,),
+        ).fetchone()
+        for invalid in (
+            "UPDATE stocktakes SET stocktake_code='PKK-000002'",
+            "UPDATE stocktakes SET status='APPROVED',reviewed_by=submitted_by,reviewed_at=now()",
+            "UPDATE stocktakes SET status='REJECTED',reviewed_at=now()",
+            "UPDATE stocktakes SET reviewed_at=now()",
+        ):
+            with pytest.raises(psycopg.errors.CheckViolation):
+                db.execute(invalid)
+        with pytest.raises(DBAPIError, match="preserve stocktakes"):
+            command.downgrade(cfg, "0013_order_settlement")
+        assert db.execute("SELECT id,status FROM stocktakes").fetchall() == [
+            (ticket, "PENDING")
+        ]
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone() == (
+            "0014_inventory_stocktakes",
+        )

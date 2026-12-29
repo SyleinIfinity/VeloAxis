@@ -8,7 +8,7 @@ Hợp đồng mức thiết kế P0. FastAPI/Pydantic → OpenAPI export → gen
 
 ## Trạng thái triển khai
 
-FastAPI (`app/main.py`) có **141 thao tác API**. Trong đó, **139 thao tác OpenAPI** được xuất sang `contracts/openapi/openapi.json` và `frontend/packages/api-client/generated/schema.ts`. Hai thao tác ẩn gồm `POST /internal/v1/payment-events` xác thực dịch vụ bằng OIDC và `POST /api/v1/auth/staff/activate` để tương thích ngược. Mã nguồn sử dụng ERD v7 cùng các bản bổ sung `0012_customer_notifications` và `0013_order_settlement`.
+FastAPI (`app/main.py`) có **145 thao tác API**. Trong đó, **143 thao tác OpenAPI** được xuất sang `contracts/openapi/openapi.json` và `frontend/packages/api-client/generated/schema.ts`. Hai thao tác ẩn gồm `POST /internal/v1/payment-events` xác thực dịch vụ bằng OIDC và `POST /api/v1/auth/staff/activate` để tương thích ngược. Mã nguồn sử dụng [ERD v9](erd-v9/ERD-v9.md) tại `0014_inventory_stocktakes`.
 
 - **Tách hoàn toàn xác thực Khách hàng (`A01–A04`) & Nội bộ (`G01–G05`):**
   - Khách hàng: `/api/v1/auth/*` (đăng nhập, đăng ký OTP, Google/Facebook OAuth, quên/đặt lại mật khẩu) + `/api/v1/me` (trả `UserMe` với `customer_code KH-`, `role: "CUSTOMER"`), dùng cookie `veloaxis_session`.
@@ -109,13 +109,21 @@ Các thao tác địa chỉ và yêu thích ở trên chỉ dành cho Customer. 
 | GET /staff/inventory | Staff, Admin | `q` tìm tên, mã mẫu, SKU hoặc mã vạch. `stock_status=OUT_OF_STOCK` là 0 khả dụng, `LOW_STOCK` từ 1 đến `threshold` (mặc định 3), `IN_STOCK` lớn hơn 0. Sắp theo SKU. Giữ mảng cũ cho Backoffice, tổng trong header `X-Total-Count`. `page=1`, riêng danh sách này mặc định `page_size=100`. |
 | GET /staff/inventory/{variant_id}/reservations | Staff, Admin | Phân trang các dòng RESERVED kèm mã đơn, SKU, số lượng, lúc giữ và hạn. Staff chỉ thấy đơn được giao nên tổng các dòng có thể nhỏ hơn số đang giữ toàn kho. |
 | GET /staff/inventory/{variant_id}/count-preview | Staff, Admin | Nhập `counted_on_hand` để xem tồn thực, lượng giữ, chênh lệch, `expected_version` và `can_adjust`. Chưa ghi sổ. |
+| POST /staff/inventory/stocktakes | Staff | Gửi `reason` (3–200 ký tự), `idempotency_key` (8–120) và `items` gồm 1–100 dòng `{variant_id, expected_version, counted_on_hand}`, mỗi SKU một lần. Trả chi tiết phiếu `PENDING`, chưa thay đổi tồn. |
+| GET /staff/inventory/stocktakes | Staff, Admin | Staff chỉ xem phiếu đã lập. Admin xem toàn kho. Lọc `stocktake_code=PKK-000001`, `status=PENDING`, `APPROVED` hoặc `REJECTED`. Phân trang `page` và `page_size` (mặc định 20, tối đa 100). |
+| GET /staff/inventory/stocktakes/{stocktake_id} | Staff, Admin | Phạm vi như danh sách. Dùng UUID của phiếu. Trả tồn lúc gửi, số đếm, lượng giữ, chênh lệch, cờ `stale` và `movement_code` của từng dòng. Phiếu ngoài phạm vi trả 404. |
+| POST /admin/inventory/stocktakes/{stocktake_id}/review | Admin | `decision` nhận `APPROVE` hoặc `REJECT`. `note` dài 3–200 ký tự, bắt buộc khi từ chối. Người lập không được xử lý. Trả chi tiết kèm quyết định và người xử lý. |
 | POST /staff/inventory/{variant_id}/issues | Staff, Admin | Báo chênh lệch kèm lý do cho Admin. Xử lý yêu cầu không tự đổi tồn. |
 | POST /admin/variants/{id}/stock-adjustments | Admin | Gửi `delta_on_hand`, `reason`, `idempotency_key`. Khi kiểm kê, gửi cả `counted_on_hand` và `expected_version` từ bước xem trước. |
-| GET /admin/inventory/movements | Admin | Phân trang theo thời gian và ID giảm dần. Lọc `movement_code=BDK-000001`, `sku`, `order_code=VA-020261`, `kind` và khoảng `[from,to)` dạng ISO 8601 có múi giờ. Trả thay đổi tồn thực, lượng giữ, lý do và nhân sự nếu có. |
+| GET /admin/inventory/movements | Admin | Phân trang theo thời gian và ID giảm dần. Lọc `movement_code=BDK-000001`, `stocktake_code=PKK-000001`, `sku`, `order_code=VA-020261`, `kind` và khoảng `[from,to)` dạng ISO 8601 có múi giờ. Trả thay đổi tồn thực, lượng giữ, lý do và nhân sự nếu có. |
 
-Khi xác nhận, backend khóa SKU, kiểm tra phiên bản và tính lại chênh lệch. Số đếm phải khớp tồn thực cộng phần điều chỉnh và không được thấp hơn lượng giữ. Chênh lệch bằng 0 không cần ghi sổ. Gửi lại cùng khóa và nội dung cho cùng SKU trả mã biến động đã tạo cùng số dư hiện tại. Đổi nội dung, sai phiên bản hoặc thiếu hàng trả 409. Tải lại trước khi lập yêu cầu mới.
+**Điều chỉnh trực tiếp.** Backend khóa SKU, kiểm tra phiên bản và tính lại chênh lệch. Số đếm phải khớp tồn thực cộng phần điều chỉnh và không được thấp hơn lượng giữ. Chênh lệch bằng 0 không cần ghi sổ. Gửi lại cùng khóa và nội dung cho cùng SKU trả mã biến động đã tạo cùng số dư hiện tại. Đổi nội dung, sai phiên bản hoặc thiếu hàng trả 409. Tải lại trước khi lập yêu cầu mới.
 
-Kho hỗ trợ đối chiếu trực tiếp, chưa lưu phiếu kiểm kê chờ duyệt. Từ `0013_order_settlement`, module đơn hàng lưu biên nhận hàng hoàn bằng sự kiện `RETURN_RECEIVED` trong `order_status_history`. Chỉ nhập lại số lượng đạt kiểm tra. Giao thất bại hoặc giao lại chưa làm tăng tồn.
+**Phiếu kiểm kê.** Cùng người lập, khóa và nội dung trả về phiếu đã tạo. Admin duyệt trọn phiếu trong một giao dịch. Cập nhật số tồn theo chênh lệch từng SKU, giữ nguyên số đang giữ, mỗi dòng lệch sinh một biến động. `REJECTED` giữ nguyên tồn. Lặp đúng quyết định, người duyệt và ghi chú trả về kết quả hiện tại. Sửa nội dung khi dùng lại khóa hoặc xử lý khác quyết định đã chốt trả 409.
+
+Nếu số liệu thay đổi trước lúc gửi hoặc duyệt, HTTP 409 `STOCKTAKE_STALE` kèm `details.variant_ids` chỉ ra SKU phải đếm lại. Phiếu đã gửi tiếp tục ở `PENDING`. Admin từ chối kèm lý do để Staff lập phiếu mới. Số đếm thấp hơn lượng đang giữ cần báo chênh lệch. Không tự cập nhật phiên bản rồi gửi lại.
+
+**Hoàn hàng.** Từ `0013_order_settlement`, module đơn hàng lưu biên nhận hàng hoàn bằng sự kiện `RETURN_RECEIVED` trong `order_status_history`. Chỉ nhập lại số lượng đạt kiểm tra. Giao thất bại hoặc giao lại chưa làm tăng tồn.
 
 ### Voucher
 

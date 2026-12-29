@@ -54,7 +54,7 @@ def test_contracts_and_backend_ci_cover_regression_and_drift() -> None:
     assert "scripts.isolated_db" in backend_ci
     assert "scripts.seed_erd_v7 --test" in backend_ci
     assert (REPO_ROOT / "backend/scripts/seed_erd_v7.py").is_file()
-    erd = "docs/architecture/erd-v7/ERD-v7.md"
+    erd = "docs/architecture/erd-v9/ERD-v9.md"
     assert (REPO_ROOT / erd).is_file()
     assert backend_ci.count(erd) == 2
     assert all(
