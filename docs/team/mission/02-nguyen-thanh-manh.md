@@ -1,110 +1,81 @@
-# 02 · Nguyễn Thành Mạnh — Tư vấn trực tiếp và chatbot AI cho khách hàng, Admin
+# 02 · Nguyễn Thành Mạnh — Chatbot AI và tư vấn trực tiếp
 
-**Deadline 1** · **18h00 ngày 29/12/2026** (giờ Việt Nam)
+**Phạm vi** · Cụm 2. Khách có thể hỏi AI, mở đúng sản phẩm và yêu cầu gặp nhân viên. Staff nhận và xử lý cuộc tư vấn. Admin điều phối và dùng trợ lý riêng để xem số liệu.
 
-**Nhánh** · `feature/02-nguyen-thanh-manh-chatbot-rag` từ `dev` (tiếp tục nhánh cũ nếu đã có)
+**Ưu tiên** · Chặn việc người dùng sau thấy tin nhắn hoặc gửi tiếp bằng phiên chat của người dùng trước. Ba phát hiện giao diện gồm 1 P0, 1 P1 và 1 P2. Kiểm tra riêng luồng AI, quyền truy cập và tư vấn trực tiếp.
 
-**Báo cáo** · [Mẫu chung](../report/README.md) → `docs/team/report/02-nguyen-thanh-manh-rp.md`
+**Nhánh** · `feature/02-nguyen-thanh-manh-chatbot-rag` từ `origin/dev` mới nhất. Giữ nhánh này nếu đã tạo. Tách các thay đổi theo cụm để có thể kiểm tra riêng phần P0.
 
-**Mục tiêu** · Khách có thể hỏi AI bằng tiếng Việt, xem đúng biến thể rồi yêu cầu gặp nhân viên. Staff nhận và xử lý cuộc tư vấn. Admin điều phối nhân viên và có trợ lý riêng để đọc số liệu cửa hàng. Ba kênh có quyền và lịch sử riêng.
-
-**Phạm vi** · `backend/app/modules/chatbot/`, `backend/app/modules/support/`, `backend/app/integrations/ollama/` và giao diện chat trong hai ứng dụng. Làm từng phần có thể kiểm thử độc lập trên cùng nhiệm vụ. Giữ một báo cáo cho cả hai luồng.
+**Bàn giao** · Mở PR riêng vào `dev` và viết [báo cáo theo mẫu](../report/README.md) tại `docs/team/report/02-nguyen-thanh-manh-rp.md`. Chưa chốt hạn mới.
 
 ## Đọc trước
 
-- [Nguyễn Thành Mạnh · 01](../report/01_nguyen_thanh_manh_rp.md) — đối chiếu nền DB cũ với [ERD hiện hành](../../architecture/erd-v7/ERD-v7.md), đặc biệt phần chatbot và tư vấn trực tiếp.
-- [Huỳnh Minh Dũng · 04](../report/04-huynh-minh-dung-rp.md) và [Võ Hoàng Định · 04](../report/04-vo-hoang-dinh-rp.md) — điều kiện công khai theo SKU và voucher.
-- [Đỗ Thành An · 01](../report/01-do-thanh-an-rp.md) — giao diện trợ lý Admin và số liệu dashboard. [Huỳnh Minh Dũng · 03](../report/03-huynh-minh-dung-rp.md) — cơ chế phiên. Hiện khách và nội bộ đã tách tài khoản.
-- [Thiết kế chatbot](../../architecture/chatbot-design.md), [API hiện hành](../../architecture/api-design.md), [kết nối Ollama](../../../infrastructure/cloud-run/ai/README.md) và [mẫu khung chat](../pages/08-chatbot-open.png).
+- [Nguyễn Thành Mạnh · 01](../report/01_nguyen_thanh_manh_rp.md) ghi nhận DB lúc còn ở `0006`. Dùng [ERD v9](../../architecture/erd-v9/ERD-v9.md) để kiểm tra bảng hội thoại AI và tư vấn trực tiếp, [thiết kế chatbot](../../architecture/chatbot-design.md) và [cấu hình Ollama](../../../infrastructure/cloud-run/ai/README.md) cho luồng trả lời.
+- [Trần Nguyễn Thanh Dương · 03](../report/03-tran-nguyen-thanh-duong-rp.md) — phiên khách, thu hồi quyền và đưa cuộc tư vấn về hàng chờ khi khóa Staff.
+- [Huỳnh Minh Dũng · 05](../report/05-huynh-minh-dung-rp.md) và [Võ Hoàng Định · 05](../report/05-vo-hoang-dinh-rp.md) — SKU đang bán, ảnh, giá và ưu đãi công khai.
+- [Phan Văn Khánh · 05](../report/05-phan-van-khanh-rp.md) và [Nguyễn Lương Bin · 03](../report/03-nguyen-luong-bin-rp.md) — tồn theo SKU, trạng thái đơn và số tiền đã thu cho trợ lý Admin.
+- Đỗ Thành An · [báo cáo 01](../report/01-do-thanh-an-rp.md), nhiệm vụ [04](04-do-thanh-an.md), [05](05-do-thanh-an.md) và [06](06-do-thanh-an.md) — khung Backoffice, dữ liệu sản phẩm, vị trí trợ lý và điều phối tư vấn.
+- [Thiết kế Storefront](../../design/storefront-design.md), [hệ thống thiết kế](../../design/design-system.md), [API](../../architecture/api-design.md), [phân quyền](../../architecture/api-permissions.md) và [OpenAPI](../../../contracts/openapi/openapi.json). Các API viết gọn dùng tiền tố `/api/v1`.
 
-## Phối hợp và bàn giao
+## Phạm vi sửa và điểm kết nối
 
-- Bắt đầu bằng kiểm tra quyền và lịch sử của hai kênh AI. Song song, thống nhất với Dương cách trả phiên tư vấn về hàng chờ khi khóa nhân viên. Bàn giao hàm này trong `support/` để Dương gọi trong giao dịch khóa tài khoản.
-- Dùng điều kiện bán, giá và ảnh từ Dũng, ưu đãi công khai từ Định, trạng thái đơn từ Bin, tồn và thống kê từ Khánh. Chỉ chuyển khách sang tư vấn trực tiếp khi có sự đồng ý.
+- **Storefront** · Sửa [ChatWidget.tsx](../../../frontend/apps/storefront/src/features/chatbot/ChatWidget.tsx) và các thành phần trong `frontend/apps/storefront/src/features/chatbot/`. Nút nổi, kiểu hiển thị của chat, trạng thái chờ, lịch sử, thẻ gợi ý và lựa chọn gặp nhân viên thuộc nhiệm vụ này.
+- **Phiên và điều hướng** · Đọc `user` và `isLoading` qua [useAuth()](../../../frontend/apps/storefront/src/features/auth/AuthContext.tsx). Dùng điểm gắn đã có trong [StorefrontLayout](../../../frontend/apps/storefront/src/layouts/StorefrontLayout.tsx). [Nhiệm vụ 03](03-nguyen-thanh-manh.md) giữ hai tệp này, CSS gốc và trang sản phẩm. Hai nhánh có thể làm độc lập. Kiểm tra điểm nối bằng liên kết có `variant_id` và luồng đổi khách.
+- **FastAPI** · Phụ trách `backend/app/modules/chatbot/`, `backend/app/modules/support/` và `backend/app/integrations/ollama/`. Dùng dịch vụ đọc của các module nghiệp vụ.
+- **Backoffice** · Phụ trách các thành phần AI và tư vấn cho Staff, Admin. An giữ khung quản trị và điều hướng chung. Thống nhất điểm gắn với An và cách trả phiên về hàng chờ với Dương.
 
-## Bắt đầu bằng quyền truy cập và lịch sử AI
+<a id="chat"></a>
 
-| Ưu tiên | Vấn đề | Cần sửa hoặc kiểm tra |
+## 2. Chat và tư vấn khách hàng
+
+Ở lần rà soát Storefront `c8fa798` ngày 29–30/12/2026, lỗi đổi khách đã tái hiện khi giả lập API. Kiểm tra cả trạng thái hiển thị lẫn yêu cầu gửi đi. Khi cùng khách chuyển trang, giữ khung mở hoặc thu gọn, vị trí đang đọc và hội thoại. Tham khảo [bố cục khung chat](../pages/08-chatbot-open.png).
+
+| Mức | Tình huống | Sửa và nghiệm thu |
 |---|---|---|
-| Làm trước | Cần kiểm tra khách có thể đọc nhầm lịch sử của người khác hoặc nhận thông tin doanh thu, tồn kho nội bộ qua chatbot hay không. | Thử truy cập chéo giữa khách, giữa hai Admin và từ phiên Staff. Từ chối câu hỏi ngoài phạm vi, yêu cầu tiết lộ dữ liệu nội bộ hoặc thay đổi dữ liệu. Truy vấn quản trị chỉ đọc theo quyền của người gọi. |
-| Tiếp theo | Khách chưa thể lưu trữ phiên cũ. Admin chưa thể xem lại hoặc lưu trữ hội thoại của mình theo [thiết kế](../../architecture/api-design.md). | Bổ sung `DELETE /chat/sessions/{id}`, `GET /admin/chat/sessions/{id}` và `DELETE /admin/chat/sessions/{id}`. DELETE lưu trữ phiên. Chỉ chủ phiên được thao tác, kiểm tra cả token khách vãng lai và quyền sở hữu của từng Admin. |
-| Tiếp theo | Bộ lọc dựa vào từ khóa, chưa kiểm tra danh mục đang hiển thị và chưa dùng lịch sử để hiểu câu hỏi tiếp theo. | Kiểm thử hỏi giá, khoảng tiền bằng VND hoặc triệu, hỏi thêm sản phẩm và voucher. Lấy giá, tồn và điều kiện ưu đãi từ cùng SKU công khai. Không tự giảm giá hoặc tiết lộ voucher riêng. |
-| Tiếp theo | Luồng trả lời hiện tại chưa gọi Ollama trên Cloud Run. | Tích hợp qua backend, giới hạn thời gian chờ, số lượt và độ dài ngữ cảnh. Khi dịch vụ lỗi, trả thông tin đã xác minh từ hệ thống hoặc báo chưa thể tư vấn. |
+| P0 | A gửi tin, thu chat, đăng xuất trong cùng thẻ rồi mở lại. Tin và `session_id` của A vẫn còn. | Gắn hội thoại với danh tính và lần đăng nhập. Khi đăng xuất, hết phiên, bị thu hồi hoặc đổi người, hủy yêu cầu và kết nối cũ, xóa tin, bản nháp và ID khỏi giao diện cùng bộ nhớ riêng của trình duyệt. Giữ lịch sử trên máy chủ. Thử A → đăng xuất → B và A đăng nhập lại, kể cả khi phản hồi cũ đến muộn. Không gửi lại ID của A. |
+| P1 | 390×844, chạm giữa Đăng ký bằng Google lại mở chat. 320 px, nút che liên kết Đăng ký. Khi cuộn, nút còn che Mua ngay. | Thu gọn thành biểu tượng có nhãn, tránh vùng hành động, ẩn khi có hộp thoại hoặc tại bước cần tập trung. Thử tâm và hai mép nút Google, Đăng ký, Mua ngay, chọn Stripe, Xác nhận và liên kết cuối trang. |
+| P2 | Khung thấp, bàn phím ảo, tin dài, người dùng đang đọc tin phía trên. | Esc đóng và trả tiêu điểm. Giữ ô nhập có nhãn và nút Gửi trong vùng nhìn thấy. Tự cuộn khi đang ở cuối, nếu đang đọc phía trên thì hiện **Tin mới**. Có dấu chấm động khi chờ, hiện dần câu trả lời, dừng hiệu ứng khi lỗi và thử lại không trùng tin. |
 
-### Hợp đồng API chatbot
+**Ca P0 cần bàn giao trước.** Trong `tests/e2e/specs/chat-session.spec.ts` mới, trì hoãn câu trả lời của A, mở trang sản phẩm rồi quay lại, đổi người, sau đó mới trả phản hồi. Kiểm tra cả nội dung hiển thị và dữ liệu của lần gửi kế tiếp. Đóng hoặc mở widget và đổi đường dẫn không được tự tạo phiên khác. Khi khách đăng nhập, không tự nhập lịch sử vãng lai vào tài khoản.
 
-[Router chatbot](../../../backend/app/modules/chatbot/router.py) đã có ba thao tác. [Dịch vụ](../../../backend/app/modules/chatbot/service.py) đang lọc theo từ khóa và ghép câu mẫu. Giữ các đường dẫn dưới đây để hai ứng dụng tiếp tục dùng được.
+### AI cho khách và Admin
 
-| API | Việc cần làm |
+Đối chiếu [router](../../../backend/app/modules/chatbot/router.py), [dịch vụ chatbot](../../../backend/app/modules/chatbot/service.py) và [trang trợ lý Admin](../../../frontend/apps/backoffice/src/pages/admin/AssistantPage.tsx). Tách quyền, dữ liệu và lịch sử của ba luồng AI khách, AI Admin và tư vấn trực tiếp. Dùng truy vấn có cấu trúc cho giá, tồn, ưu đãi và báo cáo. RAG chỉ triển khai khi được duyệt theo thiết kế chatbot.
+
+| API | Trạng thái và yêu cầu |
 |---|---|
-| `POST /chat` | Giữ `session_id`, `message` và `request_id`. Chỉ tạo phiên mới khi bắt đầu hội thoại. Nếu ID gửi lên thuộc người khác, sai kênh hoặc đã lưu trữ, từ chối thay vì tự tạo phiên thay thế. |
-| `GET /chat/sessions/{id}` | Kiểm tra đúng tài khoản khách hoặc cookie khách vãng lai. Khôi phục tin và thẻ sản phẩm theo thứ tự. |
-| `DELETE /chat/sessions/{id}` | Bổ sung thao tác lưu trữ phiên của chính khách. Không xóa lịch sử tư vấn trực tiếp. |
-| `POST /admin/chat` | Kiểm tra quyền Admin hiện hành mỗi lượt, chỉ truy vấn số liệu được phép. |
-| `GET /admin/chat/sessions/{id}` và `DELETE /admin/chat/sessions/{id}` | Bổ sung xem và lưu trữ. Chỉ Admin sở hữu phiên được thao tác, kể cả khi người khác cũng là Admin. |
+| `POST /chat`, `GET /chat/sessions/{session_id}` | Đã có. Kiểm tra chủ phiên, cookie khách vãng lai và kênh. Giữ `message`, `request_id`, `session_id`. Chỉ tạo phiên mới khi khách bắt đầu. ID sai chủ, sai kênh hoặc đã lưu trữ phải bị từ chối. Khôi phục đúng thứ tự tin và thẻ sản phẩm. |
+| `POST /admin/chat` | Đã có. Kiểm tra Admin đang hoạt động mỗi lượt. Dùng số liệu tổng hợp chỉ đọc. Khách và Staff không được gọi trợ lý Admin. |
+| `DELETE /chat/sessions/{session_id}`, `GET /admin/chat/sessions/{session_id}`, `DELETE /admin/chat/sessions/{session_id}` | Bổ sung theo thiết kế. Chỉ chủ hội thoại được xem hoặc lưu trữ, kể cả giữa hai Admin. DELETE lưu trữ phiên AI, không xóa tin nhắn với nhân viên. |
 
-- Tách `USER` và `ADMIN` trong `chat_sessions` và `chat_messages`. Khi đăng nhập không tự gộp lịch sử khách vãng lai. Khi đăng xuất xóa trạng thái riêng trên trình duyệt. Thử đọc, gửi và lưu trữ chéo giữa hai khách, hai Admin và hai kênh.
-- Từ chối yêu cầu ngoài phạm vi cửa hàng, lộ hướng dẫn hệ thống, thông tin cá nhân, bí mật, thực thi SQL hoặc sửa giá, tồn, đơn. Coi nội dung sản phẩm và tin nhắn là dữ liệu. Mọi kiểm tra quyền nằm ở FastAPI.
+1. Hỏi “Xe đạp 10–20 triệu” → “Thêm vài mẫu màu đen” → “Chiếc thứ hai còn cỡ M không?”. Tính cả hai cận giá. Lưu loại hàng, ngân sách, màu, cỡ và thứ tự ID đã gợi ý. Lượt sau tra lại theo dữ liệu hiện hành. Lần đầu gợi ý một mẫu kèm lý do. Khi khách hỏi thêm vài mẫu, trả 2–4 mẫu khác nếu đủ, riêng công cụ gợi ý xe trả tối đa 3 theo thiết kế. Nói rõ khi chỉ còn một hoặc hết lựa chọn. Không tự đổi nhóm hàng khi khách chỉ sửa ngân sách.
+2. Dùng `catalog.service.get_public_skus`, `inventory.service.in_stock_by_variant` và `vouchers.service.public_catalog_vouchers`. Lọc mọi điều kiện trên cùng SKU. Khách chỉ thấy còn hoặc hết. Thiếu dữ liệu tồn thì báo chưa xác định. Hỏi giá mũ → “Có voucher gì không?” phải giữ đúng mẫu, nêu điều kiện, hạn và lối nhận mã công khai. Kiểm tra lại khi ẩn danh mục hoặc kết thúc đợt. Không đọc ví riêng, tự áp mã hay giảm giá.
+3. Thẻ lấy ảnh, tên, giá, màu, cỡ và `variant_id` từ API. Đồng bộ DTO và lịch sử để mở đúng `/products/:slug?variant_id=…`. Tách **Hỏi AI** và **Gặp nhân viên**. Giữ gợi ý nhanh và nút bắt đầu lại. Khách chỉ chuyển sang tư vấn khi đồng ý.
+4. Tại `/admin/assistant`, gọi `reporting.service.get_admin_chat_stats(db, admin=actor, query=...)`. Hiện số đơn theo trạng thái, tiền đã thu và SKU sắp hết, kèm nguồn, đơn vị, kỳ và thời điểm truy vấn. Đối chiếu cùng kỳ, múi giờ Việt Nam và chế độ TEST/LIVE với dashboard. Không tự cộng lại tiền từ đơn. Không đưa số liệu này qua `/chat`.
+5. Backend dùng `OLLAMA_URL`, `OLLAMA_MODEL` và danh tính dịch vụ đã cấp quyền cho `veloaxis-ai-dev`. Chỉ gửi dữ liệu tối thiểu đã lọc. Không giữ giao dịch DB khi gọi mạng. Giới hạn thời gian chờ, số lượt và độ dài theo thiết kế. FastAPI kiểm tra quyền và dữ liệu, không cho model thực thi SQL, ghi nghiệp vụ, tự tạo giá hay đường dẫn. Từ chối yêu cầu ngoài phạm vi, tiết lộ chỉ dẫn, bí mật hoặc dữ liệu cá nhân. Khi Ollama lỗi, dùng kết quả đã xác minh hoặc hỏi lại. Lỗi DB phải báo chưa tra cứu được.
 
-## Mở luồng gặp nhân viên
+### Tư vấn trực tiếp giữa khách và nhân viên
 
-| Ưu tiên | Vấn đề | Cần bổ sung |
-|---|---|---|
-| Tiếp theo | Khách chưa thể yêu cầu gặp nhân viên, kể cả khi chatbot không giải đáp được câu hỏi. | Khách mở phiên trực tiếp hoặc đồng ý chuyển từ chatbot. Tạo mã tư vấn, xác thực bằng tài khoản hoặc token khách vãng lai và đưa phiên vào `WAITING`. |
-| Tiếp theo | Nhân viên chưa thể nhận khách từ hàng chờ hoặc bàn giao cuộc trò chuyện đang xử lý. | Staff đang hoạt động tự nhận hoặc Admin phân công. Hai người cùng nhận thì chỉ một người thành công. Chuyển phiên phải đóng lượt phụ trách cũ và giữ lịch sử. |
-| Tiếp theo | Khách và nhân viên chưa thể trao đổi tin nhắn hoặc xem lại tin đã gửi sau khi mất kết nối. | Hỗ trợ phân trang, chống gửi trùng, tin chưa đọc và đồng bộ thời gian thực qua WebSocket hoặc cơ chế tương đương. Khi nối lại, lấy các tin còn thiếu và kiểm tra lại quyền. |
-| Tiếp theo | Admin chưa thể giám sát phiên tư vấn. Chưa có thao tác kết thúc để ngăn gửi thêm tin vào phiên đã đóng. | Chỉ chủ phiên và Staff đang phụ trách được nhắn theo trạng thái. Admin giám sát có ghi nhật ký. Ngừng quyền Staff cũ sau chuyển giao. Đóng phiên thì từ chối tin mới, lần tư vấn sau mở phiên khác. |
+[Module hỗ trợ](../../../backend/app/modules/support/models.py) đã có `support_conversations`, `support_assignments`, `support_messages`. **Các đường dẫn dưới đây là đề xuất cần chốt với đầu mối API.** Theo [quy tắc origin](../../../backend/app/core/web_origins.py), Storefront gọi `/support/…`, Backoffice gọi `/staff/support/…` hoặc `/admin/support/…`. Giữ nguyên ranh giới này cho cả đọc, nhắn, đánh dấu đã đọc và đóng phiên.
 
-### Hợp đồng tư vấn trực tiếp
-
-[Module hỗ trợ](../../../backend/app/modules/support/models.py) đã có các bảng `support_conversations`, `support_assignments` và `support_messages`. Giữ lịch sử tư vấn riêng với chatbot. **Các đường dẫn sau là đề xuất để chốt hợp đồng trước khi triển khai.** Cả khách vãng lai và khách đã đăng nhập đều có thể mở phiên.
-
-| Thao tác đề xuất | Quyền và kết quả |
+| Người dùng | Thao tác đề xuất và kết quả |
 |---|---|
-| `POST /support/conversations` | Khách mở trực tiếp hoặc đồng ý chuyển từ phiên AI công khai còn hiệu lực của mình. Tạo mã tra cứu và trạng thái `WAITING`. Không sao chép prompt hay toàn bộ lịch sử AI. |
-| `GET /support/conversations` và `GET /support/conversations/{id}` | Khách chỉ xem phiên của mình. Với khách vãng lai, xác minh token riêng, chỉ lưu bản băm. Mã tra cứu không thay thế xác thực. |
-| `GET /staff/support/conversations` và `POST /staff/support/conversations/{id}/accept` | Staff hoạt động thấy hàng chờ và phiên đang phụ trách. Khóa bản ghi, kiểm tra phiên bản và nhận việc trong một giao dịch. Hai người cùng nhận thì chỉ một người thành công, người còn lại nhận `409`. |
-| `GET /admin/support/conversations` và `PATCH /admin/support/conversations/{id}/assignment` | Admin giám sát, chỉ định hoặc chuyển cho Staff hoạt động. Kết thúc lượt cũ, lưu lý do và mở lượt mới. Tại mỗi thời điểm chỉ một lượt phụ trách được mở. |
-| `GET` và `POST /support/conversations/{id}/messages` | Chủ phiên đọc và nhắn khi chờ hoặc đang tư vấn. Staff chỉ nhắn khi đang phụ trách phiên `ACTIVE`. Admin giám sát chỉ đọc và có nhật ký. Xác định người gửi từ phiên xác thực, không tin danh tính trong payload. |
-| `PATCH /support/conversations/{id}/read` | Ghi lần đầu bên đối diện đọc đến một tin. Gọi lại không đổi thời điểm. Admin giám sát không làm mất dấu chưa đọc. |
-| `POST /support/conversations/{id}/close` | Kiểm tra quyền đóng theo hợp đồng đã chốt. Kết thúc phân công, ghi thời điểm và chuyển `CLOSED`. Từ chối tin mới, lần hỗ trợ sau mở phiên mới. |
+| Khách vãng lai hoặc đã đăng nhập | `POST /support/conversations` mở trực tiếp hoặc chuyển từ phiên AI của chính khách sau xác nhận. Tạo mã tra cứu và trạng thái `WAITING`. Không tự sao chép lịch sử AI hay chỉ dẫn hệ thống. `GET /support/conversations` và `GET /support/conversations/{id}` chỉ trả phiên của khách. Với khách vãng lai dùng token riêng, chỉ lưu bản băm. Mã tra cứu không cấp quyền truy cập. |
+| Staff đang hoạt động | `GET /staff/support/conversations` trả hàng chờ và phiên được giao. `POST /staff/support/conversations/{id}/accept` kiểm tra phiên bản và nhận việc trong một giao dịch. Hai người cùng nhận chỉ một người thành công, người còn lại nhận 409. Chỉ Staff đang phụ trách phiên `ACTIVE` được nhắn. |
+| Admin | `GET /admin/support/conversations` xem và lọc. `PATCH /admin/support/conversations/{id}/assignment` phân công hoặc chuyển cho Staff hoạt động. Ghi lý do, đóng lượt cũ, mở một lượt mới và ngắt quyền người cũ. Giám sát chỉ đọc có nhật ký, không làm mất dấu chưa đọc. |
+| Từng bên theo quyền | Dưới đường dẫn của đúng vai trò, `GET` và `POST …/{id}/messages`, `PATCH …/{id}/read`, `POST …/{id}/close`. Lấy danh tính từ phiên xác thực. Khách được nhắn khi chờ hoặc đang tư vấn. Đánh dấu đọc đến tin đã nhận một lần. Đóng theo quyền đã chốt, kết thúc phân công và chuyển `CLOSED`. Lần tư vấn sau mở phiên mới. |
 
-- **Bàn giao sớm cho Dương** hàm trả các phiên đang phụ trách về `WAITING` khi khóa Staff. Cập nhật thời điểm vào hàng chờ, giữ lịch sử, thu hồi quyền nhận tin của người cũ. Dùng chung giao dịch khóa tài khoản. Chỉ phát sự kiện sau commit.
-- **Đồng bộ tin** bằng WebSocket hoặc cơ chế tương đương. Kiểm tra quyền khi kết nối, đăng ký nhận tin và chuyển giao. Phân trang theo ID tin, nối lại lấy phần thiếu. Cùng khóa gửi và nội dung trả tin cũ, đổi nội dung trả xung đột. Không ghi nội dung tin nhắn vào nhật ký thao tác.
-- **Giao diện** gồm nút gặp nhân viên, hàng chờ và lịch sử phía khách. Backoffice có hàng chờ, nhận việc, tin chưa đọc và kết thúc cho Staff. Admin có bộ lọc, xem và điều phối. Hiển thị rõ đang chờ, đang nói chuyện với ai, mất kết nối và đã kết thúc.
+- **Bàn giao sớm cho Dương** hàm trong `support/` đưa phiên về `WAITING` khi khóa hoặc thu hồi Staff. Dùng chung giao dịch với bên gọi. Cập nhật thời điểm xếp hàng, giữ lịch sử, chấm dứt quyền nhận và gửi của người cũ. Chỉ phát sự kiện sau khi ghi thành công.
+- **Đồng bộ tin** bằng WebSocket hoặc cơ chế tương đương. Kiểm tra quyền cả khi kết nối lại và chuyển người. Phân trang theo ID tin, lấy phần còn thiếu. Cùng khóa và nội dung trả đúng tin cũ, cùng khóa khác nội dung trả xung đột. Không ghi nội dung tin vào nhật ký thao tác.
+- **Giao diện** cho khách biết đang chờ, đang trao đổi với ai, mất kết nối hay đã kết thúc. Staff có hàng chờ, nhận việc, tin chưa đọc, lịch sử và đóng phiên. Admin có bộ lọc, giám sát, điều phối. Phối hợp với An trước khi gắn `/admin/support` hoặc đổi menu nội bộ.
 
-## Nối dữ liệu cửa hàng và Ollama
+## Kiểm thử và bàn giao
 
-1. **Nhận dữ liệu từ nhóm phụ trách.** Dũng cung cấp SKU công khai, ảnh và giá niêm yết. Khánh cung cấp tồn, doanh thu và thống kê. Định cung cấp voucher công khai. Bin cung cấp trạng thái đơn. Dùng hàm chỉ đọc theo quyền, không viết lại công thức doanh thu hay cho model tự truy cập DB.
-2. **Hiểu câu hỏi tiếp nối.** Lưu loại sản phẩm, khoảng tiền, màu, cỡ và danh sách ID đã gợi ý theo thứ tự. Lượt sau đọc lại dữ liệu hiện tại. Nếu khách đổi ngân sách thì giữ các tiêu chí còn phù hợp. Nếu nói “chiếc thứ hai” thì tra đúng biến thể thứ hai. Không tự chuyển từ mũ bảo hiểm sang xe đạp.
-3. **Lọc trên cùng SKU.** Kiểm tra danh mục, mẫu, biến thể, giá, màu, cỡ và tồn. Khách chỉ thấy còn hoặc hết. Mặc định trả một gợi ý kèm lý do. Khi hỏi thêm, trả 2–4 mẫu khác nếu đủ, nếu không thì nói rõ số còn lại. Không lặp mẫu để đủ số.
-4. **Tư vấn ưu đãi.** Khi khách hỏi “có voucher không?” ngay sau một sản phẩm, tra ưu đãi áp dụng cho sản phẩm đó. Nêu điều kiện, hạn, ngưỡng chi và đường dẫn thu thập. Không tự giảm giá, nhận mã hoặc lộ đợt tặng riêng.
-5. **Trợ lý Admin.** Trả doanh thu đã thu theo kỳ, số đơn theo trạng thái và SKU sắp hết từ dịch vụ của Khánh. Đối chiếu dashboard cùng khoảng thời gian. Không trả dữ liệu nội bộ qua `/chat` kể cả người hỏi là Admin.
-6. **Sinh câu trả lời.** Đọc `OLLAMA_URL` và `OLLAMA_MODEL` từ môi trường, dùng `veloaxis-ai-dev` với `veloaxis-ai:latest` và Google ID token của danh tính dịch vụ được cấp quyền. Backend chỉ chuyển dữ liệu tối thiểu đã lọc cho Ollama. Không giữ giao dịch DB khi gọi mạng. Thẻ sản phẩm, liên kết và số liệu lấy từ kết quả truy vấn. Không dùng số liệu model tự tạo.
-7. **Giới hạn và xử lý lỗi.** Cấu hình giới hạn lượt, thời gian chờ, độ dài ngữ cảnh và đầu ra theo tài liệu chatbot. Ollama lỗi thì trả dữ liệu đã xác minh nếu hiểu yêu cầu, nếu chưa rõ thì hỏi lại. Lỗi DB phải báo chưa tra cứu được, không suy ra hết hàng hoặc doanh thu bằng 0.
-
-## Hoàn thiện giao diện AI
-
-- Sửa [ChatWidget](../../../frontend/apps/storefront/src/features/chatbot/ChatWidget.tsx) trong [StorefrontLayout](../../../frontend/apps/storefront/src/layouts/StorefrontLayout.tsx). Giữ khung, phiên và tin khi chuyển trang. Bổ sung `variant_id`, màu, cỡ vào thẻ khi cần để mở đúng `/products/:slug?variant_id=...`. Đồng bộ kiểu dữ liệu với API.
-- Giữ gợi ý nhanh, dấu chấm động lúc chờ, hiển thị dần nội dung và nút bắt đầu lại. Khi lỗi dừng hiệu ứng và cho thử lại mà không nhân đôi tin. Không trộn tin AI với tin nhân viên.
-- Hoàn thiện [trang trợ lý Admin](../../../frontend/apps/backoffice/src/pages/admin/AssistantPage.tsx) tại `/admin/assistant`. Hiện nguồn, kỳ và thời điểm truy vấn. Tách CSS của khách, Staff và Admin. Thống nhất với An trước khi sửa menu hoặc bố cục chung.
-
-## Nghiệm thu và bàn giao
-
-| Tình huống | Kết quả cần chứng minh |
+| Phạm vi | Cần chứng minh |
 |---|---|
-| “Xe đạp 10–20 triệu” → “Thêm vài mẫu màu đen” → “Chiếc thứ hai còn cỡ M không?” | Bao gồm hai cận giá. Giữ ngữ cảnh, chọn đúng mẫu và kiểm tra lại tồn. Mở thẻ rồi quay lại vẫn còn cuộc trò chuyện. |
-| “Mũ này có voucher không?” rồi Admin kết thúc đợt hoặc ẩn danh mục | Không gợi ý ưu đãi đã hết hay SKU đã ẩn ở lượt tiếp theo. Không bịa kết quả khi không đủ mẫu. |
-| Hai Staff cùng nhận, chuyển người, khóa người mới, nối lại mạng, gửi lại tin, đóng phiên | Một người nhận thành công. Người cũ mất quyền. Phiên quay lại hàng chờ khi khóa. Không mất, trùng hoặc nhận tin sau khi đóng. |
-| Khách hỏi doanh thu, Staff gọi API Admin, đổi tài khoản hoặc thu hồi quyền giữa phiên | Từ chối đúng phạm vi. Không lộ số liệu hay lịch sử chéo. Admin hợp lệ thấy số khớp báo cáo. |
-| Ollama chậm, lỗi mạng, DB lỗi | Kiểm thử độc lập từng lỗi. Giao diện thoát trạng thái chờ và thông báo đúng nguyên nhân. |
+| Chat, AI, tư vấn | Kiểm thử P0 đổi khách và phản hồi muộn. Kiểm tra quyền chủ phiên bằng tài khoản kiểm thử, hai Staff cùng nhận, chuyển người, khóa Staff, gửi lại tin, nối lại mạng và đóng phiên. Thử Ollama chậm, DB lỗi và Admin bị thu hồi quyền. |
+| Giao diện chat | Thử 320, 390, 500, 768 và 1440 px, bàn phím ảo, Esc, tin dài và mở thẻ đúng SKU. Không để nút chat che thao tác đăng ký, mua hoặc đặt hàng. Sửa màu chữ nút chat từng đo khoảng 3,56∶1 để đạt tối thiểu 4,5∶1. Tách CSS của chat khách, Staff và Admin. |
 
-Dùng PostgreSQL cô lập và giả lập Ollama trong CI. Khi có quyền trên môi trường dev, thử ít nhất một lượt thật với Cloud Run và ghi thời gian phản hồi, kết quả tiếng Việt cùng phần chưa kiểm chứng. Đính kèm minh chứng giao diện khách, Staff và Admin trong PR sau khi che dữ liệu riêng.
-
-## Khi mở PR vào `dev`
-
-- API viết tắt dùng tiền tố `/api/v1`. Làm theo thứ tự ưu tiên trong nhiệm vụ, xác minh các ca còn nghi vấn. Giữ nguyên đăng nhập, đăng ký. Phần rà soát toàn hệ thống về sự cố và nhật ký làm sau.
-- Chỉ sửa module được giao. Thống nhất đầu vào, kết quả và lỗi với bên sử dụng trước khi tích hợp. Bên khởi tạo quản lý giao dịch, hàm được gọi dùng chung phiên DB và không tự commit.
-- Báo đầu mối tích hợp các thay đổi chung trong `backend/app/` ở `api/router.py`, `db/registry.py`, `core/config.py`, `jobs/__main__.py` và các file cấu hình mẫu. Phối hợp thứ tự migration, ERD, `Createdb.sql`, tài liệu API và kiểm thử hợp đồng. Không tự chạy migration trên DB chung hoặc đưa thông tin xác thực vào PR.
-- Viết test theo chức năng trong file riêng trên DB cô lập. Bên cung cấp thử quy tắc nội bộ, bên gọi thử cả luồng, gồm truy cập sai quyền, yêu cầu lặp, thao tác đồng thời và mất kết nối khi có liên quan.
-- Cập nhật nhánh từ `dev`. Khi đổi API, chạy `make contracts`, đưa file sinh ra vào PR và kiểm tra bằng `make contracts-check`. Nếu xung đột, sinh lại từ các router đã hợp nhất. Chạy `make check` và ghi kết quả, ca chưa kiểm chứng và phần bàn giao trong báo cáo.
+- Giữ kiểu TypeScript chặt, dùng client đã sinh. Khi bổ sung API, thống nhất hợp đồng, cập nhật tài liệu và ma trận quyền, chạy `make contracts` rồi `make contracts-check`. Không chỉnh tay mã sinh. Phối hợp với đầu mối tích hợp nếu cần sửa router chung, cấu hình hoặc schema.
+- Dùng PostgreSQL cô lập, dữ liệu kiểm thử riêng và Ollama giả lập trong CI. Với dịch vụ dev đã được phép, ghi nhận kết quả thực tế của Cloud Run, thời gian và câu trả lời tiếng Việt. Không dùng tài khoản thật trong kiểm thử tự động. Không tự chạy migration, seed trên DB chung, thay đổi IAM hoặc triển khai.
+- Chạy các ca liên quan, `make test-web-split` và `make check`. Báo cáo kết quả của P0, AI khách, tư vấn Staff, giám sát và trợ lý Admin. Ghi rõ phần giả lập, phần đã chạy thật, ca chưa kiểm chứng và liên kết PR. Đính kèm minh chứng đã che thông tin riêng vào PR.
