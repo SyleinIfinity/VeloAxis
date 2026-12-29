@@ -17,6 +17,7 @@ from app.modules.payments.events_router import router as events_router
 from app.modules.reporting.router import router as reporting_router
 from app.modules.staff.router import router as staff_router
 from app.modules.users.account_router import router as account_router
+from app.modules.users.admin_router import router as customers_router
 from app.modules.users.router import router as users_router
 from app.modules.vouchers.router import router as vouchers_router
 
@@ -28,6 +29,7 @@ router.include_router(auth_router)
 router.include_router(users_router)
 router.include_router(security_router)
 router.include_router(account_router)
+router.include_router(customers_router)
 router.include_router(staff_router)
 router.include_router(media_router)
 router.include_router(catalog_router)

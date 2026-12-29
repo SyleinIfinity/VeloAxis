@@ -10,6 +10,7 @@ from app.modules.auth import repository as auth_repo
 from app.modules.users import repository as user_repo
 from app.modules.users.account_service import get_default_address
 from app.modules.users.models import Customer, InternalAccount
+from app.modules.users.phone import normalize_vn_phone
 from app.modules.users.schemas import (
     DefaultAddress,
     InternalMe,
@@ -52,13 +53,15 @@ def normalize_email(value: str) -> str:
 
 
 def normalize_phone(value: str) -> str:
-    cleaned = value.strip()
-    if len(cleaned) > 20:
+    """Chuỗi rỗng nghĩa là bỏ số điện thoại."""
+    if not value.strip():
+        return ""
+    try:
+        return normalize_vn_phone(value)
+    except ValueError as error:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Số điện thoại không hợp lệ.",
-        )
-    return cleaned
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error)
+        ) from None
 
 
 def build_customer_me(

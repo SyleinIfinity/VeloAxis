@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.security import hash_token
 from app.db.session import get_db
+from app.modules.auth import challenges
 from app.modules.auth import repository as auth_repo
 from app.modules.users import repository as user_repo
 from app.modules.users.models import Customer, InternalAccount
@@ -71,11 +72,23 @@ def get_current_customer(
         )
 
     session.last_used_at = datetime.now(UTC)
-    db.flush()
+    # Commit ngay để không giữ khóa dòng phiên trong lúc xử lý: mọi giao dịch khóa
+    # theo thứ tự khách -> phiên, giống luồng Admin khóa tài khoản.
+    db.commit()
     return customer
 
 
 require_customer = get_current_customer
+
+
+def get_locked_customer(
+    request: Request,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+) -> Customer:
+    """Cho route ghi: khóa dòng khách và kiểm tra lại phiên, giữ khóa tới khi commit."""
+    token = request.cookies[_settings_from_request(request).session_cookie_name]
+    return challenges.locked_customer_account(db, customer.id, hash_token(token))
 
 
 # ---------------------------------------------------------------------------
@@ -128,8 +141,8 @@ def get_current_internal(
             detail="Tài khoản nội bộ chưa kích hoạt hoặc đang bị khóa.",
         )
 
+    # Không flush ở đây: luồng cần khóa phải khóa tài khoản trước, phiên sau.
     session.last_used_at = datetime.now(UTC)
-    db.flush()
     return account
 
 

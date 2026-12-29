@@ -55,8 +55,10 @@ def locked_customer_account(db: Session, owner: UUID, session_hash: str) -> Cust
 def locked_internal_account(
     db: Session, account_id: UUID, session_hash: str
 ) -> InternalAccount:
-    account = repo.lock_internal_account(db, account_id)
-    session = repo.get_active_internal_session(db, session_hash)
+    # no_autoflush: chưa ghi last_used_at của phiên khi còn chờ khóa tài khoản.
+    with db.no_autoflush:
+        account = repo.lock_internal_account(db, account_id)
+        session = repo.get_active_internal_session(db, session_hash)
     if account is None or session is None or session.internal_account_id != account_id:
         raise HTTPException(401, "Phiên nội bộ đã hết hạn.")
     if account.status != "ACTIVE":

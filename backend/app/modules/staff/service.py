@@ -17,7 +17,7 @@ from app.modules.audit.models import record_audit
 from app.modules.auth import challenges
 from app.modules.auth import repository as auth_repo
 from app.modules.notifications import service as notif_service
-from app.modules.orders.models import Order, OrderAssignment
+from app.modules.orders import service as order_service
 from app.modules.staff.schemas import (
     ActivateStaffRequest,
     CreateStaffRequest,
@@ -38,13 +38,17 @@ def to_dto(
 ) -> StaffDTO:
     inv = db.scalars(
         select(StaffInvitation)
-        .where(
-            StaffInvitation.staff_account_id == account.id,
-            StaffInvitation.activated_at.is_(None),
-            StaffInvitation.revoked_at.is_(None),
-        )
-        .order_by(StaffInvitation.created_at.desc())
+        .where(StaffInvitation.staff_account_id == account.id)
+        .order_by(StaffInvitation.created_at.desc(), StaffInvitation.id.desc())
     ).first()
+    state = None
+    if inv:
+        if inv.activated_at:
+            state = "ACTIVATED"
+        elif inv.revoked_at:
+            state = "REVOKED"
+        else:
+            state = "EXPIRED" if inv.expires_at <= datetime.now(UTC) else "PENDING"
     return StaffDTO(
         id=account.id,
         employee_code=account.employee_code,
@@ -56,7 +60,10 @@ def to_dto(
         role=account.role_code,  # type: ignore[arg-type]
         status=account.status,  # type: ignore[arg-type]
         version=account.version,
-        invitation_expires_at=inv.expires_at if inv else None,
+        invitation_expires_at=(
+            inv.expires_at if state in {"PENDING", "EXPIRED"} else None
+        ),
+        invitation_status=state,  # type: ignore[arg-type]
         activation_token_preview=raw_token,
         created_at=account.created_at,
     )
@@ -97,6 +104,13 @@ def list_staff(
         page_size=page_size,
         total=total,
     )
+
+
+def get_staff(db: Session, staff_id: UUID) -> StaffDTO:
+    staff = db.get(InternalAccount, staff_id)
+    if staff is None or staff.role_code != "STAFF":
+        raise HTTPException(404, "Không tìm thấy tài khoản nhân viên.")
+    return to_dto(db, staff)
 
 
 def create_staff(
@@ -269,7 +283,14 @@ def update_staff_status(
     staff_id: UUID,
     payload: UpdateStaffStatusRequest,
 ) -> StaffDTO:
-    staff = auth_repo.lock_internal_account(db, staff_id)
+    # FOR NO KEY UPDATE: vẫn chặn phân công đồng thời (FOR SHARE), nhưng không chặn
+    # nhân viên đang giữ đơn hoặc đợt voucher ghi lịch sử tham chiếu tới mình (FK).
+    staff = db.scalar(
+        select(InternalAccount)
+        .where(InternalAccount.id == staff_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     if staff is None or staff.role_code != "STAFF":
         raise HTTPException(404, "Không tìm thấy tài khoản nhân viên.")
     if staff.version != payload.version:
@@ -282,6 +303,12 @@ def update_staff_status(
         )
     if staff.status == "REVOKED" and payload.status != "REVOKED":
         raise HTTPException(409, "Tài khoản đã thu hồi không thể khôi phục.")
+    if staff.status == payload.status:
+        raise HTTPException(409, "Tài khoản đã ở trạng thái này.")
+    if staff.status == "INVITED" and payload.status == "SUSPENDED":
+        raise HTTPException(
+            409, "Tài khoản chưa kích hoạt: hãy gửi lại lời mời hoặc thu hồi."
+        )
 
     old_status = staff.status
     now = datetime.now(UTC)
@@ -301,38 +328,21 @@ def update_staff_status(
             )
             .values(revoked_at=now)
         )
-        open_orders = list(
-            db.scalars(
-                select(Order).where(
-                    Order.assigned_staff_id == staff.id,
-                    Order.status.in_(
-                        ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "SHIPPING"]
-                    ),
-                )
-            )
+        order_service.unassign_staff(
+            db, staff_id=staff.id, admin=admin, reason=payload.reason
         )
-        for order in open_orders:
-            order.assigned_staff_id = None
-            order.version += 1
-            order.updated_at = now
-            db.add(
-                OrderAssignment(
-                    order_id=order.id,
-                    from_staff_id=staff.id,
-                    to_staff_id=None,
-                    assigned_by=admin.id,
-                    reason=f"Tự động gỡ phân công: {payload.reason}",
-                    created_at=now,
-                )
-            )
         assigned_releases = list(
             db.scalars(
-                select(VoucherRelease).where(
+                select(VoucherRelease)
+                .where(
                     VoucherRelease.assigned_staff_id == staff.id,
                     VoucherRelease.status.in_(
                         ["DRAFT", "SCHEDULED", "ACTIVE", "PAUSED"]
                     ),
                 )
+                .order_by(VoucherRelease.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
             )
         )
         for rel in assigned_releases:
@@ -368,21 +378,30 @@ def update_staff_status(
 
 def activate_staff(db: Session, payload: ActivateStaffRequest) -> None:
     challenges.check_password(payload.password, payload.confirm_password)
-    now = datetime.now(UTC)
+    invalid = HTTPException(400, "Liên kết kích hoạt không hợp lệ hoặc đã hết hạn.")
+    token_hash = hash_token(payload.token)
+    staff_id = db.scalar(
+        select(StaffInvitation.staff_account_id).where(
+            StaffInvitation.token_hash == token_hash
+        )
+    )
+    if staff_id is None:
+        raise invalid
+
+    # Thứ tự khóa tài khoản -> lời mời, giống luồng gửi lại và thu hồi.
+    staff = auth_repo.lock_internal_account(db, staff_id)
     inv = db.scalars(
         select(StaffInvitation)
         .where(
-            StaffInvitation.token_hash == hash_token(payload.token),
-            StaffInvitation.activated_at.is_(None),
-            StaffInvitation.revoked_at.is_(None),
-            StaffInvitation.expires_at > now,
+            StaffInvitation.staff_account_id == staff_id,
+            StaffInvitation.token_hash == token_hash,
         )
         .with_for_update()
+        .execution_options(populate_existing=True)
     ).first()
-    if inv is None:
-        raise HTTPException(400, "Liên kết kích hoạt không hợp lệ hoặc đã hết hạn.")
-
-    staff = auth_repo.lock_internal_account(db, inv.staff_account_id)
+    now = datetime.now(UTC)  # lấy sau khi chờ khóa
+    if inv is None or inv.activated_at or inv.revoked_at or inv.expires_at <= now:
+        raise invalid
     if (
         staff is None
         or staff.role_code != "STAFF"

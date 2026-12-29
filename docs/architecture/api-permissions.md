@@ -1,6 +1,6 @@
 # Ma trận phân quyền API FastAPI của VeloAxis
 
-Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (131 thao tác API: **129 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
+Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (137 thao tác API: **135 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
 
 ## Quy ước đọc bảng
 
@@ -20,11 +20,11 @@
 
 ---
 
-## Quyền khóa tài khoản khách hàng (thiết kế để giao việc)
+## Quyền khóa tài khoản khách hàng
 
-Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. Đây là yêu cầu chưa có API và màn hình quản lý, nằm ngoài 131 thao tác đang chạy.
+Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. API: `PATCH /api/v1/admin/customers/{id}`; chưa có màn hình quản lý.
 
-- Khi triển khai, kiểm tra quyền ở FastAPI, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
+- FastAPI kiểm tra quyền, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
 - Khi khóa, thu hồi các phiên và mã xác thực còn hiệu lực trong cùng giao dịch. Mở khóa yêu cầu đăng nhập lại. Giữ lịch sử đơn và thanh toán.
 - Kiểm thử nghiệm thu phải từ chối khách, USER và STAFF. Hiện tại `get_current_customer` đã từ chối phiên của tài khoản bị khóa hoặc thu hồi, kể cả khi cookie còn hạn.
 
@@ -121,7 +121,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 ---
 
-## 2. Chi tiết 131 thao tác FastAPI (kèm liên kết mã nguồn)
+## 2. Chi tiết 137 thao tác FastAPI (kèm liên kết mã nguồn)
 
 ### 2.1. Sản phẩm, kho, ảnh và tiện ích công khai
 
@@ -193,6 +193,12 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/admin/staff` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L45) |
 | `POST /api/v1/admin/staff/{staff_id}/invitations` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L62) |
 | `PATCH /api/v1/admin/staff/{staff_id}` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L79) |
+| `GET /api/v1/admin/customers` | — | — | — | ✓ | [Quản lý khách hàng](../../backend/app/modules/users/admin_router.py#L23) |
+| `GET /api/v1/admin/customers/{customer_id}` | — | — | — | ✓ | [Quản lý khách hàng](../../backend/app/modules/users/admin_router.py#L37) |
+| `GET /api/v1/admin/customers/{customer_id}/orders` | — | — | — | ✓ | [Lịch sử mua theo ID khách](../../backend/app/modules/users/admin_router.py#L46) |
+| `PATCH /api/v1/admin/customers/{customer_id}` | — | — | — | ✓ | [Khóa, mở khóa; CSRF, version, lý do](../../backend/app/modules/users/admin_router.py#L61) |
+| `GET /api/v1/admin/staff/{staff_id}` | — | — | — | ✓ | [Chỉ quản lý nhân viên STAFF](../../backend/app/modules/staff/router.py#L46) |
+| `PATCH /api/v1/me/avatar` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/users/router.py#L51) |
 | `POST /api/v1/internal/auth/staff/activate` | Mở | Mở | Mở | Mở | [Token mời STAFF](../../backend/app/modules/staff/router.py#L95) |
 | `POST /api/v1/auth/staff/activate` | Mở | Mở | Mở | Mở | [Token mời STAFF (tương thích, ẩn OpenAPI)](../../backend/app/modules/staff/router.py#L104) |
 | `POST /api/v1/media` | — | Riêng | Riêng | ✓ | [Avatar cá nhân; ADMIN thêm ảnh danh mục/thương hiệu/sản phẩm](../../backend/app/modules/media/router.py#L44) |

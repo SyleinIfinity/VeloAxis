@@ -273,6 +273,17 @@ def assign_order(
     version: int,
     reason: str,
 ) -> AdminOrderDTO:
+    # Khóa nhân viên trước đơn (cùng thứ tự với luồng khóa tài khoản).
+    staff = (
+        db.get(
+            InternalAccount,
+            staff_id,
+            with_for_update={"read": True},
+            populate_existing=True,
+        )
+        if staff_id is not None
+        else None
+    )
     order = db.get(Order, order_id, with_for_update=True, populate_existing=True)
     if order is None:
         raise HTTPException(404, "Không tìm thấy đơn hàng.")
@@ -281,7 +292,6 @@ def assign_order(
     if order.status in TERMINAL:
         raise HTTPException(409, "ORDER_CLOSED")
     if staff_id is not None:
-        staff = db.get(InternalAccount, staff_id)
         if staff is None or staff.role_code != "STAFF" or staff.status != "ACTIVE":
             raise HTTPException(422, "Nhân viên được phân công phải đang hoạt động.")
 

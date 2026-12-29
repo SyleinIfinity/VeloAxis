@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -36,7 +35,7 @@ from app.modules.pricing.catalog import Sale, conflict, sale_items
 from app.modules.pricing.service import total_vnd
 from app.modules.users.account_service import require_address
 from app.modules.users.models import Customer
-from app.modules.users.service import normalize_phone
+from app.modules.users.phone import normalize_vn_phone
 from app.modules.vouchers import service as voucher_service
 from app.modules.vouchers.service import QuoteLineInput
 
@@ -46,14 +45,10 @@ STRIPE_MAX_VND = 99_999_999
 
 
 def _recipient_phone(value: str) -> str:
-    phone = normalize_phone(value)
-    if phone.startswith("+84"):
-        phone = "0" + phone[3:]
-    if not re.fullmatch(
-        r"0(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])[0-9]{7}|02[0-9]{9}", phone
-    ):
-        raise HTTPException(422, "INVALID_RECIPIENT_PHONE")
-    return phone
+    try:
+        return normalize_vn_phone(value)
+    except ValueError:
+        raise HTTPException(422, "INVALID_RECIPIENT_PHONE") from None
 
 
 def _delivery(
