@@ -18,11 +18,11 @@ from app.modules.operations.schemas import IssueDTO
 from app.modules.orders import repository, service
 from app.modules.orders.models import Order
 from app.modules.orders.schemas import (
-    OrderDTO,
     OrderIssueRequest,
-    OrderPageDTO,
     OrderStatus,
     OrderTransitionRequest,
+    StaffOrderDTO,
+    StaffOrderPageDTO,
 )
 from app.modules.users.models import InternalAccount
 
@@ -35,7 +35,7 @@ def _settings(request: Request) -> Settings:
     return s if isinstance(s, Settings) else Settings()
 
 
-@router.get("/api/v1/staff/orders", response_model=OrderPageDTO)
+@router.get("/api/v1/staff/orders", response_model=StaffOrderPageDTO)
 def staff_list_orders(
     status: OrderStatus | None = Query(default=None),
     q: str = Query(default=""),
@@ -43,34 +43,39 @@ def staff_list_orders(
     page_size: int = Query(default=20, ge=1, le=100),
     actor: InternalAccount = Depends(require_staff_or_admin),
     db: Session = Depends(get_db),
-) -> OrderPageDTO:
-    return repository.list_orders(
-        db,
-        assigned_staff_id=actor.id if actor.role_code == "STAFF" else None,
-        status=status,
-        q=q,
-        page=page,
-        page_size=page_size,
+) -> StaffOrderPageDTO:
+    return StaffOrderPageDTO.model_validate(
+        repository.list_orders(
+            db,
+            assigned_staff_id=actor.id if actor.role_code == "STAFF" else None,
+            status=status,
+            q=q,
+            page=page,
+            page_size=page_size,
+        ),
+        from_attributes=True,
     )
 
 
-@router.get("/api/v1/staff/orders/{order_id}", response_model=OrderDTO)
+@router.get("/api/v1/staff/orders/{order_id}", response_model=StaffOrderDTO)
 def staff_get_order(
     order_id: UUID,
     actor: InternalAccount = Depends(require_staff_or_admin),
     db: Session = Depends(get_db),
-) -> OrderDTO:
+) -> StaffOrderDTO:
     order = db.get(Order, order_id)
     if order is None or (
         actor.role_code == "STAFF" and order.assigned_staff_id != actor.id
     ):
         raise HTTPException(404, "Không tìm thấy đơn hàng trong phạm vi phân công.")
-    return repository.build_order_dto(db, order)
+    return StaffOrderDTO.model_validate(
+        repository.build_order_dto(db, order), from_attributes=True
+    )
 
 
 @router.post(
     "/api/v1/staff/orders/{order_id}/transitions",
-    response_model=OrderDTO,
+    response_model=StaffOrderDTO,
     dependencies=write_guard,
 )
 def staff_transition_order(
@@ -78,14 +83,18 @@ def staff_transition_order(
     payload: OrderTransitionRequest,
     actor: InternalAccount = Depends(require_staff_or_admin),
     db: Session = Depends(get_db),
-) -> OrderDTO:
-    return service.transition_order(
-        db,
-        actor=actor,
-        order_id=order_id,
-        to_status=payload.to_status,
-        version=payload.version,
-        reason=payload.reason,
+) -> StaffOrderDTO:
+    return StaffOrderDTO.model_validate(
+        service.transition_order(
+            db,
+            actor=actor,
+            order_id=order_id,
+            to_status=payload.to_status,
+            internal_note=payload.internal_note,
+            version=payload.version,
+            reason=payload.reason,
+        ),
+        from_attributes=True,
     )
 
 

@@ -101,7 +101,9 @@ def list_favorites(db: Session, owner: UUID) -> list[FavoriteDTO]:
     rows = repo.favorites(db, owner)
     public = catalog_service.get_public_skus(db, [row["variant_id"] for row in rows])
     return [
-        FavoriteDTO.model_validate(row) for row in rows if row["variant_id"] in public
+        FavoriteDTO.model_validate({**row, "image": public[row["variant_id"]].image})
+        for row in rows
+        if row["variant_id"] in public
     ]
 
 
@@ -115,6 +117,8 @@ def save_favorite(db: Session, owner: UUID, variant_id: str, *, saving: bool) ->
 def change_avatar(db: Session, owner: UUID, asset_id: UUID | None) -> list[UUID]:
     """Gắn hoặc gỡ ảnh đại diện; trả về ảnh cũ cần xóa sau khi đã commit."""
     customer = auth_repo.lock_customer(db, owner)
+    if customer is None or customer.status != "ACTIVE":
+        raise HTTPException(403, "Tài khoản khách hàng đang bị khóa hoặc đã thu hồi.")
     old = customer.avatar_asset_id
     if asset_id == old:
         return []

@@ -71,7 +71,9 @@ def get_current_customer(
         )
 
     session.last_used_at = datetime.now(UTC)
-    db.flush()
+    # Commit ngay để không giữ khóa dòng phiên trong lúc xử lý: mọi giao dịch khóa
+    # theo thứ tự khách -> phiên, giống luồng Admin khóa tài khoản.
+    db.commit()
     return customer
 
 

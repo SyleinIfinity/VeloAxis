@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import UTC, datetime, timedelta
+from threading import Event
 from uuid import UUID, uuid4
 
 import pytest
@@ -23,6 +24,7 @@ from app.integrations.locations import Province, Ward, get_locations
 from app.main import create_app
 from app.modules.audit.models import AuditLog
 from app.modules.auth import repository as auth_repo
+from app.modules.catalog.models import ProductImage, ProductVariant
 from app.modules.media import service as media_service
 from app.modules.media.cleanup import cleanup_pending
 from app.modules.media.models import MediaAsset
@@ -30,7 +32,9 @@ from app.modules.orders import service as order_service
 from app.modules.orders.models import Order
 from app.modules.staff import service as staff_service
 from app.modules.staff.schemas import UpdateStaffStatusRequest
+from app.modules.users import admin_service
 from app.modules.users.account_service import require_address
+from app.modules.users.admin_schemas import UpdateCustomerStatusRequest
 from app.modules.users.models import Customer, InternalAccount
 from app.modules.vouchers import service as voucher_service
 from app.modules.vouchers.models import VoucherRelease
@@ -650,3 +654,223 @@ def test_avatar_keeps_the_old_one_when_saving_fails(env, monkeypatch) -> None:
     cleanup_pending(lambda: Session(env.engine), env.storage, [UUID(old), UUID(new)])
     assert (_asset_status(env, old), _asset_status(env, new)) == ("READY", "DELETED")
     assert len(env.storage.objects) == 1
+
+
+# --- Review PR #32 -------------------------------------------------------------
+
+
+def _suspend_while_customer_writes(env, monkeypatch, buyer, send):
+    """Admin đang khóa (đã giữ dòng khách) thì khách gửi một lệnh ghi."""
+    locked, proceed = Event(), Event()
+    real = auth_repo.revoke_customer_sessions
+
+    def paused(db, customer_id):
+        locked.set()
+        assert proceed.wait(10)
+        return real(db, customer_id)
+
+    monkeypatch.setattr(auth_repo, "revoke_customer_sessions", paused)
+
+    def suspend():
+        with Session(env.engine) as db:
+            return admin_service.update_status(
+                db,
+                admin=db.get(InternalAccount, env.ids["admin"]),
+                customer_id=env.ids["buyer"],
+                payload=UpdateCustomerStatusRequest(
+                    status="SUSPENDED", reason="Khóa đồng thời", version=_version(env)
+                ),
+            )
+
+    with ThreadPoolExecutor(2) as pool:
+        locking = pool.submit(suspend)
+        assert locked.wait(10)
+        writing = pool.submit(send, buyer)
+        with pytest.raises(FutureTimeout):
+            writing.result(timeout=1)
+        proceed.set()
+        assert locking.result(timeout=10).status == "SUSPENDED"
+        assert writing.result(timeout=10).status_code == 403
+
+
+def _version(env) -> int:
+    with Session(env.engine) as db:
+        return db.get(Customer, env.ids["buyer"]).version
+
+
+def test_suspension_wins_over_concurrent_profile_save(env, monkeypatch) -> None:
+    buyer = env.client("buyer")
+    with Session(env.engine) as db:
+        name = db.get(Customer, env.ids["buyer"]).full_name
+    _suspend_while_customer_writes(
+        env,
+        monkeypatch,
+        buyer,
+        lambda c: c.patch("/api/v1/me", json={"full_name": "Tên ghi muộn"}),
+    )
+    with Session(env.engine) as db:
+        row = db.get(Customer, env.ids["buyer"])
+        assert (row.status, row.full_name, row.version) == ("SUSPENDED", name, 2)
+
+
+def test_suspension_wins_over_concurrent_avatar_change(env, monkeypatch) -> None:
+    buyer = env.client("buyer")
+    old, new = _avatar(env, env.ids["buyer"]), _avatar(env, env.ids["buyer"])
+    url = "/api/v1/me/avatar"
+    assert buyer.patch(url, json={"asset_id": old}).status_code == 200
+    _suspend_while_customer_writes(
+        env, monkeypatch, buyer, lambda c: c.patch(url, json={"asset_id": new})
+    )
+    with Session(env.engine) as db:
+        assert db.get(Customer, env.ids["buyer"]).avatar_asset_id == UUID(old)
+    assert _asset_status(env, old) == "READY"
+    assert len(env.storage.objects) == 2
+
+
+def test_saved_phone_can_always_be_used_at_checkout(env) -> None:
+    buyer = env.client("buyer")
+    for bad in ("0301234567", "+84511234567"):
+        assert buyer.patch("/api/v1/me", json={"phone": bad}).status_code == 422
+        assert buyer.post("/api/v1/me/addresses", json=_address(bad)).status_code == 422
+    saved = buyer.post("/api/v1/me/addresses", json=_address("+84 901 234 567"))
+    assert saved.json()["recipient_phone"] == "0901234567", saved.text
+    data = {
+        "items": [{"variant_id": "ZFL-SP-BLK-650", "quantity": 1}],
+        "address_id": saved.json()["id"],
+    }
+    quote = buyer.post("/api/v1/checkout/quote", json=data)
+    assert quote.status_code == 200, quote.text
+    order = buyer.post(
+        "/api/v1/orders",
+        json=data | {"payment_method": "COD"},
+        headers={"Idempotency-Key": uuid4().hex},
+    )
+    assert order.status_code == 201, order.text
+    assert order.json()["recipient"]["phone"] == "0901234567"
+    cancelled = buyer.post(f"/api/v1/orders/{order.json()['id']}/cancel")
+    assert cancelled.status_code == 200, cancelled.text
+
+
+@pytest.mark.parametrize("length", [233, 234, 255])
+def test_long_suspension_reason_releases_open_orders(env, length) -> None:
+    with Session(env.engine) as db:
+        open_id = _order(db, env.ids["buyer"], assigned_staff_id=env.ids["staff"]).id
+        done = _order(db, env.ids["buyer"], assigned_staff_id=env.ids["staff"])
+        done.status = "CANCELLED"
+        db.commit()
+        done_id = done.id
+    reason = "x" * length
+    r = env.client("admin").patch(
+        f"/api/v1/admin/staff/{env.ids['staff']}",
+        json={"status": "SUSPENDED", "reason": reason, "version": 1},
+    )
+    assert r.status_code == 200, r.text
+    with Session(env.engine) as db:
+        assert db.get(Order, open_id).assigned_staff_id is None
+        assert db.get(Order, done_id).assigned_staff_id == env.ids["staff"]
+        audit = db.scalar(
+            select(AuditLog).where(
+                AuditLog.action == "STAFF_STATUS_CHANGED",
+                AuditLog.entity_id == str(env.ids["staff"]),
+            )
+        )
+        assert audit.reason == reason
+
+
+def _invite(env, admin, **extra):
+    return admin.post(
+        "/api/v1/admin/staff",
+        json={
+            "full_name": "Nhân viên mời",
+            "username": f"inv{uuid4().hex[:8]}",
+            "email": f"inv{uuid4().hex[:8]}@example.test",
+        }
+        | extra,
+    )
+
+
+def test_invited_staff_cannot_be_suspended_into_a_dead_end(env) -> None:
+    admin = env.client("admin")
+    staff_id = _invite(env, admin).json()["id"]
+    url = f"/api/v1/admin/staff/{staff_id}"
+    assert _staff_status(admin, staff_id, "SUSPENDED", 1).status_code == 409
+    body = admin.get(url).json()
+    assert (body["status"], body["version"], body["invitation_status"]) == (
+        "INVITED",
+        1,
+        "PENDING",
+    )
+    assert admin.post(f"{url}/invitations").status_code == 202
+    assert _staff_status(admin, staff_id, "REVOKED", 1).status_code == 200
+
+
+def test_staff_status_change_needs_a_reason_and_a_real_change(env) -> None:
+    admin = env.client("admin")
+    staff_id = env.ids["staff"]
+    url = f"/api/v1/admin/staff/{staff_id}"
+    blank = admin.patch(
+        url, json={"status": "SUSPENDED", "reason": "   ", "version": 1}
+    )
+    assert blank.status_code == 422
+    assert _staff_status(admin, staff_id, "ACTIVE", 1).status_code == 409
+    assert admin.get(url).json()["version"] == 1
+    with Session(env.engine) as db:
+        logged = db.scalars(
+            select(AuditLog).where(
+                AuditLog.action == "STAFF_STATUS_CHANGED",
+                AuditLog.entity_id == str(staff_id),
+            )
+        ).all()
+        assert logged == []
+
+
+def test_new_staff_phone_follows_the_shared_rule(env) -> None:
+    admin = env.client("admin")
+    assert _invite(env, admin, phone="abc").status_code == 422
+    assert _invite(env, admin, phone="  ").json()["phone"] is None
+    assert _invite(env, admin, phone="+84 901 234 567").json()["phone"] == "0901234567"
+
+
+def test_favorite_shows_the_image_of_its_own_variant(env) -> None:
+    buyer = env.client("buyer")
+    variant = "ZFL-SP-BLK-650"
+    common, own = uuid4(), uuid4()
+    with Session(env.engine) as db:
+        product = db.get(ProductVariant, variant).product_id
+        for asset_id, variant_id, order in ((common, None, 901), (own, variant, 902)):
+            db.add(
+                MediaAsset(
+                    id=asset_id,
+                    bucket=env.storage.bucket,
+                    object_key=f"products/{asset_id}.png",
+                    generation="1",
+                    content_type="image/png",
+                    purpose="PRODUCT",
+                    target_id=product,
+                    visibility="PUBLIC_CATALOG",
+                    status="READY",
+                    internal_account_id=env.ids["admin"],
+                )
+            )
+            db.flush()
+            db.add(
+                ProductImage(
+                    product_id=product,
+                    variant_id=variant_id,
+                    asset_id=asset_id,
+                    sort_order=order,
+                    is_primary=False,
+                )
+            )
+        db.commit()
+    try:
+        assert buyer.post(f"/api/v1/me/favorites/{variant}").status_code == 204
+        [favorite] = buyer.get("/api/v1/me/favorites").json()
+        assert str(own) in favorite["image"], favorite["image"]
+    finally:
+        with Session(env.engine) as db:
+            db.query(ProductImage).filter(
+                ProductImage.asset_id.in_([common, own])
+            ).delete()
+            db.query(MediaAsset).filter(MediaAsset.id.in_([common, own])).delete()
+            db.commit()

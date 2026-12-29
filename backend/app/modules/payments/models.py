@@ -10,6 +10,7 @@ from sqlalchemy import (
     CHAR,
     BigInteger,
     Boolean,
+    ColumnElement,
     DateTime,
     ForeignKey,
     Index,
@@ -20,9 +21,12 @@ from sqlalchemy import (
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+ASYNC_PAYMENT_FAILED = "ASYNC_PAYMENT_FAILED"
 
 
 class Payment(Base):
@@ -103,6 +107,24 @@ class Payment(Base):
         DateTime(timezone=True), nullable=False, server_default=text("now()")
     )
 
+    @hybrid_property
+    def unresolved_failure(self) -> bool:
+        """A failed attempt with a session may still collect unless Stripe closed it."""
+        return (
+            self.status == "FAILED"
+            and self.session_id is not None
+            and self.last_error_code != ASYNC_PAYMENT_FAILED
+        )
+
+    @unresolved_failure.inplace.expression
+    @classmethod
+    def _unresolved_failure_expression(cls) -> ColumnElement[bool]:
+        return (
+            (cls.status == "FAILED")
+            & cls.session_id.is_not(None)
+            & cls.last_error_code.is_distinct_from(ASYNC_PAYMENT_FAILED)
+        )
+
 
 class PaymentEvent(Base):
     __tablename__ = "payment_events"
@@ -151,4 +173,28 @@ class PaymentEvent(Base):
     )
     processed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class PaymentRefund(Base):
+    """One full refund per settled Stripe payment."""
+
+    __tablename__ = "payment_refunds"
+    payment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("payments.id", ondelete="RESTRICT"), primary_key=True
+    )
+    requested_by: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("internal_accounts.id", ondelete="RESTRICT")
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(128), unique=True)
+    amount: Mapped[int] = mapped_column(BigInteger)
+    reason: Mapped[str] = mapped_column(String(255))
+    refund_id: Mapped[str | None] = mapped_column(String(255), unique=True)
+    status: Mapped[str] = mapped_column(String(24))
+    history: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
     )

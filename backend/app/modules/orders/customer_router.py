@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
+from app.integrations.locations import Province, get_locations
 from app.modules.auth.dependencies import (
     get_current_customer,
     require_customer,
@@ -28,6 +29,7 @@ from app.modules.orders.schemas import (
     OrderDTO,
     OrderPageDTO,
     OrderStatus,
+    ReasonInput,
 )
 from app.modules.payments import service as payments
 from app.modules.users.models import Customer
@@ -41,6 +43,12 @@ def _settings(request: Request) -> Settings:
     return s if isinstance(s, Settings) else Settings()
 
 
+def quote_directory(request: Request, payload: CheckoutQuoteRequest) -> list[Province]:
+    if payload.address_id or payload.shipping_address:
+        return get_locations(request)
+    return []
+
+
 @router.post(
     "/api/v1/checkout/quote",
     response_model=CheckoutQuoteResponse,
@@ -48,10 +56,11 @@ def _settings(request: Request) -> Settings:
 )
 def checkout_quote(
     payload: CheckoutQuoteRequest,
+    directory: list[Province] = Depends(quote_directory),
     customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
 ) -> CheckoutQuoteResponse:
-    return checkout.compute_quote(db, customer, payload)
+    return checkout.compute_quote(db, customer, payload, directory)
 
 
 @router.post(
@@ -62,15 +71,19 @@ def checkout_quote(
 )
 def create_order(
     payload: CreateOrderRequest,
+    request: Request,
     idempotency_key: str = Header(
         alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^\S+$"
     ),
     customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
 ) -> OrderDTO:
-    key = idempotency_key
     return checkout.create_order(
-        db, customer=customer, payload=payload, idempotency_key=key
+        db,
+        customer=customer,
+        payload=payload,
+        idempotency_key=idempotency_key,
+        directory=lambda: get_locations(request),
     )
 
 
@@ -142,7 +155,15 @@ def start_order_checkout(
 )
 def cancel_my_order(
     order_id: UUID,
+    request: Request,
+    payload: ReasonInput | None = None,
     customer: Customer = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ) -> OrderDTO:
-    return service.cancel_order_by_customer(db, customer=customer, order_id=order_id)
+    return service.cancel_order_by_customer(
+        db,
+        customer=customer,
+        order_id=order_id,
+        settings=_settings(request),
+        reason=payload.reason if payload else "Khách hàng hủy đơn",
+    )

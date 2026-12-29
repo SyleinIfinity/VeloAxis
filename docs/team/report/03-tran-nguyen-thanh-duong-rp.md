@@ -4,7 +4,7 @@
 
 ## Đã làm
 
-- **Số điện thoại:** một quy tắc chung (`users/phone.py`) cho hồ sơ và `recipient_phone`. Nhận `0…` hoặc `+84…` (di động 03/05/07/08/09, cố định 02), bỏ khoảng trắng, dấu chấm, gạch nối, lưu dạng `0…`; sai trả `422`.
+- **Số điện thoại:** một quy tắc chung (`users/phone.py`) cho hồ sơ, `recipient_phone`, số nhân viên và người nhận ở checkout. Nhận `0…` hoặc `+84…` (di động theo đầu số đang cấp, cố định 02), bỏ khoảng trắng, dấu chấm, gạch nối, lưu dạng `0…`; sai trả `422`.
 - **Khóa, mở khách hàng:** `PATCH /api/v1/admin/customers/{id}` chỉ cho Admin, có lý do và `version`, chỉ `ACTIVE ↔ SUSPENDED`, ghi `audit_logs`, thu hồi phiên và mã xác thực.
 - **Quản lý khách hàng:** danh sách (tìm theo mã, tên, email; lọc; phân trang), chi tiết, lịch sử mua theo ID. Không trả dữ liệu xác thực.
 - **Staff:** thêm `GET /api/v1/admin/staff/{id}` và trường `invitation_status`.
@@ -14,20 +14,30 @@
 - **Ảnh đại diện:** `PATCH /api/v1/me/avatar` (`asset_id` hoặc `null`), kiểm tra chủ sở hữu, chỉ xóa ảnh cũ sau commit; xóa lỗi giữ `DELETE_PENDING` để thử lại.
 - Cập nhật OpenAPI, TypeScript client, ma trận quyền và API design. Không thêm migration hay dependency.
 
+## Sửa theo review PR #32
+
+- Hợp nhất `dev` sau PR #31; ghép khóa nhân viên vào `assign_order`, sinh lại OpenAPI và TypeScript client.
+- **Khóa khách đồng thời với lưu hồ sơ, đổi avatar:** `get_current_customer` commit `last_used_at` ngay để mọi giao dịch khóa theo thứ tự khách → phiên; hai luồng ghi khóa và kiểm tra lại trạng thái, trả `403`.
+- **Số điện thoại:** checkout và hồ sơ dùng chung `normalize_vn_phone` với đầu số chặt.
+- **Khóa Staff:** gỡ đơn bằng `orders.service.unassign_staff` (lý do 234–255 ký tự không còn tràn cột); `INVITED` không tạm khóa được (`409`); lý do được bỏ khoảng trắng; trạng thái không đổi trả `409`.
+- **Yêu thích:** dùng ảnh do `get_public_skus` trả về, ưu tiên ảnh của biến thể.
+- **Lịch sử mua:** dùng `orders.service.customer_orders`.
+
 ## Chạy và xem
 
 Chạy API với database đã migrate, đăng nhập Admin rồi gọi `/api/v1/admin/customers`. Test: đặt `TEST_DATABASE_URL` tới PostgreSQL cô lập tên `veloaxis_test`, chạy `python -m scripts.isolated_db`, `python -m scripts.seed_erd_v7 --test`, rồi `pytest`.
 
 ## Kiểm tra
 
-- `pytest`: 209/209 đạt trên PostgreSQL 18 cục bộ, database mới, múi giờ UTC (CI dùng PostgreSQL 17). Test mới: `tests/unit/test_phone.py`, `tests/integration/test_accounts_03.py`.
+- `pytest`: 273/273 đạt (sau khi hợp nhất `dev`) trên PostgreSQL 18 cục bộ, database mới, múi giờ UTC (CI dùng PostgreSQL 17). Test mới: `tests/unit/test_phone.py`, `tests/integration/test_accounts_03.py`.
 - `ruff check`, `ruff format --check`, frontend `lint`, `typecheck`, `build`: đạt (máy không có `make`, chạy từng lệnh tương đương).
 - Database cục bộ để múi giờ `Asia/Ho_Chi_Minh` làm một test thông báo của nhiệm vụ 05 lỗi do so chuỗi thời gian; đặt UTC thì đạt.
 - **Chưa kiểm chứng:** GCS thật (test dùng kho giả), màn hình frontend cho các API mới, E2E trên trình duyệt.
 
 ## Phối hợp tiếp
 
-- **Bin:** đã sửa một đoạn `orders/service.py::assign_order` (khóa nhân viên trước đơn). Dùng lại `normalize_vn_phone`, `require_address(db, owner, address_id)`; email đã xác minh là `email` khi `email_verified_at` khác null. `checkout.RecipientInput.phone` **chưa** áp quy tắc mới.
+- **Bin:** đã sửa một đoạn `orders/service.py::assign_order` (khóa nhân viên trước đơn). Dùng lại `normalize_vn_phone`, `require_address(db, owner, address_id)`; email đã xác minh là `email` khi `email_verified_at` khác null. `checkout/service.py::_recipient_phone` nay dùng quy tắc chung.
 - **Định:** đã sửa `vouchers/service.py` (`check_staff` khóa chia sẻ, gọi trước khi khóa đợt).
+- **Người phụ trách auth:** đổi `get_current_customer` từ `flush` sang `commit`. Phiên nội bộ (`get_current_internal`) giữ nguyên, chưa thử ca đồng thời tương ứng.
 - **Mạnh:** chưa có dịch vụ tư vấn trực tiếp nên chưa trả cuộc trò chuyện về hàng chờ khi khóa Staff.
 - **Frontend:** lỗi `422` của số điện thoại địa chỉ là mảng `detail` của Pydantic, cần kiểm tra cách hiển thị. Hồ sơ cũ có số sai phải sửa số mới lưu lại được.

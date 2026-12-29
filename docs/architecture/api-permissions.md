@@ -1,6 +1,6 @@
 # Ma trận phân quyền API FastAPI của VeloAxis
 
-Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (126 thao tác API: **124 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
+Đối chiếu quyền trên [ERD v7](erd-v7/ERD-v7.md) với router và dependency FastAPI hiện hành (137 thao tác API: **135 thao tác trong OpenAPI** và **2 route ẩn** gồm `/internal/v1/payment-events` xác thực dịch vụ OIDC và `/api/v1/auth/staff/activate` tương thích ngược). Kiểm chứng tự động qua `backend/tests/unit/test_api_permissions.py`.
 
 ## Quy ước đọc bảng
 
@@ -24,7 +24,7 @@
 
 Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUSPENDED`. Không dùng thao tác này để khôi phục `REVOKED`, đổi vai trò hay sửa tài khoản nội bộ. API: `PATCH /api/v1/admin/customers/{id}`; chưa có màn hình quản lý.
 
-- FastAPI kiểm tra quyền ở FastAPI, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
+- FastAPI kiểm tra quyền, khóa dòng khách hàng, kiểm tra phiên bản, yêu cầu lý do và ghi nhật ký người thực hiện cùng trạng thái trước và sau.
 - Khi khóa, thu hồi các phiên và mã xác thực còn hiệu lực trong cùng giao dịch. Mở khóa yêu cầu đăng nhập lại. Giữ lịch sử đơn và thanh toán.
 - Kiểm thử nghiệm thu phải từ chối khách, USER và STAFF. Hiện tại `get_current_customer` đã từ chối phiên của tài khoản bị khóa hoặc thu hồi, kể cả khi cookie còn hạn.
 
@@ -121,7 +121,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 ---
 
-## 2. Chi tiết 126 thao tác FastAPI (kèm liên kết mã nguồn)
+## 2. Chi tiết 137 thao tác FastAPI (kèm liên kết mã nguồn)
 
 ### 2.1. Sản phẩm, kho, ảnh và tiện ích công khai
 
@@ -235,6 +235,17 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 | Phương thức và đường dẫn | Khách | USER | STAFF | ADMIN | Phạm vi và mã nguồn |
 |---|:---:|:---:|:---:|:---:|---|
+| `GET /api/v1/me/cart` | — | Riêng | — | — | Giỏ tài khoản |
+| `POST /api/v1/me/cart/items` | — | Riêng | — | — | Giỏ tài khoản |
+| `PATCH /api/v1/me/cart/items/{variant_id}` | — | Riêng | — | — | Giỏ tài khoản |
+| `DELETE /api/v1/me/cart/items/{variant_id}` | — | Riêng | — | — | Giỏ tài khoản |
+| `PATCH /api/v1/me/cart/selection` | — | Riêng | — | — | Giỏ tài khoản |
+| `DELETE /api/v1/me/cart` | — | Riêng | — | — | Giỏ tài khoản |
+| `POST /api/v1/me/cart/merge` | — | Riêng | — | — | Giỏ tài khoản |
+| `POST /api/v1/admin/orders/{order_id}/cod-confirmation` | — | — | — | ✓ | Vận hành đơn, thanh toán |
+| `POST /api/v1/admin/orders/{order_id}/delivery-failures` | — | — | — | ✓ | Vận hành đơn, thanh toán |
+| `POST /api/v1/admin/orders/{order_id}/return-inspection` | — | — | — | ✓ | Vận hành đơn, thanh toán |
+| `POST /api/v1/admin/payments/{payment_id}/refund` | — | — | — | ✓ | Vận hành đơn, thanh toán |
 | `POST /api/v1/checkout/quote` | — | Riêng | — | — | [Báo giá theo khách hiện tại](../../backend/app/modules/orders/customer_router.py#L42) |
 | `POST /api/v1/orders` | — | Riêng | — | — | [Tạo đơn của khách, bắt buộc Idempotency-Key](../../backend/app/modules/orders/customer_router.py#L55) |
 | `GET /api/v1/orders` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L75) |
@@ -265,7 +276,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `GET /api/v1/admin/reports/summary` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/reporting/router.py#L38) |
 | `GET /api/v1/admin/audit-logs` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/audit/router.py#L18) |
 
-### Giỏ hàng dự kiến · chưa tính vào API đã triển khai
+### Giỏ hàng cá nhân
 
 Chỉ phiên Customer được gọi [bảy thao tác giỏ cá nhân](api-design.md#gio-hang). Khách vãng lai dùng giỏ cục bộ. Phiên Staff và Admin không cấp quyền đọc hoặc sửa giỏ khách hàng. Không có API tra giỏ theo ID khách.
 

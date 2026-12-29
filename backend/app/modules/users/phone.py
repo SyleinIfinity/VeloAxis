@@ -2,8 +2,10 @@
 
 import re
 
-# Di động: 9 số sau đầu 0 (03, 05, 07, 08, 09). Cố định: 10 số, bắt đầu bằng 02.
-_NATIONAL = re.compile(r"0(?:[35789][0-9]{8}|2[0-9]{9})")
+# Di động: 10 số với đầu số đang cấp. Cố định: 11 số, bắt đầu bằng 02.
+_NATIONAL = re.compile(
+    r"0(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])[0-9]{7}|02[0-9]{9}"
+)
 
 
 def normalize_vn_phone(value: str) -> str:

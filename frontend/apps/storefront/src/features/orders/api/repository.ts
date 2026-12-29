@@ -57,7 +57,6 @@ function toOrder(dto: components["schemas"]["OrderDTO"]): Order {
     shipping_fee: dto.shipping_fee,
     total: dto.total,
     currency: "VND",
-    voucher_snapshot: dto.voucher_snapshot ?? null,
     recipient: dto.recipient,
     shipping_address: {
       country: "VN",
@@ -73,7 +72,6 @@ function toOrder(dto: components["schemas"]["OrderDTO"]): Order {
     stripe_mode: dto.stripe_mode ?? null,
     payment_status: dto.payment_status,
     paid_at: dto.paid_at ?? undefined,
-    assigned_staff_id: dto.assigned_staff_id ?? null,
     version: dto.version ?? 1,
     history: dto.history.map((h) => ({
       status: h.status,
@@ -154,7 +152,6 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
           recipient: {
             full_name: input.recipient.full_name,
             phone: input.recipient.phone,
-            email: input.recipient.email ?? null,
           },
           shipping_address: {
             country: "VN",

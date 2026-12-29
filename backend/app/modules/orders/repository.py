@@ -15,25 +15,26 @@ from app.modules.orders.models import (
     OrderStatusHistory,
 )
 from app.modules.orders.schemas import (
-    OrderDTO,
-    OrderHistoryDTO,
+    AdminOrderDTO,
+    AdminOrderPageDTO,
+    InternalHistoryDTO,
     OrderLineDTO,
-    OrderPageDTO,
     OrderStatus,
     PaymentAttemptDTO,
     PaymentStatus,
     RecipientDTO,
+    RefundDTO,
     ShippingAddressDTO,
 )
 from app.modules.orders.state_machine import is_safe_to_cancel
-from app.modules.payments.models import Payment
+from app.modules.payments.models import Payment, PaymentRefund
 
 
-def build_order_dto(db: Session, order: Order) -> OrderDTO:
+def build_order_dto(db: Session, order: Order) -> AdminOrderDTO:
     return _build_many(db, [order])[0]
 
 
-def _build_many(db: Session, orders: list[Order]) -> list[OrderDTO]:
+def _build_many(db: Session, orders: list[Order]) -> list[AdminOrderDTO]:
     if not orders:
         return []
     ids = [o.id for o in orders]
@@ -61,10 +62,18 @@ def _build_many(db: Session, orders: list[Order]) -> list[OrderDTO]:
             )
         )
     )
-    return [
+    views = [
         _serialize(o, items[o.id], history[o.id], attempts[o.id], o.id in consumed)
         for o in orders
     ]
+    by_id = {v.id: v for v in views}
+    for oid, refund in db.execute(
+        select(Payment.order_id, PaymentRefund)
+        .join(Payment, Payment.id == PaymentRefund.payment_id)
+        .where(Payment.order_id.in_(ids))
+    ):
+        by_id[oid].refunds.append(RefundDTO.model_validate(refund))
+    return views
 
 
 def _serialize(
@@ -73,13 +82,23 @@ def _serialize(
     history: list[OrderStatusHistory],
     payments: list[Payment],
     has_consumed: bool,
-) -> OrderDTO:
-    latest_payment = payments[0] if payments else None
+) -> AdminOrderDTO:
+    latest_payment = next(
+        (p for p in payments if p.id == order.settled_payment_id),
+        payments[0] if payments else None,
+    )
     payment_status: PaymentStatus = (
         latest_payment.status  # type: ignore[assignment]
         if latest_payment is not None
         else ("SUCCEEDED" if order.paid_at else "PENDING")
     )
+    if any(
+        p.review_required
+        or p.unresolved_failure
+        or (p.status == "PENDING" and not p.session_id)
+        for p in payments
+    ):
+        payment_status = "REVIEW_REQUIRED"
     addr = order.shipping_address or {}
     now = datetime.now(UTC)
     eligible_state = order.status == "PENDING_PAYMENT" or (
@@ -93,14 +112,18 @@ def _serialize(
         order.status == "PENDING_PAYMENT"
         and order.payment_method == "STRIPE"
         and (order.payment_deadline is None or order.payment_deadline > now)
-        and not any(p.status in {"SUCCEEDED", "REVIEW_REQUIRED"} for p in payments)
+        and payment_status not in {"SUCCEEDED", "REFUNDED", "REVIEW_REQUIRED"}
+        and not order.settled_payment_id
+        and not order.paid_at
         and (
             not has_open_payment
             or (latest_payment is not None and latest_payment.status == "PENDING")
         )
     )
 
-    return OrderDTO(
+    return AdminOrderDTO(
+        customer_id=order.customer_id,
+        settled_payment_id=order.settled_payment_id,
         id=order.id,
         number=format_order_code(order.order_number),
         status=order.status,  # type: ignore[arg-type]
@@ -149,7 +172,12 @@ def _serialize(
         assigned_staff_id=order.assigned_staff_id,
         version=order.version,
         history=[
-            OrderHistoryDTO(
+            InternalHistoryDTO(
+                actor_type=h.actor_type,
+                internal_account_id=h.internal_account_id,
+                event_kind=h.event_kind,
+                internal_note=h.internal_note,
+                details=h.details,
                 status=h.to_status,  # type: ignore[arg-type]
                 from_status=h.from_status,
                 reason=h.reason,
@@ -160,6 +188,9 @@ def _serialize(
         payments=[
             PaymentAttemptDTO(
                 id=p.id,
+                intent_id=p.intent_id,
+                review_reason=p.review_reason,
+                last_error_code=p.last_error_code,
                 transaction_code=p.transaction_code,
                 provider=p.provider,
                 payment_mode=p.payment_mode,
@@ -175,7 +206,16 @@ def _serialize(
         ],
         checkout_eligible=checkout_eligible,
         cancel_eligible=eligible_state
-        and is_safe_to_cancel(payments)
+        and not order.paid_at
+        and not order.settled_payment_id
+        and (
+            is_safe_to_cancel(payments)
+            or (
+                payment_status == "PENDING"
+                and latest_payment is not None
+                and bool(latest_payment.session_id)
+            )
+        )
         and not has_consumed,
     )
 
@@ -189,7 +229,7 @@ def list_orders(
     q: str = "",
     page: int = 1,
     page_size: int = 20,
-) -> OrderPageDTO:
+) -> AdminOrderPageDTO:
     stmt = select(Order)
     if customer_id is not None:
         stmt = stmt.where(Order.customer_id == customer_id)
@@ -231,7 +271,7 @@ def list_orders(
         .offset(offset_for(page, page_size))
         .limit(page_size)
     )
-    return OrderPageDTO(
+    return AdminOrderPageDTO(
         items=_build_many(db, list(sliced)),
         page=page,
         page_size=page_size,

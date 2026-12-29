@@ -11,8 +11,8 @@ from app.common.pagination import offset_for
 from app.modules.audit.models import record_audit
 from app.modules.auth import repository as auth_repo
 from app.modules.auth.models import CustomerChallenge
-from app.modules.orders import repository as order_repo
-from app.modules.orders.schemas import OrderPageDTO
+from app.modules.orders import service as order_service
+from app.modules.orders.schemas import AdminOrderPageDTO
 from app.modules.users.admin_schemas import (
     AdminCustomerDTO,
     AdminCustomerPageDTO,
@@ -91,10 +91,10 @@ def get_customer(db: Session, customer_id: UUID) -> AdminCustomerDTO:
 
 def customer_orders(
     db: Session, customer_id: UUID, *, page: int, page_size: int
-) -> OrderPageDTO:
+) -> AdminOrderPageDTO:
     _require(db.get(Customer, customer_id))
-    return order_repo.list_orders(
-        db, customer_id=customer_id, page=page, page_size=page_size
+    return order_service.customer_orders(
+        db, customer_id, page=page, page_size=page_size
     )
 
 

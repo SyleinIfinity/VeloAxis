@@ -327,6 +327,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/orders/{order_id}/cod-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Cod */
+        post: operations["confirm_cod_api_v1_admin_orders__order_id__cod_confirmation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/delivery-failures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delivery Failure */
+        post: operations["delivery_failure_api_v1_admin_orders__order_id__delivery_failures_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/return-inspection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect Return */
+        post: operations["inspect_return_api_v1_admin_orders__order_id__return_inspection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{order_id}/transitions": {
         parameters: {
             query?: never;
@@ -355,6 +406,23 @@ export interface paths {
         put?: never;
         /** Admin Reconcile Payment */
         post: operations["admin_reconcile_payment_api_v1_admin_payments__payment_id__reconcile_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments/{payment_id}/refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refund Payment */
+        post: operations["refund_payment_api_v1_admin_payments__payment_id__refund_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1272,6 +1340,93 @@ export interface paths {
         patch: operations["updateMyAvatar"];
         trace?: never;
     };
+    "/api/v1/me/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Cart */
+        get: operations["get_cart_api_v1_me_cart_get"];
+        put?: never;
+        post?: never;
+        /** Clear Cart */
+        delete: operations["clear_cart_api_v1_me_cart_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Item */
+        post: operations["add_item_api_v1_me_cart_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/cart/items/{variant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Item */
+        delete: operations["delete_item_api_v1_me_cart_items__variant_id__delete"];
+        options?: never;
+        head?: never;
+        /** Change Item */
+        patch: operations["change_item_api_v1_me_cart_items__variant_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/me/cart/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge Cart */
+        post: operations["merge_cart_api_v1_me_cart_merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/cart/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Select Items */
+        patch: operations["select_items_api_v1_me_cart_selection_patch"];
+        trace?: never;
+    };
     "/api/v1/me/email/verification": {
         parameters: {
             query?: never;
@@ -1882,6 +2037,13 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** AddItem */
+        AddItem: {
+            /** Quantity */
+            quantity: number;
+            /** Variant Id */
+            variant_id: string;
+        };
         /** AddressDTO */
         AddressDTO: {
             /** Address Line */
@@ -1989,6 +2151,104 @@ export interface components {
             url: string;
             /** Variant Id */
             variant_id: string | null;
+        };
+        /** AdminOrderDTO */
+        AdminOrderDTO: {
+            /** Assigned Staff Id */
+            assigned_staff_id: string | null;
+            /** Cancel Eligible */
+            cancel_eligible: boolean;
+            /** Checkout Eligible */
+            checkout_eligible: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Currency
+             * @default VND
+             */
+            currency: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            deliveries?: components["schemas"]["Page_DeliveryDTO_"] | null;
+            /**
+             * Discount Amount
+             * @default 0
+             */
+            discount_amount: number;
+            /** Email */
+            email: string;
+            /** History */
+            history: components["schemas"]["InternalHistoryDTO"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["OrderLineDTO"][];
+            /** Number */
+            number: string;
+            /** Paid At */
+            paid_at: string | null;
+            /** Payment Deadline */
+            payment_deadline: string;
+            /**
+             * Payment Method
+             * @enum {string}
+             */
+            payment_method: "stripe" | "cod";
+            /**
+             * Payment Status
+             * @enum {string}
+             */
+            payment_status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "REFUNDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
+            /** Payments */
+            payments: components["schemas"]["PaymentAttemptDTO"][];
+            recipient: components["schemas"]["app__modules__orders__schemas__RecipientDTO"];
+            /** Refunds */
+            refunds?: components["schemas"]["RefundDTO"][];
+            /** Settled Payment Id */
+            settled_payment_id: string | null;
+            shipping_address: components["schemas"]["ShippingAddressDTO"];
+            /** Shipping Fee */
+            shipping_fee: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED";
+            /** Stripe Mode */
+            stripe_mode: ("mock" | "test") | null;
+            /** Subtotal */
+            subtotal: number;
+            /** Total */
+            total: number;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+            /** Voucher Snapshot */
+            voucher_snapshot: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** AdminOrderPageDTO */
+        AdminOrderPageDTO: {
+            /** Items */
+            items: components["schemas"]["AdminOrderDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
         /** AdminPage */
         AdminPage: {
@@ -2331,6 +2591,55 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** CODConfirmation */
+        CODConfirmation: {
+            /** Paid Amount */
+            paid_amount: number;
+            /** Paid At */
+            paid_at?: string | null;
+        };
+        /** CartDTO */
+        CartDTO: {
+            /** Items */
+            items: components["schemas"]["CartLine"][];
+            /** Rejected */
+            rejected?: components["schemas"]["RejectedItem"][];
+            /** Subtotal */
+            subtotal: number;
+            /** Synced Variant Ids */
+            synced_variant_ids?: string[];
+            /** Total Quantity */
+            total_quantity: number;
+            /** Version */
+            version: number;
+        };
+        /** CartLine */
+        CartLine: {
+            /** Color */
+            color: string | null;
+            /** Image */
+            image: string | null;
+            /** Line Total */
+            line_total: number;
+            /** Product Name */
+            product_name: string | null;
+            /** Product Slug */
+            product_slug: string | null;
+            /** Quantity */
+            quantity: number;
+            /** Selected */
+            selected: boolean;
+            /** Size */
+            size: string | null;
+            /** Sku */
+            sku: string | null;
+            /** Unavailable Reason */
+            unavailable_reason: string | null;
+            /** Unit Price */
+            unit_price: number | null;
+            /** Variant Id */
+            variant_id: string;
+        };
         /** CatalogDetail */
         CatalogDetail: {
             /** Brand */
@@ -2516,6 +2825,13 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** ChangeItem */
+        ChangeItem: {
+            /** Quantity */
+            quantity?: number | null;
+            /** Selected */
+            selected?: boolean | null;
+        };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
             /** Confirm Password */
@@ -2605,6 +2921,10 @@ export interface components {
         };
         /** CheckoutQuoteRequest */
         CheckoutQuoteRequest: {
+            /** Address Id */
+            address_id?: string | null;
+            /** Cart Version */
+            cart_version?: number | null;
             /** Items */
             items: components["schemas"]["CheckoutItemInput"][];
             shipping_address?: components["schemas"]["ShippingAddressInput"] | null;
@@ -2657,12 +2977,16 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
+            status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "REFUNDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
             /** Transaction Code */
             transaction_code: string;
         };
         /** CreateOrderRequest */
         CreateOrderRequest: {
+            /** Address Id */
+            address_id?: string | null;
+            /** Cart Version */
+            cart_version?: number | null;
             /** Expected Discount Amount */
             expected_discount_amount?: number | null;
             /** Expected Total */
@@ -2675,8 +2999,8 @@ export interface components {
              * @enum {string}
              */
             payment_method: "STRIPE" | "COD" | "stripe" | "cod";
-            recipient: components["schemas"]["RecipientInput"];
-            shipping_address: components["schemas"]["ShippingAddressInput"];
+            recipient?: components["schemas"]["RecipientInput"] | null;
+            shipping_address?: components["schemas"]["ShippingAddressInput"] | null;
             /** Voucher Id */
             voucher_id?: string | null;
         };
@@ -2751,6 +3075,20 @@ export interface components {
             status: "PENDING" | "SENDING" | "PROVIDER_ACCEPTED" | "FAILED_PERMANENT" | "OUTCOME_UNKNOWN" | "CANCELLED";
             /** Voucher Id */
             voucher_id: string | null;
+        };
+        /** DeliveryFailure */
+        DeliveryFailure: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "REDELIVER" | "RETURN";
+            /** Internal Note */
+            internal_note?: string | null;
+            /** Reason */
+            reason: string;
+            /** Version */
+            version: number;
         };
         /** EmailRequest */
         EmailRequest: {
@@ -2839,6 +3177,35 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** InternalHistoryDTO */
+        InternalHistoryDTO: {
+            /** Actor Type */
+            actor_type: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            } | null;
+            /** Event Kind */
+            event_kind?: string | null;
+            /** From Status */
+            from_status?: string | null;
+            /** Internal Account Id */
+            internal_account_id: string | null;
+            /** Internal Note */
+            internal_note: string | null;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED";
+        };
         /**
          * InternalMe
          * @description Internal Staff/Admin profile response (G02 · tai_khoan_noi_bo).
@@ -2875,6 +3242,13 @@ export interface components {
             username: string;
             /** Version */
             version: number;
+        };
+        /** InternalReason */
+        InternalReason: {
+            /** Internal Note */
+            internal_note?: string | null;
+            /** Reason */
+            reason: string;
         };
         /** InventoryAdjustmentDTO */
         InventoryAdjustmentDTO: {
@@ -2999,6 +3373,23 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** MergeCart */
+        MergeCart: {
+            /** Items */
+            items: components["schemas"]["MergeItem"][];
+        };
+        /** MergeItem */
+        MergeItem: {
+            /** Quantity */
+            quantity: number;
+            /**
+             * Selected
+             * @default true
+             */
+            selected: boolean;
+            /** Variant Id */
+            variant_id: string;
+        };
         /** NotificationDTO */
         NotificationDTO: {
             /** Body */
@@ -3036,8 +3427,6 @@ export interface components {
         };
         /** OrderDTO */
         OrderDTO: {
-            /** Assigned Staff Id */
-            assigned_staff_id?: string | null;
             /** Cancel Eligible */
             cancel_eligible: boolean;
             /** Checkout Eligible */
@@ -3083,9 +3472,7 @@ export interface components {
              * Payment Status
              * @enum {string}
              */
-            payment_status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
-            /** Payments */
-            payments?: components["schemas"]["PaymentAttemptDTO"][];
+            payment_status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "REFUNDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
             recipient: components["schemas"]["app__modules__orders__schemas__RecipientDTO"];
             shipping_address: components["schemas"]["ShippingAddressDTO"];
             /** Shipping Fee */
@@ -3094,7 +3481,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED";
             /** Stripe Mode */
             stripe_mode: ("mock" | "test") | null;
             /** Subtotal */
@@ -3106,10 +3493,6 @@ export interface components {
              * @default 1
              */
             version: number;
-            /** Voucher Snapshot */
-            voucher_snapshot?: {
-                [key: string]: unknown;
-            } | null;
         };
         /** OrderHistoryDTO */
         OrderHistoryDTO: {
@@ -3118,6 +3501,8 @@ export interface components {
              * Format: date-time
              */
             at: string;
+            /** Event Kind */
+            event_kind?: string | null;
             /** From Status */
             from_status?: string | null;
             /** Reason */
@@ -3126,7 +3511,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "CANCELLED" | "EXPIRED";
+            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED";
         };
         /** OrderIssueRequest */
         OrderIssueRequest: {
@@ -3171,6 +3556,8 @@ export interface components {
         };
         /** OrderTransitionRequest */
         OrderTransitionRequest: {
+            /** Internal Note */
+            internal_note?: string | null;
             /**
              * Reason
              * @default Cập nhật tiến độ xử lý đơn
@@ -3269,6 +3656,10 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Intent Id */
+            intent_id: string | null;
+            /** Last Error Code */
+            last_error_code: string | null;
             /** Paid Amount */
             paid_amount: number | null;
             /** Paid At */
@@ -3277,6 +3668,8 @@ export interface components {
             payment_mode: string;
             /** Provider */
             provider: string;
+            /** Review Reason */
+            review_reason: string | null;
             /** Review Required */
             review_required: boolean;
             /** Session Id */
@@ -3285,7 +3678,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
+            status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "REFUNDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
             /** Transaction Code */
             transaction_code: string;
         };
@@ -3606,14 +3999,42 @@ export interface components {
             /** Variant Id */
             variant_id: string;
         };
+        /** ReasonInput */
+        ReasonInput: {
+            /** Reason */
+            reason: string;
+        };
         /** RecipientInput */
         RecipientInput: {
-            /** Email */
-            email?: string | null;
             /** Full Name */
             full_name: string;
             /** Phone */
             phone: string;
+        };
+        /** RefundDTO */
+        RefundDTO: {
+            /** Amount */
+            amount: number;
+            /** History */
+            history: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Payment Id
+             * Format: uuid
+             */
+            payment_id: string;
+            /** Reason */
+            reason: string;
+            /** Refund Id */
+            refund_id: string | null;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /** Status */
+            status: string;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -3627,6 +4048,13 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** RejectedItem */
+        RejectedItem: {
+            /** Reason */
+            reason: string;
+            /** Variant Id */
+            variant_id: string;
         };
         /** ReleaseDTO */
         ReleaseDTO: {
@@ -3788,6 +4216,23 @@ export interface components {
              */
             reason: string;
         };
+        /** ReturnInspection */
+        ReturnInspection: {
+            /** Internal Note */
+            internal_note?: string | null;
+            /** Reason */
+            reason: string;
+            /** Received */
+            received: {
+                [key: string]: number;
+            };
+            /** Sellable */
+            sellable: {
+                [key: string]: number;
+            };
+            /** Version */
+            version: number;
+        };
         /** Revision */
         Revision: {
             /** Version */
@@ -3826,6 +4271,11 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** SelectItems */
+        SelectItems: {
+            /** Selected */
+            selected: boolean;
+        };
         /** ShippingAddressDTO */
         ShippingAddressDTO: {
             /** Note */
@@ -3848,14 +4298,12 @@ export interface components {
             /**
              * Country
              * @default VN
+             * @constant
              */
-            country: string;
+            country: "VN";
             /** Note */
             note?: string | null;
-            /**
-             * Province Code
-             * @default
-             */
+            /** Province Code */
             province_code: string;
             /**
              * Province Name
@@ -3864,10 +4312,7 @@ export interface components {
             province_name: string;
             /** Street Address */
             street_address: string;
-            /**
-             * Ward Code
-             * @default
-             */
+            /** Ward Code */
             ward_code: string;
             /**
              * Ward Name
@@ -3938,6 +4383,74 @@ export interface components {
             variant_id: string;
             /** Version */
             version: number;
+        };
+        /** StaffOrderDTO */
+        StaffOrderDTO: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Currency
+             * @default VND
+             */
+            currency: string;
+            /**
+             * Discount Amount
+             * @default 0
+             */
+            discount_amount: number;
+            /** History */
+            history: components["schemas"]["InternalHistoryDTO"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Items */
+            items: components["schemas"]["OrderLineDTO"][];
+            /** Number */
+            number: string;
+            /**
+             * Payment Method
+             * @enum {string}
+             */
+            payment_method: "stripe" | "cod";
+            /**
+             * Payment Status
+             * @enum {string}
+             */
+            payment_status: "CREATING" | "PENDING" | "PROCESSING" | "SUCCEEDED" | "REFUNDED" | "FAILED" | "EXPIRED" | "CANCELLED" | "REVIEW_REQUIRED";
+            recipient: components["schemas"]["app__modules__orders__schemas__RecipientDTO"];
+            shipping_address: components["schemas"]["ShippingAddressDTO"];
+            /** Shipping Fee */
+            shipping_fee: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED";
+            /** Subtotal */
+            subtotal: number;
+            /** Total */
+            total: number;
+            /**
+             * Version
+             * @default 1
+             */
+            version: number;
+        };
+        /** StaffOrderPageDTO */
+        StaffOrderPageDTO: {
+            /** Items */
+            items: components["schemas"]["StaffOrderDTO"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
         /** StaffPageDTO */
         StaffPageDTO: {
@@ -4621,7 +5134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderPageDTO"];
+                    "application/json": components["schemas"]["AdminOrderPageDTO"];
                 };
             };
             /** @description Validation Error */
@@ -4846,7 +5359,7 @@ export interface operations {
     admin_list_orders_api_v1_admin_orders_get: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "CANCELLED" | "EXPIRED") | null;
+                status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED") | null;
                 q?: string;
                 page?: number;
                 page_size?: number;
@@ -4863,7 +5376,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderPageDTO"];
+                    "application/json": components["schemas"]["AdminOrderPageDTO"];
                 };
             };
             /** @description Validation Error */
@@ -4894,7 +5407,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderDTO"];
+                    "application/json": components["schemas"]["AdminOrderDTO"];
                 };
             };
             /** @description Validation Error */
@@ -4931,7 +5444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderDTO"];
+                    "application/json": components["schemas"]["AdminOrderDTO"];
                 };
             };
             /** @description Validation Error */
@@ -4956,7 +5469,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InternalReason"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -4964,7 +5481,118 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderDTO"];
+                    "application/json": components["schemas"]["AdminOrderDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_cod_api_v1_admin_orders__order_id__cod_confirmation_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CODConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delivery_failure_api_v1_admin_orders__order_id__delivery_failures_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryFailure"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    inspect_return_api_v1_admin_orders__order_id__return_inspection_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnInspection"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrderDTO"];
                 };
             };
             /** @description Validation Error */
@@ -5001,7 +5629,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderDTO"];
+                    "application/json": components["schemas"]["AdminOrderDTO"];
                 };
             };
             /** @description Validation Error */
@@ -5017,7 +5645,10 @@ export interface operations {
     };
     admin_reconcile_payment_api_v1_admin_payments__payment_id__reconcile_post: {
         parameters: {
-            query?: never;
+            query?: {
+                session_id?: string | null;
+                intent_id?: string | null;
+            };
             header?: {
                 "x-requested-with"?: string | null;
             };
@@ -5037,6 +5668,43 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    refund_payment_api_v1_admin_payments__payment_id__refund_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                payment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefundDTO"];
                 };
             };
             /** @description Validation Error */
@@ -7076,6 +7744,238 @@ export interface operations {
             };
         };
     };
+    get_cart_api_v1_me_cart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+        };
+    };
+    clear_cart_api_v1_me_cart_delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Cart-Version": number;
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_item_api_v1_me_cart_items_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Cart-Version": number;
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddItem"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_item_api_v1_me_cart_items__variant_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Cart-Version": number;
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_item_api_v1_me_cart_items__variant_id__patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Cart-Version": number;
+                "x-requested-with"?: string | null;
+            };
+            path: {
+                variant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeItem"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_cart_api_v1_me_cart_merge_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Cart-Version": number;
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeCart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    select_items_api_v1_me_cart_selection_patch: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Cart-Version": number;
+                "x-requested-with"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectItems"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     sendEmailVerification: {
         parameters: {
             query?: never;
@@ -7752,7 +8652,7 @@ export interface operations {
     list_my_orders_api_v1_orders_get: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "CANCELLED" | "EXPIRED") | null;
+                status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED") | null;
                 q?: string;
                 page?: number;
                 page_size?: number;
@@ -7861,7 +8761,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReasonInput"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -8156,7 +9060,7 @@ export interface operations {
     staff_list_orders_api_v1_staff_orders_get: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "CANCELLED" | "EXPIRED") | null;
+                status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED") | null;
                 q?: string;
                 page?: number;
                 page_size?: number;
@@ -8173,7 +9077,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderPageDTO"];
+                    "application/json": components["schemas"]["StaffOrderPageDTO"];
                 };
             };
             /** @description Validation Error */
@@ -8204,7 +9108,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderDTO"];
+                    "application/json": components["schemas"]["StaffOrderDTO"];
                 };
             };
             /** @description Validation Error */
@@ -8278,7 +9182,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrderDTO"];
+                    "application/json": components["schemas"]["StaffOrderDTO"];
                 };
             };
             /** @description Validation Error */

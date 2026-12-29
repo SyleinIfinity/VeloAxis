@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
 from app.modules.auth.dependencies import require_admin
-from app.modules.orders.schemas import OrderPageDTO
+from app.modules.orders.schemas import AdminOrderPageDTO
 from app.modules.users import admin_service as service
 from app.modules.users.admin_schemas import (
     AdminCustomerDTO,
@@ -42,14 +42,14 @@ def get_customer(
     return service.get_customer(db, customer_id)
 
 
-@router.get("/{customer_id}/orders", response_model=OrderPageDTO)
+@router.get("/{customer_id}/orders", response_model=AdminOrderPageDTO)
 def customer_orders(
     customer_id: UUID,
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     _admin: InternalAccount = Depends(require_admin),
     db: Session = Depends(get_db),
-) -> OrderPageDTO:
+) -> AdminOrderPageDTO:
     return service.customer_orders(db, customer_id, page=page, page_size=page_size)
 
 

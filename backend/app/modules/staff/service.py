@@ -17,7 +17,7 @@ from app.modules.audit.models import record_audit
 from app.modules.auth import challenges
 from app.modules.auth import repository as auth_repo
 from app.modules.notifications import service as notif_service
-from app.modules.orders.models import Order, OrderAssignment
+from app.modules.orders import service as order_service
 from app.modules.staff.schemas import (
     ActivateStaffRequest,
     CreateStaffRequest,
@@ -303,6 +303,12 @@ def update_staff_status(
         )
     if staff.status == "REVOKED" and payload.status != "REVOKED":
         raise HTTPException(409, "Tài khoản đã thu hồi không thể khôi phục.")
+    if staff.status == payload.status:
+        raise HTTPException(409, "Tài khoản đã ở trạng thái này.")
+    if staff.status == "INVITED" and payload.status == "SUSPENDED":
+        raise HTTPException(
+            409, "Tài khoản chưa kích hoạt: hãy gửi lại lời mời hoặc thu hồi."
+        )
 
     old_status = staff.status
     now = datetime.now(UTC)
@@ -322,34 +328,9 @@ def update_staff_status(
             )
             .values(revoked_at=now)
         )
-        open_orders = list(
-            db.scalars(
-                select(Order)
-                .where(
-                    Order.assigned_staff_id == staff.id,
-                    Order.status.in_(
-                        ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "SHIPPING"]
-                    ),
-                )
-                .order_by(Order.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
+        order_service.unassign_staff(
+            db, staff_id=staff.id, admin=admin, reason=payload.reason
         )
-        for order in open_orders:
-            order.assigned_staff_id = None
-            order.version += 1
-            order.updated_at = now
-            db.add(
-                OrderAssignment(
-                    order_id=order.id,
-                    from_staff_id=staff.id,
-                    to_staff_id=None,
-                    assigned_by=admin.id,
-                    reason=f"Tự động gỡ phân công: {payload.reason}",
-                    created_at=now,
-                )
-            )
         assigned_releases = list(
             db.scalars(
                 select(VoucherRelease)

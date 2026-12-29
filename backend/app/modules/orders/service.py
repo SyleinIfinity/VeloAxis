@@ -8,18 +8,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.codes import format_order_code
+from app.core.config import Settings
 from app.modules.audit.models import record_audit
 from app.modules.inventory import reservations
 from app.modules.notifications import service as notif_service
+from app.modules.orders.fulfillment import notify_cod, returning
 from app.modules.orders.models import (
     Order,
     OrderAssignment,
     OrderStatusHistory,
 )
 from app.modules.orders.repository import build_order_dto
-from app.modules.orders.schemas import OrderDTO
+from app.modules.orders.schemas import AdminOrderDTO, AdminOrderPageDTO
 from app.modules.orders.state_machine import NEXT_TRANSITIONS, is_safe_to_cancel
 from app.modules.payments.models import Payment
+from app.modules.payments.service import close_for_release
 from app.modules.users.models import Customer, InternalAccount
 from app.modules.vouchers import service as voucher_service
 
@@ -31,7 +34,9 @@ def _cancel_order_impl(
     customer: Customer | None,
     admin: InternalAccount | None,
     reason: str,
-) -> OrderDTO:
+    settings: Settings | None,
+    internal_note: str | None = None,
+) -> AdminOrderDTO:
     stmt = select(Order).where(Order.id == order_id).with_for_update()
     if customer is not None:
         stmt = stmt.where(Order.customer_id == customer.id)
@@ -45,12 +50,24 @@ def _cancel_order_impl(
     ):
         raise HTTPException(409, "Đơn hàng không còn đủ điều kiện hủy.")
 
+    if order.payment_method == "STRIPE" and settings:
+        close_for_release(db, settings, order.id)
+        order = db.scalar(stmt.execution_options(populate_existing=True))
+        if (
+            order is None
+            or order.status != "PENDING_PAYMENT"
+            or order.settled_payment_id
+        ):
+            raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED")
     payments = list(
         db.scalars(
-            select(Payment).where(Payment.order_id == order.id).with_for_update()
+            select(Payment)
+            .where(Payment.order_id == order.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
     )
-    if not is_safe_to_cancel(payments):
+    if order.paid_at or order.settled_payment_id or not is_safe_to_cancel(payments):
         raise HTTPException(
             409, "Cần đối soát và đóng phiên thanh toán trước khi hủy đơn."
         )
@@ -74,6 +91,7 @@ def _cancel_order_impl(
                 customer_id=customer.id,
                 from_status=old_status,
                 to_status="CANCELLED",
+                internal_note=internal_note,
                 reason=reason,
                 created_at=now,
             )
@@ -99,6 +117,7 @@ def _cancel_order_impl(
                 customer_id=None,
                 from_status=old_status,
                 to_status="CANCELLED",
+                internal_note=internal_note,
                 reason=reason,
                 created_at=now,
             )
@@ -137,9 +156,15 @@ def cancel_order_by_customer(
     customer: Customer,
     order_id: UUID,
     reason: str = "Khách hàng hủy đơn",
-) -> OrderDTO:
+    settings: Settings | None = None,
+) -> AdminOrderDTO:
     return _cancel_order_impl(
-        db, order_id=order_id, customer=customer, admin=None, reason=reason
+        db,
+        order_id=order_id,
+        customer=customer,
+        admin=None,
+        reason=reason,
+        settings=settings,
     )
 
 
@@ -148,10 +173,20 @@ def cancel_order_by_admin(
     *,
     admin: InternalAccount,
     order_id: UUID,
-    reason: str = "Admin hủy đơn",
-) -> OrderDTO:
+    reason: str,
+    internal_note: str | None = None,
+    settings: Settings | None = None,
+) -> AdminOrderDTO:
+    if admin.role_code != "ADMIN" or not reason.strip():
+        raise HTTPException(403, "ADMIN_REASON_REQUIRED")
     return _cancel_order_impl(
-        db, order_id=order_id, customer=None, admin=admin, reason=reason
+        db,
+        order_id=order_id,
+        customer=None,
+        admin=admin,
+        reason=reason,
+        settings=settings,
+        internal_note=internal_note,
     )
 
 
@@ -161,16 +196,19 @@ def transition_order(
     actor: InternalAccount,
     order_id: UUID,
     to_status: str,
+    internal_note: str | None = None,
     version: int,
     reason: str,
-) -> OrderDTO:
-    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+) -> AdminOrderDTO:
+    order = db.get(Order, order_id, with_for_update=True, populate_existing=True)
     if order is None:
         raise HTTPException(404, "Không tìm thấy đơn hàng.")
     if actor.role_code == "STAFF" and order.assigned_staff_id != actor.id:
         raise HTTPException(404, "Không tìm thấy đơn hàng trong phạm vi phân công.")
     if order.version != version:
         raise HTTPException(409, "VERSION_CONFLICT")
+    if returning(db, order.id):
+        raise HTTPException(409, "RETURN_PENDING")
     allowed = NEXT_TRANSITIONS.get(order.status, set())
     if to_status not in allowed:
         raise HTTPException(
@@ -192,6 +230,7 @@ def transition_order(
             customer_id=None,
             from_status=old,
             to_status=to_status,
+            internal_note=internal_note,
             reason=reason,
             created_at=now,
         )
@@ -220,6 +259,7 @@ def transition_order(
         },
         order_id=order.id,
     )
+    notify_cod(db, order)
     db.commit()
     return build_order_dto(db, order)
 
@@ -232,7 +272,7 @@ def assign_order(
     staff_id: UUID | None,
     version: int,
     reason: str,
-) -> OrderDTO:
+) -> AdminOrderDTO:
     # Khóa nhân viên trước đơn (cùng thứ tự với luồng khóa tài khoản).
     staff = (
         db.get(
@@ -244,11 +284,13 @@ def assign_order(
         if staff_id is not None
         else None
     )
-    order = db.scalar(select(Order).where(Order.id == order_id).with_for_update())
+    order = db.get(Order, order_id, with_for_update=True, populate_existing=True)
     if order is None:
         raise HTTPException(404, "Không tìm thấy đơn hàng.")
     if order.version != version:
         raise HTTPException(409, "VERSION_CONFLICT")
+    if order.status in TERMINAL:
+        raise HTTPException(409, "ORDER_CLOSED")
     if staff_id is not None:
         if staff is None or staff.role_code != "STAFF" or staff.status != "ACTIVE":
             raise HTTPException(422, "Nhân viên được phân công phải đang hoạt động.")
@@ -284,3 +326,52 @@ def assign_order(
     )
     db.commit()
     return build_order_dto(db, order)
+
+
+TERMINAL = ("COMPLETED", "CANCELLED", "EXPIRED", "RETURNED")
+
+
+def unassign_staff(
+    db: Session, *, staff_id: UUID, admin: InternalAccount, reason: str
+) -> int:
+    """Staff lifecycle caller owns the transaction. Preserve terminal assignments."""
+    orders = list(
+        db.scalars(
+            select(Order)
+            .where(Order.assigned_staff_id == staff_id, Order.status.not_in(TERMINAL))
+            .order_by(Order.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    )
+    for order in orders:
+        order.assigned_staff_id = None
+        order.version += 1
+        order.updated_at = datetime.now(UTC)
+        db.add(
+            OrderAssignment(
+                order_id=order.id,
+                from_staff_id=staff_id,
+                to_staff_id=None,
+                assigned_by=admin.id,
+                reason=reason,
+            )
+        )
+    db.flush()
+    return len(orders)
+
+
+def customer_orders(
+    db: Session, customer_id: UUID, *, page: int = 1, page_size: int = 20
+) -> AdminOrderPageDTO:
+    from app.modules.orders.repository import list_orders
+
+    return list_orders(db, customer_id=customer_id, page=page, page_size=page_size)
+
+
+def customer_order_status(db: Session, customer_id: UUID, order_id: UUID) -> str | None:
+    return db.scalar(
+        select(Order.status).where(
+            Order.id == order_id, Order.customer_id == customer_id
+        )
+    )

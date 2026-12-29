@@ -184,6 +184,21 @@ def test_stripe_client_commands_match_v1_schemas_and_enforce_https(
         post.call_args.kwargs["json"]
     )
 
+    for operation in ("create", "inspect"):
+        stripe_client.refund_command(
+            settings,
+            operation=operation,
+            order_id=order_id,
+            payment_id=payment_id,
+            intent_id="pi_test",
+            idempotency_key=f"refund:{payment_id}",
+            amount=15000000,
+            refund_id=None,
+        )
+        _validator("commands/refund-payment.v1.schema.json").validate(
+            post.call_args.kwargs["json"]
+        )
+
     # Reject non-HTTPS remote checkout function URL
     bad_settings = Settings(
         _env_file=None,

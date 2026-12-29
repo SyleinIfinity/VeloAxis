@@ -172,3 +172,34 @@ def expire_checkout_session(
             "session_id": session_id,
         },
     )
+
+
+def refund_command(
+    settings: Settings,
+    *,
+    operation: str,
+    order_id: str,
+    payment_id: str,
+    intent_id: str,
+    idempotency_key: str,
+    amount: int,
+    refund_id: str | None,
+) -> dict[str, Any]:
+    """Versioned private Function command. Only the Function can call Stripe."""
+    return _post_command(
+        settings,
+        "/v1/checkout/refunds",
+        {
+            "version": 1,
+            "request_id": uuid4().hex,
+            "environment": settings.app_env,
+            "operation": operation,
+            "order_id": order_id,
+            "payment_id": payment_id,
+            "intent_id": intent_id,
+            "idempotency_key": idempotency_key,
+            "amount": amount,
+            "currency": "VND",
+            "refund_id": refund_id,
+        },
+    )

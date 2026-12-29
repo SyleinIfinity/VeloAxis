@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime
 from typing import Literal, cast
+from uuid import UUID
 
 from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
@@ -132,8 +133,20 @@ def build_internal_me(account: InternalAccount) -> InternalMe:
     )
 
 
+def lock_active_customer(db: Session, customer_id: UUID) -> Customer:
+    """Khóa dòng khách và kiểm tra lại trạng thái ngay trước khi ghi."""
+    customer = auth_repo.lock_customer(db, customer_id)
+    if customer is None or customer.status != "ACTIVE":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Tài khoản khách hàng đang bị khóa hoặc đã thu hồi.",
+        )
+    return customer
+
+
 def update_me(db: Session, customer: Customer, payload: UpdateMeRequest) -> UserMe:
     fields = payload.model_fields_set
+    customer = lock_active_customer(db, customer.id)
     original_email = customer.email
 
     if "full_name" in fields:

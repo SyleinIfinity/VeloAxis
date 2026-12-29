@@ -5,6 +5,7 @@ export type OrderStatus =
   | "SHIPPING"
   | "COMPLETED"
   | "CANCELLED"
+  | "RETURNED"
   | "EXPIRED";
 export type PaymentStatus =
   | "CREATING"
@@ -14,6 +15,7 @@ export type PaymentStatus =
   | "FAILED"
   | "EXPIRED"
   | "CANCELLED"
+  | "REFUNDED"
   | "REVIEW_REQUIRED";
 
 export interface CartLine {
@@ -128,6 +130,8 @@ export class OrderError extends Error {
 
 export type PaymentView =
   | "review"
+  | "returned"
+  | "refunded"
   | "placed"
   | "cancelled"
   | "expired"
@@ -156,8 +160,10 @@ export function paymentView({
     return "review";
   if (status === "CANCELLED") return "cancelled";
   if (status === "EXPIRED") return "expired";
-  if (payment_method === "cod" && status !== "PENDING_PAYMENT") return "placed";
+  if (payment_status === "REFUNDED") return "refunded";
+  if (status === "RETURNED") return "returned";
   if (payment_status === "SUCCEEDED") return "success";
+  if (payment_method === "cod" && status !== "PENDING_PAYMENT") return "placed";
   if (payment_status === "FAILED") return "failed";
   return "confirming";
 }

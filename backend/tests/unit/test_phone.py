@@ -24,6 +24,8 @@ def test_valid_vietnamese_numbers_are_normalized(raw: str, expected: str) -> Non
         "abc",
         "09012345ab",
         "0101234567",  # sai đầu số
+        "0301234567",  # đầu số chưa cấp
+        "+84511234567",
         "090123456",  # thiếu số
         "09012345678",  # thừa số
         "0236382212",  # số cố định thiếu số
