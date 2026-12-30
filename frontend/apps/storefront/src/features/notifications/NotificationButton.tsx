@@ -1,7 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@veloaxis/api-client";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useLocation } from "react-router";
-import { useAuth } from "../auth/AuthContext";
+import { AUTH_ME_QUERY_KEY, useAuth } from "../auth/AuthContext";
 import { fetchNotifications, inboxKeys } from "./api";
 import { NotificationInbox } from "./NotificationInbox";
 import "./notifications.css";
@@ -23,16 +30,48 @@ function CustomerButton({
   onOpenChange,
 }: Props & { customerId: string }) {
   const { key } = useLocation();
+  const { user, setUser } = useAuth();
+  const client = useQueryClient();
   const button = useRef<HTMLButtonElement>(null);
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const visible = open ?? openedAt === key;
   const count = useQuery({
     queryKey: inboxKeys.page(customerId, true, 1),
     queryFn: ({ signal }) => fetchNotifications(true, 1, signal),
-    refetchInterval: 60_000,
     gcTime: 0,
   });
-  const total = count.isSuccess ? count.data.total : undefined;
+  const total = count.data?.total;
+
+  // The bell and unread page 1 share a query. Refresh each active page once.
+  const refresh = useCallback(() => {
+    void client.refetchQueries(
+      { queryKey: inboxKeys.customer(customerId), type: "active" },
+      { cancelRefetch: false },
+    );
+  }, [client, customerId]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (focusManager.isFocused()) refresh();
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  const handleError = useCallback(
+    (error: unknown) => {
+      if (!(error instanceof ApiError) || error.status !== 401) return;
+      // A PATCH may finish after logout and a new login, even for the same ID.
+      if (client.getQueryData(AUTH_ME_QUERY_KEY) !== user) return;
+      const scope = { queryKey: inboxKeys.customer(customerId) };
+      void client.cancelQueries(scope);
+      client.removeQueries(scope);
+      onOpenChange?.(false);
+      setUser(null);
+    },
+    [client, customerId, user, setUser, onOpenChange],
+  );
+  useLayoutEffect(() => {
+    handleError(count.error);
+  }, [count.error, handleError]);
   useEffect(() => {
     if (openedAt && openedAt !== key) {
       setOpenedAt(null);
@@ -81,6 +120,9 @@ function CustomerButton({
       {visible && (
         <NotificationInbox
           customerId={customerId}
+          onError={handleError}
+          badgeFailed={count.isError}
+          refresh={refresh}
           close={() => toggle(false)}
         />
       )}

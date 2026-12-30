@@ -27,10 +27,13 @@ async function inbox(page: Page, size = 21) {
     items: Array.from({ length: size }, (_, i) => message(i + 1)),
     patches: 0,
     failRead: false,
+    failBadge: false,
     failWrite: false,
     waitList: Promise.resolve(),
     waitPatch: Promise.resolve(),
     listRequests: 0,
+    unreadRequests: 0,
+    expired: "" as "" | "badge" | "list" | "patch",
   };
   await page.route("**/api/v1/**", async (route) => {
     const request = route.request();
@@ -71,7 +74,12 @@ async function inbox(page: Page, size = 21) {
         state.listRequests++;
         await state.waitList;
         if (state.failRead) return route.fulfill({ status: 503, json: {} });
+      } else if (current === 1) {
+        state.unreadRequests++;
+        if (state.failBadge) return route.fulfill({ status: 503, json: {} });
       }
+      if (state.expired === (unread ? "badge" : "list"))
+        return route.fulfill({ status: 401, json: {} });
       return route.fulfill({
         json: {
           items: items.slice((current - 1) * 20, current * 20),
@@ -90,6 +98,8 @@ async function inbox(page: Page, size = 21) {
         url.pathname.endsWith("/" + item.id),
       )!;
       await state.waitPatch;
+      if (state.expired === "patch")
+        return route.fulfill({ status: 401, json: {} });
       if (state.failWrite) return route.fulfill({ status: 503, json: {} });
       item.read_at ??= "2026-12-24T14:00:00Z";
       return route.fulfill({ json: item });
@@ -168,7 +178,7 @@ test("retry GET, mark in place, recover page and reject unsafe paths", async ({
   ).toHaveAttribute("href", "/account/orders");
 });
 
-for (const pending of ["GET", "PATCH"]) {
+for (const pending of ["GET", "PATCH", "late 401"]) {
   test(
     "customer switch during " + pending + " discards late data and navigation",
     async ({ page }) => {
@@ -182,7 +192,7 @@ for (const pending of ["GET", "PATCH"]) {
       else state.waitPatch = pendingRequest;
       await page.goto("/promotions");
       await unreadButton(page, 1).click();
-      if (pending === "PATCH") {
+      if (pending !== "GET") {
         await page.getByText("Ưu đãi số 1").click();
         await expect.poll(() => state.patches).toBe(1);
       } else {
@@ -196,7 +206,17 @@ for (const pending of ["GET", "PATCH"]) {
       );
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await unreadButton(page, 0).click();
+      if (pending === "late 401") state.expired = "patch";
+      const late =
+        pending === "late 401"
+          ? page.waitForResponse(
+              (response) =>
+                response.request().method() === "PATCH" &&
+                response.status() === 401,
+            )
+          : undefined;
       resolve();
+      await late;
       await expect(page.getByText("Bạn chưa có thông báo nào.")).toBeVisible();
       await expect(page.getByText("Ưu đãi số 1")).toHaveCount(0);
       await page.keyboard.press("Escape");
@@ -205,6 +225,152 @@ for (const pending of ["GET", "PATCH"]) {
     },
   );
 }
+
+for (const source of ["badge", "list", "patch"] as const) {
+  test(
+    "401 from " +
+      source +
+      " clears the inbox and preserves the account return path",
+    async ({ page }) => {
+      await page.clock.install();
+      const state = await inbox(page, 2);
+      await page.goto(walletPath + "?from=bell");
+      await unreadButton(page, 2).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("listitem")).toHaveCount(2);
+      state.expired = source;
+      if (source === "patch")
+        await dialog.getByText("Đánh dấu đã đọc").first().click();
+      else if (source === "list") {
+        await dialog
+          .getByRole("button", { name: "Chưa đọc", exact: true })
+          .click();
+        await dialog.getByRole("button", { name: "Tất cả" }).click();
+      } else await page.clock.fastForward(61_000);
+      await expect(page).toHaveURL(/\/login$/);
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByText("Kiểm tra ví của bạn")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /^Thông báo/ }),
+      ).toHaveCount(0);
+      expect(await page.evaluate(() => history.state.usr.from)).toBe(
+        walletPath + "?from=bell",
+      );
+    },
+  );
+}
+
+test("503 during refresh retains the unread badge and messages until retry", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = await inbox(page, 1);
+  await page.goto("/promotions");
+  await unreadButton(page, 1).click();
+  const dialog = page.getByRole("dialog");
+  const row = dialog.getByRole("listitem");
+  await expect(row).toContainText("Chưa đọc");
+  for (const failure of ["failBadge", "failRead"] as const) {
+    state[failure] = true;
+    await page.clock.fastForward(61_000);
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    await expect(unreadButton(page, 1)).toHaveCount(1);
+    await expect(row).toContainText("Chưa đọc");
+    state[failure] = false;
+    await dialog.getByRole("button", { name: "Thử lại" }).click();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  }
+  await page.keyboard.press("Escape");
+  await expect(unreadButton(page, 1)).toBeFocused();
+});
+
+test("open inbox polls new and externally read items with one unread request per tick", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = await inbox(page, 0);
+  await page.goto("/promotions");
+  await unreadButton(page, 0).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Bạn chưa có thông báo nào.")).toBeVisible();
+  state.items.push(message(1));
+  await page.clock.fastForward(61_000);
+  await expect(unreadButton(page, 1)).toHaveCount(1);
+  await expect(dialog.getByRole("listitem")).toContainText("Chưa đọc");
+  state.items[0].read_at = "2026-12-25T10:00:00Z";
+  await page.clock.fastForward(61_000);
+  await expect(unreadButton(page, 0)).toHaveCount(1);
+  await expect(dialog.getByRole("listitem")).not.toContainText("Chưa đọc");
+  await dialog.getByRole("button", { name: "Chưa đọc", exact: true }).click();
+  await expect(dialog.getByText("Bạn đã đọc hết thông báo.")).toBeVisible();
+  const before = state.unreadRequests;
+  state.items.unshift(message(2));
+  await page.clock.fastForward(61_000);
+  await expect(dialog.getByText("Ưu đãi số 2")).toBeVisible();
+  await expect(unreadButton(page, 1)).toHaveCount(1);
+  expect(state.unreadRequests - before).toBe(1);
+});
+
+test("periodic updates preserve the unread page and recover when it disappears", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const state = await inbox(page);
+  await page.goto("/promotions");
+  await unreadButton(page, 21).click();
+  const dialog = page.getByRole("dialog");
+  const unread = dialog.getByRole("button", { name: "Chưa đọc", exact: true });
+  await unread.click();
+  await dialog.getByText("Trang sau").click();
+  await expect(dialog.getByText("Ưu đãi số 21")).toBeVisible();
+  state.items.push(message(22));
+  await page.clock.fastForward(61_000);
+  await expect(dialog.getByText("Ưu đãi số 22")).toBeVisible();
+  await expect(unreadButton(page, 22)).toHaveCount(1);
+  for (const item of state.items.slice(20))
+    item.read_at = "2026-12-25T10:00:00Z";
+  await page.clock.fastForward(61_000);
+  await expect(dialog.getByRole("listitem")).toHaveCount(20);
+  await expect(unread).toHaveAttribute("aria-pressed", "true");
+  await expect(unreadButton(page, 20)).toHaveCount(1);
+});
+
+test("keyboard focus follows retry, the read item, its successor and the empty filter", async ({
+  page,
+}) => {
+  const state = await inbox(page, 3);
+  await page.goto("/promotions");
+  await unreadButton(page, 3).press("Enter");
+  const dialog = page.getByRole("dialog");
+  const mark = dialog.getByRole("button", { name: "Đánh dấu đã đọc" }).first();
+  const retry = dialog.getByRole("button", { name: "Thử lại" });
+  const unread = dialog.getByRole("button", { name: "Chưa đọc", exact: true });
+  await expect(mark).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Đóng thông báo" }),
+  ).toBeFocused();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Tab");
+  await expect(mark).toBeFocused();
+  state.failWrite = true;
+  await page.keyboard.press("Enter");
+  await expect(retry).toBeFocused();
+  await expect(unreadButton(page, 3)).toHaveCount(1);
+  state.failWrite = false;
+  await page.keyboard.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: /Ưu đãi số 1/ }),
+  ).toBeFocused();
+  await unread.press("Enter");
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await mark.press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: /Ưu đãi số 3/ }),
+  ).toBeFocused();
+  await mark.press("Enter");
+  await expect(unread).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(unreadButton(page, 0)).toBeFocused();
+});
 
 test.describe("touch and small screens", () => {
   test.use({ hasTouch: true });

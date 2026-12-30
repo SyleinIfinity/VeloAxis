@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { CloseIcon } from "../../shared/ui/icons";
@@ -25,12 +25,21 @@ const date = new Intl.DateTimeFormat("vi-VN", {
 export function NotificationInbox({
   customerId,
   close: onClose,
+  onError,
+  badgeFailed,
+  refresh,
 }: {
   customerId: string;
   close: () => void;
+  onError: (error: unknown) => void;
+  badgeFailed: boolean;
+  refresh: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const activeFilter = useRef<HTMLButtonElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
+  const focusAfterRead = useRef<{ id: string; index: number } | null>(null);
   const navigate = useNavigate();
   const client = useQueryClient();
   const [unread, setUnread] = useState(false);
@@ -40,8 +49,11 @@ export function NotificationInbox({
     queryKey: inboxKeys.page(customerId, unread, page),
     queryFn: ({ signal }) => fetchNotifications(unread, page, signal),
     gcTime: 0,
-    staleTime: 0,
+    staleTime: unread && page === 1 ? 60_000 : 0,
   });
+  useLayoutEffect(() => {
+    onError(query.error);
+  }, [query.error, onError]);
   const lastPage = query.data
     ? Math.max(1, Math.ceil(query.data.total / query.data.page_size))
     : page;
@@ -79,10 +91,30 @@ export function NotificationInbox({
     mutationFn: ({ item }: { item: Notification; visit: boolean }) =>
       markNotificationRead(item.id),
     retry: false,
+    gcTime: 0,
+    onError,
     // Only the server knows the new total and the first read_at. Refresh both filters.
     onSuccess: () =>
       client.invalidateQueries({ queryKey: inboxKeys.customer(customerId) }),
   });
+
+  useLayoutEffect(() => {
+    const pending = focusAfterRead.current;
+    if (!pending || saving || mutation.isPending) return;
+    if (mutation.isError) {
+      retry.current?.focus();
+    } else {
+      if (!mutation.isSuccess || page > lastPage || query.isPending) return;
+      const rows =
+        list.current?.querySelectorAll<HTMLButtonElement>(".notification-item");
+      const same =
+        query.data?.items.findIndex((item) => item.id === pending.id) ?? -1;
+      const index =
+        same >= 0 ? same : Math.min(pending.index, (rows?.length ?? 0) - 1);
+      (rows?.[index] ?? activeFilter.current)?.focus();
+    }
+    focusAfterRead.current = null;
+  }, [saving, mutation.status, page, lastPage, query.data, query.isPending]);
 
   function read(item: Notification, visit: boolean) {
     if (client.isMutating({ mutationKey })) return;
@@ -91,6 +123,12 @@ export function NotificationInbox({
       if (visit) follow(item);
       return;
     }
+    focusAfterRead.current = {
+      id: item.id,
+      index: query.data?.items.findIndex((row) => row.id === item.id) ?? 0,
+    };
+    // The initiating button will be disabled and may disappear on refresh.
+    dialog.current?.focus({ preventScroll: true });
     mutation.mutate(
       { item, visit },
       {
@@ -140,6 +178,7 @@ export function NotificationInbox({
             <button
               type="button"
               key={String(value)}
+              ref={unread === value ? activeFilter : undefined}
               disabled={saving}
               aria-pressed={unread === value}
               onClick={() => change(1, value)}
@@ -148,10 +187,21 @@ export function NotificationInbox({
             </button>
           ))}
         </div>
+        {(query.isError || badgeFailed) && (
+          <div role="alert" className="notification-message">
+            {query.isError
+              ? "Chưa tải được thông báo."
+              : "Chưa cập nhật được số chưa đọc."}
+            <button type="button" onClick={refresh}>
+              Thử lại
+            </button>
+          </div>
+        )}
         {mutation.isError && (
           <div className="notification-message" role="alert">
             Chưa đánh dấu được thông báo.
             <button
+              ref={retry}
               onClick={() =>
                 read(mutation.variables.item, mutation.variables.visit)
               }
@@ -175,12 +225,7 @@ export function NotificationInbox({
         >
           {query.isPending || page > lastPage ? (
             <p role="status">Đang tải thông báo…</p>
-          ) : query.isError ? (
-            <div role="alert" className="notification-message">
-              Chưa tải được thông báo.{" "}
-              <button onClick={() => void query.refetch()}>Thử lại</button>
-            </div>
-          ) : !query.data.items.length ? (
+          ) : !query.data ? null : !query.data.items.length ? (
             <p role="status">
               {unread
                 ? "Bạn đã đọc hết thông báo."
