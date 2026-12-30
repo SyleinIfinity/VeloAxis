@@ -115,7 +115,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
           )}
         </div>
       )}
-      <Reorder items={order.items} />
+      <Reorder items={order.items} secondary={canPay} />
       {canCancel && (
         <dialog
           ref={dialog}

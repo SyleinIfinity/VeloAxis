@@ -130,7 +130,6 @@ function connect(owner: string) {
   }
 
   async function merge(cart: CartDTO) {
-    claimGuestCart(owner);
     const send = outstanding(cart).filter((line) => !line.reason);
     if (send.length) {
       const result = await unwrap(
@@ -230,6 +229,8 @@ function connect(owner: string) {
     },
   };
 
+  // Gắn giỏ tạm với tài khoản ngay, kể cả khi lần tải giỏ đầu tiên lỗi.
+  claimGuestCart(owner);
   setServerCart(state, remote);
   void run(sync);
   return {
@@ -237,7 +238,7 @@ function connect(owner: string) {
   };
 }
 
-/** Nối giỏ với phiên đăng nhập. Đặt một lần trong layout. */
+/** Nối giỏ với phiên đăng nhập. CartDrawer đặt một lần. */
 export function CartSync() {
   const { user, isLoading } = useAuth();
   const owner = user?.role === "CUSTOMER" ? user.id : null;

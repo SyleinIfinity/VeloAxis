@@ -331,3 +331,14 @@ test("thẻ đơn có một hành động chính theo trạng thái", async ({ p
   await expect(card(pending.number).locator(".primary")).toHaveText("Thanh toán");
   await expect(card(shipping.number).getByRole("button", { name: "Thanh toán" })).toHaveCount(0);
 });
+
+for (const width of [320, 390])
+  test(`tab trạng thái đang chọn nằm trong vùng nhìn thấy ở ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    await mockAccount(page);
+    await page.goto("/account/orders?status=RETURNED");
+    const active = page.locator('.order-tabs [aria-pressed="true"]');
+    await expect(active).toHaveText("Đã trả hàng");
+    // Viền 1px của khung tab có thể cắt chưa tới nửa pixel.
+    await expect(active).toBeInViewport({ ratio: 0.99 });
+  });

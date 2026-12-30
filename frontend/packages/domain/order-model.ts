@@ -129,6 +129,7 @@ export type OrderErrorCode =
   | "NOT_FOUND"
   | "NOT_ELIGIBLE"
   | "CART_CHANGED"
+  | "ADDRESS_INVALID"
   | "REDIRECT_FAILED";
 
 export class OrderError extends Error {

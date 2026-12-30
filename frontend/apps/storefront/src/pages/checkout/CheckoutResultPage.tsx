@@ -45,7 +45,8 @@ export function CheckoutResultPage() {
     );
   if (!user)
     return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  return <Result key={id} id={id} profile={user} />;
+  // Đổi đơn hoặc đổi tài khoản thì bắt đầu lại lượt tự kiểm tra.
+  return <Result key={`${user.id}:${id}`} id={id} profile={user} />;
 }
 
 function Result({ id, profile }: { id: string; profile: UserMe }) {

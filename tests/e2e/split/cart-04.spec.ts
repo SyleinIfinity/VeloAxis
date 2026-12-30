@@ -179,3 +179,55 @@ for (const code of ["CART_VERSION_CONFLICT", "CART_SELECTION_CHANGED"])
     await expect(page).toHaveURL(/checkout\/result\//);
     expect(state.called("POST", "/orders")[1].body!.cart_version).toBe(8);
   });
+
+test("lần tải giỏ đầu bị lỗi: giỏ tạm vẫn gắn với tài khoản đó, không sang người sau", async ({ page }) => {
+  const state = await mockShop(page);
+  state.intercept = (_method, path) =>
+    path === "/me/cart" && state.user?.id === "khach-a" ? { status: 503, json: { message: "Tạm lỗi" } } : undefined;
+  await guestCart(page, [line("sku-2", 2)]);
+  await page.goto(shop + "/");
+  await expect.poll(() => state.called("GET", "/me/cart").length).toBeGreaterThan(0);
+  await openCart(page);
+  await expect(drawer(page)).toContainText("Chưa tải được giỏ hàng");
+  state.user = customer("khach-b");
+  await page.reload();
+  await openCart(page);
+  await expect(drawer(page)).toContainText("Giỏ hàng đang trống");
+  expect(state.called("POST", "/me/cart/merge")).toHaveLength(0);
+});
+
+test("đang gộp giỏ ở checkout thì chờ, không báo chưa chọn sản phẩm", async ({ page }) => {
+  const state = await mockShop(page);
+  let release = () => {};
+  state.intercept = async (_method, path) => {
+    if (path !== "/me/cart/merge") return undefined;
+    await new Promise<void>((resolve) => (release = resolve));
+    return undefined;
+  };
+  await guestCart(page, [line("sku-1", 1)]);
+  await page.goto(shop + "/checkout");
+  await expect.poll(() => state.called("POST", "/me/cart/merge").length).toBe(1);
+  await expect(page.getByRole("heading", { name: "Chưa chọn sản phẩm" })).toHaveCount(0);
+  release();
+  await expect(page.getByRole("region", { name: "Đơn hàng của bạn" })).toContainText("1.450.000");
+});
+
+for (const width of [320, 390])
+  test(`giỏ ${width}px: tăng lên 2 đọc trọn 2.900.000 ₫, bỏ chọn hết thì tạm tính về 0`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const state = await mockShop(page);
+    seed(state, "khach-a", [line("sku-1", 1)]);
+    await page.goto(shop + "/");
+    await badge(page, 1);
+    await openCart(page);
+    await drawer(page).getByRole("button", { name: /^Tăng số lượng/ }).click();
+    const total = drawer(page).locator(".cart-line-total");
+    await expect(total).toHaveText(/2\.900\.000\s*₫/);
+    await expect(total).toBeInViewport({ ratio: 0.99 });
+    expect(await total.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await drawer(page).getByRole("checkbox", { name: /Chọn tất cả/ }).uncheck();
+    await expect(drawer(page).locator(".cart-panel")).toContainText(/Tạm tính[^₫]*\b0\s*₫/);
+    await page.keyboard.press("Escape");
+    await expect(drawer(page)).toBeHidden();
+    await expect(page.getByRole("button", { name: /^Giỏ hàng, / })).toBeFocused();
+  });

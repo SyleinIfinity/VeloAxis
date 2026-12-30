@@ -19,6 +19,8 @@ import {
   useCartOpen,
   useServerCart,
 } from "./cart";
+import "./cart.css";
+import { CartSync } from "./serverCart";
 
 const unavailableText: Record<string, string> = {
   OUT_OF_STOCK: "Không đủ hàng",
@@ -52,6 +54,8 @@ export function CartDrawer() {
   }, [open]);
   useEffect(() => setCartOpen(false), [location.pathname]);
   return (
+    <>
+    <CartSync />
     <dialog
       ref={dialog}
       className="cart-drawer"
@@ -63,6 +67,7 @@ export function CartDrawer() {
     >
       {open && <CartContent />}
     </dialog>
+    </>
   );
 }
 

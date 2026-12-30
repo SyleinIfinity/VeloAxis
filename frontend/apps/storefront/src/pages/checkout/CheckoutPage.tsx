@@ -101,7 +101,7 @@ export function CheckoutPage() {
     !buyNow &&
     !placed &&
     (server === "pending" ||
-      (server !== null && server.status === "loading") ||
+      (server !== null && (server.status === "loading" || (server.busy && !cart.length))) ||
       (server === null && user?.role === "CUSTOMER" && !isLocalOrders));
   if (waiting)
     return (
@@ -293,6 +293,13 @@ function CheckoutForm({
     ? { address_id: values.address_id }
     : shipping && { shipping_address: shipping };
 
+  // Máy chủ bác địa chỉ (ví dụ đơn vị hành chính cũ): vẫn báo giá không kèm địa chỉ
+  // để khách giữ được biểu mẫu và đổi địa chỉ, nhưng không cho đặt.
+  const [rejectedAddress, setRejectedAddress] = useState("");
+  const destinationId = JSON.stringify(destination ?? null);
+  const addressRejected = Boolean(destination) && rejectedAddress === destinationId;
+  const quoted = addressRejected ? undefined : destination;
+
   const queryClient = useQueryClient();
   const quoteKey = [
     "orders",
@@ -300,19 +307,26 @@ function CheckoutForm({
     profile.id,
     selection,
     voucherId,
-    destination,
+    quoted,
     cartVersion,
     scenario,
   ];
   const quoteQuery = useQuery({
     queryKey: quoteKey,
     queryFn: () =>
-      repository.quote(selection, destination, voucherId || null, cartVersion),
+      repository.quote(selection, quoted, voucherId || null, cartVersion),
     enabled: !addressQuery.isPending,
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
   if (quoteQuery.data && quoteQuery.data !== held) setHeld(quoteQuery.data);
+  if (
+    destination &&
+    !addressRejected &&
+    quoteQuery.error instanceof OrderError &&
+    quoteQuery.error.code === "ADDRESS_INVALID"
+  )
+    setRejectedAddress(destinationId);
   const cartConflict =
     quoteQuery.error instanceof OrderError && quoteQuery.error.code === "CART_CHANGED";
   useEffect(() => {
@@ -334,7 +348,21 @@ function CheckoutForm({
     return blocked[code] ? (
       <Notice title="Không thể đặt hàng" text={blocked[code]!} />
     ) : (
-      <Notice title="Chưa tải được đơn hàng" text="Vui lòng thử lại sau." />
+      <div className="state-panel" role="alert">
+        <h1>Chưa tải được đơn hàng</h1>
+        <p>Vui lòng thử lại sau.</p>
+        <button type="button" className="button primary" onClick={() => void quoteQuery.refetch()}>
+          Thử lại
+        </button>
+        {voucherId && (
+          <button type="button" className="button subtle" onClick={() => chooseVoucher("")}>
+            Bỏ mã và thử lại
+          </button>
+        )}
+        <Link className="button subtle" to="/products">
+          Quay lại sản phẩm
+        </Link>
+      </div>
     );
   }
 
@@ -391,7 +419,7 @@ function CheckoutForm({
       )?.focus();
       return;
     }
-    if (!picked || !shipping || missing || quoting) return;
+    if (!picked || !shipping || missing || quoting || addressRejected) return;
     if (voucherBlocked) {
       setFailure(
         quote.voucher_reason ??
@@ -449,7 +477,9 @@ function CheckoutForm({
         else navigate(`/checkout/result/${order.id}`);
       } catch (error) {
         const code = error instanceof OrderError ? error.code : "";
-        if (code === "CART_CHANGED") {
+        if (code === "ADDRESS_INVALID") {
+          setRejectedAddress(destinationId);
+        } else if (code === "CART_CHANGED") {
           setCartNotice("Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt.");
           await reloadCart();
         } else if (code === "PRICE_CHANGED") {
@@ -675,6 +705,11 @@ function CheckoutForm({
               {soldOut || blocked[quoteError] || shortage || failure || cartNotice}
             </p>
           )}
+          {addressRejected && (
+            <p className="form-alert" role="alert">
+              Địa chỉ này không còn hợp lệ. Hãy đổi hoặc thêm địa chỉ khác.
+            </p>
+          )}
           {!orderId && quoteFailed && !blocked[quoteError] && !cartConflict && (
             <p className="form-alert" role="alert">
               Chưa cập nhật được giá.{" "}
@@ -704,6 +739,7 @@ function CheckoutForm({
                   Boolean(soldOut || shortage) ||
                   !picked ||
                   missing ||
+                  addressRejected ||
                   voucherBlocked
                 }
               >

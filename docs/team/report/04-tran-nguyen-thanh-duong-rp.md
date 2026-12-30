@@ -10,11 +10,38 @@
 
 **Giỏ theo tài khoản.** Khách đăng nhập dùng giỏ máy chủ. Giỏ vãng lai được gộp một lần; dòng bị từ chối và lần gộp mất phản hồi được giữ riêng theo tài khoản. Đặt từ giỏ gửi `cart_version`, Mua ngay không gửi. Có xử lý xung đột phiên bản và đổi lựa chọn.
 
-**Báo giá và voucher.** Đọc đủ các trang ví bằng `fetchWallet`; ví lỗi có **Thử lại** hoặc tiếp tục không dùng mã; bản nháp giữ mã và phương thức; khóa đặt khi thiếu hàng; lỗi 422 của người nhận hiện tại đúng ô.
+**Báo giá và voucher.** Đọc đủ các trang ví bằng `fetchWallet`; ví lỗi có **Thử lại** hoặc tiếp tục không dùng mã; bản nháp giữ mã và phương thức; khóa đặt khi thiếu hàng; lỗi 422 của người nhận hiện tại đúng ô. Địa chỉ đã lưu bị máy chủ bác thì giữ biểu mẫu để đổi địa chỉ.
 
 **Đơn đã tạo.** Đường về có `order_id` hợp lệ mở đúng trang kết quả, thiếu mã thì ở lại danh sách. Đủ 8 bộ lọc trạng thái; dòng giảm giá ở kết quả và chi tiết; lịch sử dùng chung có mốc hiện tại; mã đơn sao chép được; mỗi thẻ một hành động chính; Mua lại không cho chọn SKU hết hàng.
 
 **Bố cục giỏ.** Giá nằm cạnh thông tin, nút xóa tách khỏi tăng giảm, giỏ trống ưu tiên quay lại mua sắm.
+
+## Hai lỗi P0: trước và sau
+
+Đo cùng một kịch bản trên `origin/dev` (`c2898ac`) và trên nhánh này, chế độ API với phản hồi giả lập. Hồ sơ là “Người đặt”, 0900000000; địa chỉ mặc định là “Người nhận A”, 0911111111.
+
+**Đúng người nhận** (giữ nguyên lựa chọn rồi bấm đặt)
+
+| | Trước | Sau |
+|---|---|---|
+| Biểu mẫu | Người đặt, 0900000000 | Người nhận A, 0911111111 |
+| Số `POST /orders` | 1 | 1 |
+| Người nhận trong yêu cầu | `recipient` là Người đặt, 0900000000, kèm `shipping_address` | `address_id` của Người nhận A |
+
+Đơn giả lập trả 201 ở cả hai bản.
+
+**Giá đổi trong lúc đặt** (lần đầu trả 409 `PRICE_CHANGED`, báo giá mới trễ 1,3 giây, bấm và nhấn Enter trong lúc chờ)
+
+| | Trước | Sau |
+|---|---|---|
+| Số `POST /orders` trong lúc chờ | 2, cả hai gửi `expected_total=1450000` | 1 |
+| Sau khi có giá 1.590.000 ₫ | | Hiện chênh 140.000 ₫; xác nhận xong mới có yêu cầu thứ 2 với `expected_total=1590000`, trả 201 |
+
+Chạy riêng hai ca P0:
+
+```bash
+npm --prefix tests/e2e test -- --config=playwright.split.config.ts checkout-orders-04.spec.ts
+```
 
 ## Chạy và xem
 
@@ -29,14 +56,18 @@ Cấu hình thứ hai gọi `make`. Máy không có `make` thì chạy Storefron
 
 ## Kiểm tra
 
-- Cấu hình split (chế độ API, **API giả lập trong trình duyệt**): 47/47. Test mới: `checkout-orders-04`, `cart-04`, `quote-voucher-04`, `checkout-result-04`.
-- Cấu hình fixture: 100/101. Ca `bootstrap.spec.ts` cần backend chạy thật nên không đạt trên máy này. Có thêm `checkout-result.spec.ts`, mở rộng `cart.spec.ts` và `account-orders.spec.ts`.
+- Cấu hình split (tương đương `make test-web-split`, **API giả lập trong trình duyệt**): 62/62. Test mới: `checkout-orders-04`, `cart-04`, `quote-voucher-04`, `checkout-result-04`.
+- Cấu hình fixture (kho đơn cục bộ, thanh toán mô phỏng): 107/108. Ca `bootstrap.spec.ts` cần backend chạy thật nên không đạt trên máy này. Có thêm `checkout-result.spec.ts` (đường về, phản hồi muộn, hết hạn, đối soát), mở rộng `cart.spec.ts` và `account-orders.spec.ts`.
 - Sửa test cũ theo yêu cầu mới: nút **Đổi**, 8 bộ lọc trạng thái.
-- `npm run lint`, `typecheck`, `build` cho cả hai ứng dụng đạt. Không tràn ngang ở 320, 390, 500, 768, 1440 px (Chromium giả lập).
-- **Chưa kiểm:** backend FastAPI thật, Stripe Test, webhook, thiết bị thật, `make check`, `make test-web-split`.
+- Máy không có `make` nên chạy trực tiếp các lệnh của `make check` trên bản sao không có `.env`: ruff check và format đạt, `alembic check` không lệch, pytest 330/330, OpenAPI không đổi nội dung, frontend `lint`, `typecheck`, `build` đạt. PostgreSQL cục bộ bản 18 (CI dùng 17); chưa sinh lại TypeScript client vì OpenAPI không đổi.
+- Test riêng của Payment và Send Mail Function: 3/3 và 5/5.
+- Không tràn ngang ở 320, 390, 500, 768, 1440 px; thao tác chạm và bàn phím kiểm trên Chromium giả lập.
+- Đối chiếu hợp đồng với FastAPI thật trên PostgreSQL 18 cục bộ (probe tạm, không lưu trong repo): mã lỗi giỏ, giá, địa chỉ, người nhận, voucher, gộp giỏ và `address_id` khớp cách Storefront xử lý.
+- **Chưa kiểm:** trình duyệt chạy cùng FastAPI thật, Stripe Test, webhook từ Stripe (ca phản hồi muộn chỉ mô phỏng bằng cách đổi dữ liệu đơn), thiết bị thật, luồng nhận mã của Bin trên dịch vụ thật.
+- **PR:** chưa mở.
 
 ## Phối hợp tiếp
 
-- **Mạnh:** có sửa `layouts/StorefrontLayout.tsx` (gắn `CartSync`) và `shop.css` (bố cục giỏ). `AddressForm` giữ nguyên giao diện.
+- **Mạnh:** không sửa header, router, CSS gốc và `AddressForm`; bố cục giỏ nằm ở `features/cart/cart.css`. Quy tắc `.cart-line-end` trong `shop.css` nay không còn dùng, có thể xóa.
 - **Khánh:** URL trả về trong báo cáo triển khai cũ dùng `session_id` và `payment=cancel`, không có mã đơn; Storefront chỉ đưa khách về danh sách. Cần cấu hình theo mẫu có `{ORDER_ID}` và xác nhận ID được điền.
 - **Bin:** `OrderDTO` của khách chưa có trạng thái đang chờ hủy, chi tiết hoàn tiền và tên voucher nên chưa hiển thị. Phần còn lại từ báo cáo 03: phiên đã thu hồi vẫn hoàn tất được yêu cầu ghi giỏ và tạo đơn đang chạy.

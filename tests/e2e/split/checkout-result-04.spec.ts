@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockShop, orderDto, shop, type Json, type Shop } from "../fixtures/shopApi";
+import { customer, mockShop, orderDto, shop, type Json, type Shop } from "../fixtures/shopApi";
 
 // Trang kết quả và thao tác theo trạng thái ở chế độ API (nhiệm vụ 04).
 const id = "00000000-0000-0000-0000-000000000004";
@@ -145,4 +145,119 @@ test("mua lại kiểm tra tồn: SKU hết hàng không chọn được", async
   await expect(dialog.getByRole("link")).toHaveCount(1);
   await expect(dialog.getByRole("link")).toContainText("v-con");
   await expect(dialog).toContainText("Tạm hết hàng");
+});
+
+test("chi tiết đơn chờ thanh toán chỉ có một hành động chính", async ({ page }) => {
+  await open(page, stripe());
+  await page.goto(`${shop}/account/orders/${id}`);
+  await expect(page.locator(".order-overview .button.primary:visible")).toHaveText(["Tiếp tục thanh toán"]);
+});
+
+const soon = () => new Date(Date.now() + 60_000).toISOString();
+
+for (const [screen, url, button] of [
+  ["trang kết quả", `/checkout/result/${id}`, "Thanh toán lại"],
+  ["chi tiết đơn", `/account/orders/${id}`, "Tiếp tục thanh toán"],
+] as const)
+  test(`${screen}: hết hạn trong lúc xem thì đọc lại đơn và bỏ nút thanh toán`, async ({ page }) => {
+    await page.clock.install();
+    const deadline = soon();
+    const state = await open(page, stripe({ payment_status: "FAILED", payment_deadline: deadline }));
+    await page.goto(shop + url);
+    const pay = page.getByRole("button", { name: button });
+    await expect(pay).toBeVisible();
+    const reads = state.called("GET", `/orders/${id}`).length;
+    state.orders = [
+      stripe({ status: "EXPIRED", payment_status: "EXPIRED", payment_deadline: deadline, checkout_eligible: false }),
+    ];
+    await page.clock.runFor(65_000);
+    await expect(pay).toHaveCount(0);
+    expect(state.called("GET", `/orders/${id}`).length).toBeGreaterThan(reads);
+    expect(state.called("POST", `/orders/${id}/checkout`)).toHaveLength(0);
+  });
+
+async function runChecks(page: Page, times: number) {
+  for (let i = 0; i < times; i += 1) {
+    await page.clock.runFor(3_100);
+    await page.waitForTimeout(100);
+  }
+}
+
+async function visit(page: Page, path: string) {
+  await page.evaluate((to) => {
+    history.pushState({ usr: null, key: "t", idx: 1 }, "", to);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, path);
+}
+
+const other = "00000000-0000-0000-0000-000000000005";
+const processing = () => stripe({ payment_status: "PROCESSING", checkout_eligible: false });
+
+async function confirming(page: Page) {
+  await page.clock.install();
+  const state = await open(page, processing());
+  await result(page);
+  await heading(page, "Đang xác nhận thanh toán");
+  await runChecks(page, 1);
+  return state;
+}
+
+test("tự kiểm tra: dừng ngay khi có kết quả", async ({ page }) => {
+  const state = await confirming(page);
+  state.orders = [stripe({ status: "CONFIRMED", payment_status: "SUCCEEDED", checkout_eligible: false })];
+  await runChecks(page, 1);
+  await heading(page, "Thanh toán thành công");
+  const reads = state.called("GET", `/orders/${id}`).length;
+  await runChecks(page, 4);
+  expect(state.called("GET", `/orders/${id}`)).toHaveLength(reads);
+});
+
+test("tự kiểm tra: đổi đơn thì dừng đơn cũ", async ({ page }) => {
+  const state = await confirming(page);
+  state.orders.push(orderDto({ id: other, number: "VX-05" }));
+  await visit(page, `/checkout/result/${other}`);
+  await heading(page, "Đặt hàng thành công");
+  const reads = state.called("GET", `/orders/${id}`).length;
+  await runChecks(page, 4);
+  expect(state.called("GET", `/orders/${id}`)).toHaveLength(reads);
+});
+
+test("tự kiểm tra: rời trang thì dừng", async ({ page }) => {
+  const state = await confirming(page);
+  await visit(page, "/");
+  await expect(page.getByRole("heading", { name: "Đang xác nhận thanh toán" })).toHaveCount(0);
+  const reads = state.called("GET", `/orders/${id}`).length;
+  await runChecks(page, 4);
+  expect(state.called("GET", `/orders/${id}`)).toHaveLength(reads);
+});
+
+test("tự kiểm tra: phiên đổi sang tài khoản khác thì dừng, không hiện đơn người trước", async ({ page }) => {
+  await page.clock.install();
+  const state = await open(page, processing());
+  let release!: () => void;
+  const slow = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  state.intercept = async (_m, path) => {
+    if (path === `/orders/${id}` && first) {
+      first = false;
+      await slow;
+    }
+    return undefined;
+  };
+  await result(page);
+  await expect.poll(() => state.called("GET", `/orders/${id}`).length).toBe(1);
+  await page.clock.runFor(31_000); // phiên đã cũ, quay lại tab sẽ được đọc lại
+  release();
+  await heading(page, "Đang xác nhận thanh toán");
+  // Tab khác đã đăng nhập tài khoản B; đơn này không thuộc B.
+  state.user = customer("khach-b");
+  state.orders = [];
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("visibilitychange"));
+  });
+  await heading(page, "Không tìm thấy đơn");
+  await expect(page.getByText("VX-04")).toHaveCount(0);
+  const reads = state.called("GET", `/orders/${id}`).length;
+  await runChecks(page, 4);
+  expect(state.called("GET", `/orders/${id}`)).toHaveLength(reads);
 });

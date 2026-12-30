@@ -224,3 +224,18 @@ test("giỏ trống ưu tiên một lối quay lại mua sắm và Esc trả ti�
   await page.keyboard.press("Escape");
   await expect(open).toBeFocused();
 });
+
+test.describe("thao tác chạm (giả lập Chromium)", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("chạm để thêm, tăng số lượng, xóa và đóng giỏ", async ({ page }) => {
+    await page.goto("/products/veloaxis-r1?variant_id=r1-green-m");
+    await page.getByRole("button", { name: "Thêm vào giỏ" }).tap();
+    const drawer = page.getByRole("dialog", { name: "Giỏ hàng" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: /^Tăng/ }).tap();
+    await expect(drawer).toContainText("41.800.000");
+    await drawer.getByRole("button", { name: /^Xóa (?!toàn)/ }).tap();
+    await expect(drawer).toContainText("Giỏ hàng đang trống");
+  });
+});

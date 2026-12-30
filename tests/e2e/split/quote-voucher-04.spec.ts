@@ -183,3 +183,32 @@ test("đặt xong thì bản nháp không giữ mã đã dùng cho lần mua sau
   await expect(select(page)).toHaveValue("");
   await expect(summary(page)).toContainText("1.450.000");
 });
+
+test("địa chỉ đã lưu không còn hợp lệ: giữ biểu mẫu, chặn đặt, cho đổi địa chỉ", async ({ page }) => {
+  await open(page, (state) => {
+    state.intercept = (_method, path, body) => {
+      if (path !== "/checkout/quote") return undefined;
+      return body!.address_id || body!.shipping_address
+        ? { status: 422, json: { code: "HTTP_422", message: "INVALID_LOCATION" } }
+        : quote(body!);
+    };
+  });
+  await expect(page.getByText("Địa chỉ này không còn hợp lệ")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đổi", exact: true })).toBeVisible();
+  await expect(summary(page)).toContainText("1.450.000");
+  await expect(place(page)).toBeDisabled();
+});
+
+test("503 ngay khi mở checkout: thử lại được, không cần tải lại trang", async ({ page }) => {
+  let down = true;
+  const state = await mockShop(page);
+  state.intercept = (_method, path, body) => {
+    if (path !== "/checkout/quote") return undefined;
+    return down ? { status: 503, json: { message: "Tạm lỗi" } } : quote(body!);
+  };
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: "Chưa tải được đơn hàng" })).toBeVisible();
+  down = false;
+  await page.getByRole("button", { name: "Thử lại" }).click();
+  await expect(summary(page)).toContainText("1.450.000");
+});

@@ -383,3 +383,48 @@ test.describe("P0 chặn gửi tổng cũ", () => {
     ]);
   });
 });
+
+test("A → B đổi nhanh, báo giá của A về sau B thì bị bỏ", async ({ page }) => {
+  const addressC = book("address-c", "Người nhận C", "0933333333", "3 Lê Lợi", true);
+  const mock = await mockApi(page, [addressC, { ...addressA, is_default: false }, addressB]);
+  const unit: Record<string, number> = { "address-a": 1_500_000, "address-b": 1_600_000 };
+  let release!: () => void;
+  const lateA = new Promise<void>((resolve) => (release = resolve));
+  let answeredA = false;
+  mock.onQuote = async (body) => {
+    const id = body.address_id as string;
+    if (id === "address-a") {
+      await lateA;
+      answeredA = true;
+    }
+    return { json: quoteFor(body, { ...prices, "sku-1": unit[id] ?? prices["sku-1"] }) };
+  };
+  await open(page);
+  await expectRecipient(page, addressC);
+  await choose(page, "Người nhận A");
+  await expect.poll(() => mock.quotes.filter((q) => q.address_id === "address-a").length).toBe(1);
+  await choose(page, "Người nhận B");
+  const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
+  await expect(summary).toContainText("1.600.000");
+  release();
+  await expect.poll(() => answeredA).toBe(true);
+  await page.waitForTimeout(500);
+  await expect(summary).toContainText("1.600.000");
+  await expect(summary).not.toContainText("1.500.000");
+  await expectRecipient(page, addressB);
+  await place(page).click();
+  await expect.poll(() => mock.orders.length).toBe(1);
+  expect(mock.orders[0]).toMatchObject({ address_id: "address-b", expected_total: 1_600_000 });
+});
+
+test("nút Đổi mở được bằng bàn phím, đóng xong trả tiêu điểm", async ({ page }) => {
+  await mockApi(page);
+  await open(page);
+  const change = page.getByRole("button", { name: "Đổi", exact: true });
+  await change.focus();
+  await page.keyboard.press("Enter");
+  await expect(picker(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(picker(page)).toBeHidden();
+  await expect(change).toBeFocused();
+});
