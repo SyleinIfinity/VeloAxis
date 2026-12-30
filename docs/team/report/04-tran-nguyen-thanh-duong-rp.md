@@ -64,7 +64,7 @@ Cấu hình thứ hai gọi `make`. Máy không có `make` thì chạy Storefron
 - Không tràn ngang ở 320, 390, 500, 768, 1440 px; thao tác chạm và bàn phím kiểm trên Chromium giả lập.
 - Đối chiếu hợp đồng với FastAPI thật trên PostgreSQL 18 cục bộ (probe tạm, không lưu trong repo): mã lỗi giỏ, giá, địa chỉ, người nhận, voucher, gộp giỏ và `address_id` khớp cách Storefront xử lý.
 - **Chưa kiểm:** trình duyệt chạy cùng FastAPI thật, Stripe Test, webhook từ Stripe (ca phản hồi muộn chỉ mô phỏng bằng cách đổi dữ liệu đơn), thiết bị thật, luồng nhận mã của Bin trên dịch vụ thật.
-- **PR:** chưa mở.
+- **PR:** [#38](https://github.com/SyleinIfinity/VeloAxis/pull/38) vào `dev`.
 
 ## Phối hợp tiếp
 
