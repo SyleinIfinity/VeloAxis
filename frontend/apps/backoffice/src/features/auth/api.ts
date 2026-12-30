@@ -4,8 +4,8 @@ import type { components } from "@veloaxis/api-client/schema";
 export type InternalMe = components["schemas"]["InternalMe"];
 type LoginPayload = components["schemas"]["LoginRequest"];
 
-export async function fetchInternalMe(): Promise<InternalMe | null> {
-  const { data, error, response } = await api.GET("/api/v1/internal/me");
+export async function fetchInternalMe(signal?: AbortSignal): Promise<InternalMe | null> {
+  const { data, error, response } = await api.GET("/api/v1/internal/me", { signal });
   if (response.status === 401) return null;
   if (!response.ok || !data) {
     throw extractApiError(

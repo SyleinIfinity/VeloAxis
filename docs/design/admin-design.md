@@ -6,7 +6,7 @@
 
 Staff và Admin đăng nhập tại `/login` của Backoffice bằng tài khoản nội bộ. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩm · Kiểm kê kho · Đơn hàng · Voucher · Nhân viên · Trợ lý AI**. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
+Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận hành · Hệ thống**. Mission 04 bổ sung Khách hàng và giữ các route chức năng hiện tại; gộp Danh mục & Thương hiệu và màn Kho ở Mission 05, tách các màn điều hành ở Mission 06. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
 
 | Đường dẫn giao diện | Mục đích | Yêu cầu |
 |---|---|---|
@@ -18,6 +18,8 @@ Sidebar Admin gồm **Tổng quan · Danh mục & Thương hiệu · Sản phẩ
 | `/admin/products/:id` | Sửa mẫu, ảnh, SKU, giá, kho và trạng thái bán | FR-C01–05 |
 | `/admin/orders` | Tìm và lọc đơn cần xử lý | FR-O03 |
 | `/admin/orders/:id` | Xử lý đơn, theo dõi thanh toán và email | FR-O03–04, FR-P03, FR-M02 |
+| `/admin/customers` | Tra cứu, lọc và phân trang hồ sơ khách | FR-A03–04 |
+| `/admin/customers/:id` | Hồ sơ, lịch sử mua, khóa/mở tài khoản | FR-A03–04 |
 | `/admin/staff` | Nhân viên, trạng thái lời mời và quyền làm việc | FR-A06–07 |
 | `/admin/vouchers` | Chương trình tái sử dụng, đợt phát hành, danh sách khách và kết quả gửi | FR-V01–03 |
 | `/staff`, `/staff/orders/:id` | Hàng đợi và chi tiết được giao | FR-A07, FR-O03 |
@@ -59,25 +61,32 @@ Gộp danh mục và thương hiệu vào `/admin/catalog` với hai tab đồng
 
 ## 4. Đơn hàng
 
-**Danh sách và chi tiết (Mission 04)** · Dùng chung khung Master–Detail của trang Sản phẩm: danh sách sidebar 320–360px ở desktop, chuyển qua lại danh sách/chi tiết ở màn hình hẹp. Tìm mã đơn, tên, SĐT hoặc email; lọc nhanh Tất cả, Chờ thanh toán, Cần xử lý (đã xác nhận/đang chuẩn bị), Đang giao, Hoàn tất, Đã hủy, Hết hạn. Giữ thêm lọc phương thức, trạng thái thanh toán và khoảng ngày theo giờ Việt Nam. Hiện mã đọc được, thời gian, khách, tổng tiền, phương thức Stripe/COD, trạng thái đơn/thanh toán và cảnh báo cần đối soát. Giữ bộ lọc khi chọn/xử lý đơn; chọn đơn cập nhật URL `/admin/orders/:id`, tải lại mở đúng đơn.
+**Danh sách và chi tiết (Mission 04)** · Backoffice dùng Master–Detail, danh sách 344px ở màn rộng, chuyển từng màn ở màn hẹp. Tìm mã VA, tên, điện thoại, tên hàng, SKU; lọc đủ tám trạng thái và phân trang tại API. Không lọc phương thức, thanh toán, ngày hay người phụ trách trên riêng trang đang xem khi chưa có tham số API tương ứng. Chọn đơn cập nhật URL `/admin/orders/:id`; giữ bộ lọc, trang và vị trí cuộn trong phiên Admin khi quay lại. Không đưa từ khóa chứa thông tin cá nhân lên URL.
 
-**Chi tiết** · Header tách trạng thái đơn, trạng thái thanh toán, phương thức, tổng tiền và thao tác hợp lệ. Hiện người nhận, điện thoại, địa chỉ, email snapshot (thiếu thì ghi rõ), ghi chú, ảnh và dòng sản phẩm, màu/cỡ, số lượng, đơn giá, thành tiền, phí giao và tổng đã chốt khi đặt. Không hiện UUID, slug hoặc mã provider thô trên giao diện chính. Sửa catalog hoặc hồ sơ không làm thay đổi đơn cũ.
+**Chi tiết** · Tách trạng thái đơn, trạng thái thanh toán, phương thức, tổng tiền và hành động. Hiện người nhận, điện thoại, địa chỉ, ghi chú, email, ảnh, SKU, màu/cỡ, số lượng, giá, voucher, phí giao và tổng tại thời điểm đặt. Không tự tính lại từ catalog. Phân công từ bộ chọn nhân viên ACTIVE có tìm kiếm, phân trang, xác nhận người cũ/mới và lý do; gửi phiên bản dữ liệu. Đơn đã đóng không được phân công.
 
 | Trạng thái đơn | Thao tác |
 |---|---|
-| Chờ thanh toán (Stripe) | Hệ thống xác nhận khi khoản thu hợp lệ; xem giao dịch, yêu cầu hủy khi đủ điều kiện. Nếu giao dịch chưa rõ, ghi yêu cầu đối soát, chưa báo hủy thành công. |
-| Đã xác nhận | Chuẩn bị hàng; COD chưa thu có thể hủy nếu đủ điều kiện. |
-| Đang chuẩn bị | Bắt đầu giao |
-| Đang giao | Xác nhận giao hàng; COD chưa thu phải xác nhận giao và thu đủ tiền cùng lúc. |
-| Hoàn thành, đã hủy, hết hạn | Không chuyển tiếp hoặc quay lại trạng thái trước; xem lịch sử/đối soát nếu cần. |
+| Chờ thanh toán | Xem giao dịch; yêu cầu hủy khi API báo đủ điều kiện. Không xác nhận Stripe bằng tay. |
+| Đã xác nhận | Chuẩn bị hàng sau khi có khoản thu Stripe hợp lệ; COD chưa thu vẫn có thể chuẩn bị. |
+| Đang chuẩn bị | Bắt đầu giao. |
+| Đang giao | Xác nhận giao xong và xác nhận thu đủ COD là hai thao tác riêng. Có thể ghi giao thất bại, giao lại hoặc chờ nhận hàng hoàn. |
+| Chờ nhận hàng hoàn | Chặn giao xong và thu COD; kiểm tra từng SKU với số nhận và số bán được. Chỉ số bán được nhập kho, chốt một lần qua API. |
+| Hoàn thành | COD chưa thu vẫn còn thao tác xác nhận thu. Không cho phân công hoặc chuyển trạng thái. |
+| Đã trả hàng, đã hủy, hết hạn | Không chuyển tiếp hoặc quay về bước trước; xem lịch sử, đối soát nếu cần. |
 
-Trong bản mẫu, Checkout COD tạo đơn ở trạng thái CONFIRMED, tiền PENDING; không thêm trạng thái mới hoặc nút tự xác nhận đã thu Stripe. Chỉ cho giao Stripe khi khoản thu đã phân bổ hợp lệ; COD đi qua các bước khi chưa thu và ghi khoản thu đúng một lần khi hoàn tất. Khóa xử lý nếu đang chờ đối soát/hủy, không tự mở lại đơn đã đóng hoặc hoàn tiền. Hỏi xác nhận, hủy yêu cầu lý do, cập nhật cả danh sách lẫn chi tiết. Các thao tác COD/hủy/đối soát ở AdminStore hiện chỉ mô phỏng trên dữ liệu mẫu, không thay nghiệp vụ thực của Backend.
+Backend quyết định trạng thái cuối. Hỏi xác nhận, tách lý do khách có thể đọc và ghi chú nội bộ; không tự đổi trạng thái trên trình duyệt. Với xung đột 409, mất mạng hoặc 5xx, đọc lại bản ghi trước khi mở thao tác tiếp. Stripe cần đối soát chặn giao hàng; chỉ gọi đối soát đúng giao dịch. Chưa mở thao tác hoàn tiền cho đến khi kiểm chứng Payment Function.
 
 ### Lịch sử, thanh toán và email
 
-- **Tiến trình** · Mới nhất trước, thời điểm giờ Việt Nam, tác nhân và lý do nếu có. Mỗi lần chuyển trạng thái hợp lệ ghi một mốc; yêu cầu hủy đang chờ đối soát không tạo mốc đã hủy.
-- **Thanh toán** · Thẻ mỗi lần thử gồm thời điểm, số tiền và kết quả; tách với trạng thái thanh toán toàn đơn, không ghi đè bằng chứng đã thu khi yêu cầu đối soát. Không tính COD chưa thu hoặc khoản thu chưa phân bổ vào doanh thu.
-- **Email** · Thẻ nhật ký gồm người nhận, thời điểm, nhà cung cấp, trạng thái. Ghi nhận gửi lại mẫu khi lần mới nhất lỗi/chưa rõ, không tạo lặp khi đang chờ/gửi. Chỉ thêm log, không gửi thật, không đổi thanh toán. Tiếp nhận chưa chứng minh thư đã đến khách.
+- **Tiến trình** · Mới nhất trước, thời điểm giờ Việt Nam, tác nhân, lý do và ghi chú nội bộ. Hàng hoàn hiển thị số thiếu, hỏng và bán được nếu dữ liệu có trong sự kiện. Lịch sử phân công đầy đủ và tên tác nhân Admin khác cần Backend bổ sung, không suy đoán từ UUID.
+- **Thanh toán** · Mỗi lần thử có mã giao dịch, chế độ, thời điểm, tiền cần thu và tiền đã thu. Tách lịch sử hoàn tiền, không cộng lại khoản thu trên client.
+- **Email** · Tra hàng đợi theo đúng đơn, phân trang, người nhận, số lần thử, thời điểm và trạng thái. Nhà cung cấp đã tiếp nhận không chứng minh khách đã nhận. Thao tác thử lại thư thuộc Mission 06.
+
+### Khách hàng
+
+- `/admin/customers` và `/admin/customers/:id` dùng danh sách phân trang, tìm kiếm và lọc trạng thái qua API. Hồ sơ và lịch sử mua mở theo ID, dùng mã khách/mã đơn trên UI; mở đơn và quay lại đúng hồ sơ, trang lịch sử.
+- Chỉ Admin khóa/mở khách có trạng thái phù hợp với lý do và version. Cảnh báo thu hồi phiên khi khóa, không thay lịch sử mua và không chuyển khách sang Staff.
 
 ## 5. Tổng quan và trợ lý AI
 
@@ -103,7 +112,7 @@ Các nhiệm vụ UI 01–04 có thể kiểm tra bằng dữ liệu cô lập. 
 
 **Khi tích hợp** · Kiểm tra lại quyền thật, dữ liệu sau tải lại, đồng bộ giá với cửa hàng/chatbot và các [ca nghiệm thu liên nghiệp vụ](../requirements/business-processes.md#12-ca-nghiệm-thu-tích-hợp). Cần đối chiếu bộ lọc mã đơn/thanh toán, chuỗi dữ liệu biểu đồ và cảnh báo tồn với [thiết kế API](../architecture/api-design.md).
 
-**Phạm vi bản xem trước** · COD ở nhiệm vụ 04 là luồng mô phỏng. Chỉ hiện phương thức đã được backend hỗ trợ khi nối API. Các màn hình dưới đây là yêu cầu kế tiếp.
+**Phạm vi live** · Mission 04 mới nối nghiệp vụ đơn hàng, khách hàng và phân quyền nội bộ qua FastAPI; các ca ghi trên môi trường cô lập. Các mục catalog/kho 05 và điều hành 06 là thiết kế đích chưa hoàn thiện trong phạm vi 04.
 
 ## 7. Nhân viên
 

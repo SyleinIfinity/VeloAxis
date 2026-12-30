@@ -1,5 +1,5 @@
 import { storefrontUrl } from "../../app/config";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Link,
   Navigate,
@@ -9,20 +9,34 @@ import {
   useNavigate,
 } from "react-router";
 import { useInternalAuth } from "../../features/auth/InternalAuthContext";
+import { AdminListStateProvider } from "../../features/admin/components/AdminMasterDetail";
 import { AdminIcon } from "../../features/admin/components/AdminUI";
 import "./admin.css";
+import "./admin-live.css";
 
-const navItems = [
-  { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
-  { to: "/admin/categories", label: "Danh mục", icon: "layers" },
-  { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
-  { to: "/admin/products", label: "Sản phẩm & Kho", icon: "bike" },
-  { to: "/admin/stocktakes", label: "Kiểm kê kho", icon: "package" },
-  { to: "/admin/orders", label: "Đơn hàng", icon: "shopping" },
-  { to: "/admin/vouchers", label: "Khuyến mãi Voucher", icon: "tag" },
-  { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },
-  { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
+const groups = [
+  { label: "Điều hành", items: [
+    { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
+    { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
+  ] },
+  { label: "Kinh doanh", items: [
+    { to: "/admin/orders", label: "Đơn hàng", icon: "shopping" },
+    { to: "/admin/customers", label: "Khách hàng", icon: "user" },
+    { to: "/admin/vouchers", label: "Khuyến mãi", icon: "tag" },
+  ] },
+  { label: "Hàng hóa", items: [
+    { to: "/admin/categories", label: "Danh mục", icon: "layers" },
+    { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
+    { to: "/admin/products", label: "Sản phẩm & Kho", icon: "bike" },
+  ] },
+  { label: "Vận hành", items: [
+    { to: "/admin/stocktakes", label: "Kiểm kê kho", icon: "package" },
+  ] },
+  { label: "Hệ thống", items: [
+    { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },
+  ] },
 ];
+const navItems = groups.flatMap(group => group.items);
 
 function AccessDenied() {
   return (
@@ -53,6 +67,26 @@ export function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 900px)").matches);
+  const mobileToggle = useRef<HTMLButtonElement>(null);
+  const closeMenu = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 900px)");
+    const onChange = () => { setCompact(media.matches); if (!media.matches) setMobileOpen(false); };
+    media.addEventListener("change", onChange);
+    return () => media.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeMenu.current?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setMobileOpen(false); mobileToggle.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mobileOpen]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -75,7 +109,7 @@ export function AdminLayout() {
       />
     );
   }
-  if (user.role !== "ADMIN") {
+  if (user.role !== "ADMIN" || (user.status && user.status !== "ACTIVE")) {
     return (
       <div className="admin-denied-wrap">
         <AccessDenied />
@@ -107,6 +141,7 @@ export function AdminLayout() {
       <aside
         className={`admin-sidebar${mobileOpen ? " open" : ""}`}
         aria-label="Điều hướng quản trị"
+        inert={compact && !mobileOpen}
       >
         <div className="admin-brand-lockup">
           <Link to="/" className="admin-brand-mark" aria-label="VeloAxis">
@@ -118,15 +153,17 @@ export function AdminLayout() {
           </div>
           <button
             className="admin-icon-button admin-sidebar-close"
-            onClick={() => setMobileOpen(false)}
+            ref={closeMenu}
+            onClick={() => { setMobileOpen(false); mobileToggle.current?.focus(); }}
             aria-label="Đóng menu"
           >
             <AdminIcon name="close" />
           </button>
         </div>
-        <div className="admin-nav-caption">QUẢN TRỊ HỆ THỐNG</div>
-        <nav className="admin-nav">
-          {navItems.map((item) => (
+        <nav className="admin-nav admin-nav-grouped">
+          {groups.map(group => <div key={group.label} className="admin-nav-group">
+            <h2 className="admin-nav-caption">{group.label}</h2>
+            {group.items.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -138,7 +175,8 @@ export function AdminLayout() {
               <AdminIcon name={item.icon} />
               <span>{item.label}</span>
             </NavLink>
-          ))}
+            ))}
+          </div>)}
         </nav>
         <div className="admin-sidebar-bottom">
           <div className="admin-demo-note">
@@ -158,8 +196,10 @@ export function AdminLayout() {
           <div className="admin-topbar-left">
             <button
               className="admin-icon-button admin-mobile-menu"
+              ref={mobileToggle}
               onClick={() => setMobileOpen(true)}
               aria-label="Mở menu"
+              aria-expanded={mobileOpen}
             >
               <AdminIcon name="menu" />
             </button>
@@ -170,9 +210,7 @@ export function AdminLayout() {
             </div>
           </div>
           <div className="admin-topbar-actions">
-            <span style={{ fontSize: "0.85rem", color: "#374151" }}>
-              {displayName} (<code>{user.employee_code}</code>)
-            </span>
+            <span className="admin-live-account" title={displayName}>{displayName}</span>
             <button
               type="button"
               className="admin-button"
@@ -183,7 +221,7 @@ export function AdminLayout() {
           </div>
         </header>
         <main className="admin-content">
-          <Outlet />
+          <AdminListStateProvider key={user.id ?? user.username}><Outlet /></AdminListStateProvider>
         </main>
         <footer className="admin-footer">
           <span>VeloAxis Admin</span>

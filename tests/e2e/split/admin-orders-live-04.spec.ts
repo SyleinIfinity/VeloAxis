@@ -1,0 +1,245 @@
+import { expect as baseExpect, test, type Page } from "@playwright/test";
+
+test.describe.configure({ timeout: 120_000 });
+const expect = baseExpect.configure({ timeout: 20_000 });
+const office = "http://127.0.0.1:5280";
+const orders = "/api/v1/admin/orders";
+const customers = "/api/v1/admin/customers";
+const staff = "/api/v1/admin/staff";
+const customer = {
+  id: "customer-1", customer_code: "KH-000001", username: "kh-test", full_name: "Khách kiểm thử",
+  email: "customer@example.invalid", email_verified: true, phone: "0900000000",
+  status: "ACTIVE", version: 1, last_login_at: null, created_at: "2026-12-29T01:00:00Z",
+};
+const member = {
+  id: "staff-21", employee_code: "NV-000021", full_name: "Nhân viên thứ 21", username: "staff-21",
+  role: "STAFF", status: "ACTIVE",
+};
+const base = {
+  id: "order-21", number: "VA-000021", version: 3,
+  status: "SHIPPING", payment_method: "cod", payment_status: "PENDING",
+  recipient: { full_name: "Khách kiểm thử", phone: "0900000000" },
+  shipping_address: { street_address: "Địa chỉ kiểm thử", province_name: "Đà Nẵng", ward_name: "", note: "Giao ban ngày" },
+  created_at: "2026-12-29T08:00:00Z", subtotal: 300000, discount_amount: 20000, shipping_fee: 10000, total: 290000,
+  email: "customer@example.invalid", customer_id: customer.id, paid_at: null as string | null,
+  assigned_staff_id: null as string | null, settled_payment_id: null as string | null, payment_deadline: "",
+  stripe_mode: null as string | null, voucher_snapshot: null, checkout_eligible: false, cancel_eligible: false,
+  items: [{ variant_id: "variant-1", sku: "SKU-TEST", product_name: "Mũ kiểm thử", product_slug: "mu-kiem-thu", color: "Đen", size: "M", unit_list_price: 100000, unit_price: 100000, quantity: 3, line_total: 300000, image: "" }],
+  history: [] as Record<string, unknown>[],
+  payments: [] as Record<string, unknown>[],
+  refunds: [],
+};
+type Fixture = typeof base;
+type Write = { path: string; body: Record<string, unknown> };
+function pageOf<T>(items: T[], page = 1, page_size = 20, total = items.length) {
+  return { items, page, page_size, total };
+}
+
+async function setup(page: Page, overrides: Partial<Fixture> = {}) {
+  let order = structuredClone({ ...base, ...overrides });
+  let profile = { ...customer };
+  let conflict = false;
+  let expired = false;
+  const writes: Write[] = [];
+  const reads: string[] = [];
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const n = Number(url.searchParams.get("page") ?? 1);
+    const q = url.searchParams.get("q") ?? "";
+    if (request.method() === "GET") reads.push(path + url.search);
+    if (expired) return route.fulfill({ status: 401 });
+    if (path === "/api/v1/internal/me") return route.fulfill({ json: { id: "admin-1", role: "ADMIN", status: "ACTIVE", username: "admin", full_name: "Admin kiểm thử", employee_code: "QT-000001" } });
+    if (path === orders && request.method() === "GET") {
+      const items = q === "not-found" ? [] : q ? [order] : n === 1 ? [{ ...order, id: "order-1", number: "VA-000001" }] : [order];
+      return route.fulfill({ json: pageOf(items, n, 20, q ? items.length : 21) });
+    }
+    if (path === orders + "/" + order.id && request.method() === "GET") return route.fulfill({ json: order });
+    if (path === customers && request.method() === "GET") return route.fulfill({ json: pageOf([profile], n) });
+    if (path === customers + "/" + profile.id + "/orders") return route.fulfill({ json: pageOf([order], n) });
+    if (path === customers + "/" + profile.id && request.method() === "GET") return route.fulfill({ json: profile });
+    if (path === staff) return route.fulfill({ json: pageOf(n === 1 ? [{ ...member, id: "staff-1", employee_code: "NV-000001", full_name: "Nhân viên thứ nhất" }] : n === 2 ? [{ ...member, id: "staff-11", employee_code: "NV-000011", full_name: "Nhân viên thứ 11" }] : [member], n, 10, 21) });
+    if (path === staff + "/" + member.id) return route.fulfill({ json: member });
+    if (path === "/api/v1/admin/email-outbox") return route.fulfill({ json: pageOf([{ id: "email-1", recipient: "customer@example.invalid", status: "FAILED_PERMANENT", attempt_count: 2, created_at: base.created_at, accepted_at: null, last_error_code: "TEST" }]) });
+    if (["POST", "PATCH"].includes(request.method())) {
+      const body = request.postData() ? request.postDataJSON() : {};
+      writes.push({ path, body });
+      if (conflict) {
+        conflict = false;
+        order = { ...order, version: order.version + 1 };
+        return route.fulfill({ status: 409, json: { detail: "VERSION_CONFLICT" } });
+      }
+      if (path.endsWith("/assignment")) order = { ...order, assigned_staff_id: body.staff_id, version: order.version + 1 };
+      if (path.endsWith("/transitions")) order = { ...order, status: body.to_status, version: order.version + 1 };
+      if (path.endsWith("/cancel")) order = { ...order, status: "CANCELLED", cancel_eligible: false, version: order.version + 1 };
+      if (path.endsWith("/cod-confirmation")) order = { ...order, payment_status: "SUCCEEDED", paid_at: base.created_at, settled_payment_id: "payment-cod", version: order.version + 1, payments: [{ id: "payment-cod", transaction_code: "GD-000001", status: "SUCCEEDED", provider: "COD", payment_mode: "LIVE", expected_amount: order.total, paid_amount: order.total, paid_at: base.created_at, created_at: base.created_at, review_required: false }] };
+      if (path.endsWith("/delivery-failures")) order = { ...order, version: order.version + 1, history: [{ event_kind: body.action === "RETURN" ? "RETURN_REQUESTED" : "REDELIVERY", status: "SHIPPING", actor_type: "INTERNAL", at: base.created_at, reason: body.reason }] };
+      if (path.endsWith("/return-inspection")) order = { ...order, status: "RETURNED", version: order.version + 1, history: [{ event_kind: "RETURN_RECEIVED", status: "RETURNED", at: base.created_at, actor_type: "INTERNAL", reason: body.reason, details: { received: body.received, sellable: body.sellable } }, ...order.history] };
+      if (path === customers + "/" + profile.id) {
+        profile = { ...profile, status: body.status, version: profile.version + 1 };
+        return route.fulfill({ json: profile });
+      }
+      return route.fulfill({ json: order });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  return { writes, reads, conflict: () => { conflict = true; }, expire: () => { expired = true; } };
+}
+
+async function openOrder(page: Page) {
+  await page.goto(office + "/admin/orders/" + base.id);
+  await expect(page.getByRole("heading", { name: base.number })).toBeVisible();
+}
+async function confirmReason(page: Page, text = "Kiểm thử cô lập") {
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel(/^Lý do/).fill(text);
+  await dialog.getByRole("button", { name: "Xác nhận", exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test("orders use server pagination/search, assignment confirmation and version conflict", async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(office + "/admin/orders");
+  await page.getByRole("button", { name: "Sau", exact: true }).click();
+  await page.getByRole("link", { name: /VA-000021/ }).click();
+  await expect(page.getByRole("heading", { name: base.number })).toBeVisible();
+  await page.getByRole("button", { name: "Phân công", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Sau" }).click();
+  await dialog.getByRole("button", { name: "Sau" }).click();
+  await dialog.getByRole("button", { name: /NV-000021/ }).click();
+  await dialog.getByRole("button", { name: "Hủy bỏ" }).click();
+  expect(state.writes).toHaveLength(0);
+  await expect(page.getByRole("button", { name: "Phân công", exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Phân công", exact: true }).click();
+  await dialog.getByLabel("Tìm nhân viên đang hoạt động").fill("Nhân viên");
+  await expect.poll(() => state.reads.some(s => s.startsWith(staff + "?") && s.includes("q=Nh"))).toBeTruthy();
+  await dialog.getByRole("button", { name: "Sau" }).click();
+  await dialog.getByRole("button", { name: "Sau" }).click();
+  await dialog.getByRole("button", { name: /NV-000021/ }).click();
+  state.conflict();
+  await confirmReason(page);
+  await expect(page.getByText(/Dữ liệu đã thay đổi/)).toBeVisible();
+  await page.getByRole("button", { name: "Phân công", exact: true }).click();
+  await dialog.getByRole("button", { name: "Sau" }).click();
+  await dialog.getByRole("button", { name: "Sau" }).click();
+  await dialog.getByRole("button", { name: /NV-000021/ }).click();
+  await confirmReason(page);
+  await expect(page.getByText("NV-000021 · Nhân viên thứ 21", { exact: true })).toBeVisible();
+  expect(state.writes.map(w => w.body.version)).toEqual([3, 4]);
+  await page.getByLabel("Tìm đơn hàng").fill("not-found");
+  await expect(page.getByText("Không có đơn khớp bộ lọc.")).toBeVisible();
+  expect(page.url()).not.toContain("not-found");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: base.number })).toBeVisible();
+});
+
+for (const collectFirst of [true, false]) {
+  test(`COD ${collectFirst ? "thu trước" : "giao xong trước"}: hai thao tác riêng`, async ({ page }) => {
+    const state = await setup(page);
+    await openOrder(page);
+    async function collect() {
+      await page.getByRole("button", { name: "Xác nhận thu COD" }).click();
+      const dialog = page.getByRole("dialog");
+      const amount = dialog.getByLabel("Số tiền thực nhận (VND)");
+      await amount.fill("1");
+      await expect(dialog.getByRole("button", { name: "Xác nhận", exact: true })).toBeDisabled();
+      await amount.fill(String(base.total));
+      await dialog.getByRole("button", { name: "Xác nhận", exact: true }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByRole("button", { name: "Xác nhận thu COD" })).toHaveCount(0);
+    }
+    async function complete() {
+      await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
+      await confirmReason(page);
+    }
+    if (collectFirst) { await collect(); await complete(); } else {
+      await complete();
+      await expect(page.getByText(/Cần thu COD:/)).toBeVisible();
+      await collect();
+    }
+    expect(state.writes.filter(w => w.path.endsWith("/cod-confirmation"))).toHaveLength(1);
+    expect(state.writes.filter(w => w.path.endsWith("/transitions"))).toHaveLength(1);
+    await page.reload();
+    await expect(page.getByRole("heading", { name: base.number })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Xác nhận thu COD" })).toHaveCount(0);
+  });
+}
+
+test("shipping failure and return inspection use exact variant quantities", async ({ page }) => {
+  const state = await setup(page);
+  await openOrder(page);
+  await page.getByRole("button", { name: "Giao thất bại" }).click();
+  await page.getByRole("dialog").getByLabel("Hướng xử lý").selectOption("RETURN");
+  await confirmReason(page);
+  await expect(page.getByRole("button", { name: "Hoàn thành", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Xác nhận thu COD" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Kiểm tra hàng hoàn" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Nhận lại SKU-TEST").fill("2");
+  await dialog.getByLabel("Bán được SKU-TEST").fill("3");
+  await dialog.getByLabel(/^Lý do/).fill("Kiểm hàng");
+  await expect(dialog.getByRole("button", { name: "Xác nhận", exact: true })).toBeDisabled();
+  await dialog.getByLabel("Bán được SKU-TEST").fill("1");
+  await expect(dialog.getByText("Thiếu 1 · Hỏng 1 · Nhập kho 1")).toBeVisible();
+  await confirmReason(page);
+  expect(state.writes[1].body).toMatchObject({ received: { "variant-1": 2 }, sellable: { "variant-1": 1 }, version: 4 });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Biên nhận hàng hoàn" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Kiểm tra hàng hoàn" })).toHaveCount(0);
+});
+
+test("unresolved Stripe blocks fulfillment and shows reconciliation and email evidence", async ({ page }) => {
+  await setup(page, {
+    status: "CONFIRMED", payment_method: "stripe", payment_status: "REVIEW_REQUIRED",
+    payments: [{ id: "payment-1", transaction_code: "GD-000002", provider: "STRIPE", payment_mode: "TEST", status: "PROCESSING", expected_amount: 290000, paid_amount: null, review_required: true, created_at: base.created_at }],
+  });
+  await openOrder(page);
+  await expect(page.getByText("Thanh toán cần đối soát. Chưa thể tiếp tục giao hàng.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Đang chuẩn bị", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Đối soát giao dịch" })).toBeVisible();
+  await expect(page.getByText("Gửi thất bại", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /hoàn tiền/i })).toHaveCount(0);
+});
+
+test("customer history returns to the same profile and lock requires confirmation", async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(office + "/admin/customers/" + customer.id);
+  await expect(page.getByRole("heading", { name: customer.full_name })).toBeVisible();
+  await page.getByRole("link", { name: /VA-000021/ }).click();
+  await expect(page.getByRole("heading", { name: base.number })).toBeVisible();
+  await page.getByRole("link", { name: "← Hồ sơ khách" }).click();
+  await expect(page.getByRole("heading", { name: customer.full_name })).toBeVisible();
+  await page.getByRole("button", { name: "Khóa tài khoản", exact: true }).click();
+  await page.keyboard.press("Escape");
+  expect(state.writes).toHaveLength(0);
+  await page.getByRole("button", { name: "Khóa tài khoản", exact: true }).click();
+  await confirmReason(page);
+  await expect(page.getByRole("button", { name: "Mở khóa tài khoản" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /VA-000021/ })).toBeVisible();
+  await page.getByRole("button", { name: "Mở khóa tài khoản" }).click();
+  await confirmReason(page);
+  expect(state.writes.map(w => w.body.status)).toEqual(["SUSPENDED", "ACTIVE"]);
+});
+
+test("order list/detail at 320, 390, 768, and 1440 px and expired session", async ({ page }) => {
+  const state = await setup(page);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(office + "/admin/orders");
+    await expect(page.getByRole("link", { name: /VA-000001/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await openOrder(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (width < 1050) {
+      await expect(page.getByRole("link", { name: "← Danh sách" })).toBeVisible();
+      await page.getByRole("link", { name: "← Danh sách" }).click();
+      await expect(page.getByRole("link", { name: /VA-000001/ })).toBeVisible();
+    }
+  }
+  state.expire();
+  await page.reload();
+  await expect(page).toHaveURL(office + "/login");
+  await expect(page.getByText(base.number)).toHaveCount(0);
+});
