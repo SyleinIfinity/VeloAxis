@@ -1,19 +1,22 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Link,
   Navigate,
+  useNavigate,
   useOutletContext,
   useSearchParams,
 } from "react-router";
 import type { UserMe } from "../../features/auth/api";
 import { money } from "@veloaxis/domain/catalog";
-import type { Order, OrderStatus } from "@veloaxis/domain/order-model";
+import { canResumePayment, type Order, type OrderStatus } from "@veloaxis/domain/order-model";
+import type { Owner } from "../../features/orders";
 import {
   OrderBadges,
   OrderLoadError,
   OrderLoading,
   OrderTime,
   Reorder,
+  resumePayment,
   useOrders,
 } from "../../features/orders";
 import { ProductImage } from "../../shared/ui/ProductCard";
@@ -21,13 +24,34 @@ import { ProductImage } from "../../shared/ui/ProductCard";
 const tabs: { value?: OrderStatus; label: string }[] = [
   { label: "Tất cả" },
   { value: "PENDING_PAYMENT", label: "Chờ thanh toán" },
-  { value: "CONFIRMED", label: "Đang xử lý" },
+  { value: "CONFIRMED", label: "Đã xác nhận" },
+  { value: "PREPARING", label: "Đang chuẩn bị" },
   { value: "SHIPPING", label: "Đang giao" },
   { value: "COMPLETED", label: "Hoàn tất" },
   { value: "CANCELLED", label: "Đã hủy" },
+  { value: "EXPIRED", label: "Hết hạn" },
+  { value: "RETURNED", label: "Đã trả hàng" },
 ];
-function OrderCard({ order, search }: { order: Order; search: string }) {
+const orderId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const inProgress: OrderStatus[] = ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "SHIPPING"];
+function OrderCard({ order, search, owner }: { order: Order; search: string; owner: Owner }) {
   const first = order.items[0];
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  // Mỗi trạng thái chỉ có một hành động chính.
+  const canPay = canResumePayment(order);
+  const tracking = !canPay && inProgress.includes(order.status);
+  async function pay() {
+    setBusy(true);
+    setFailure("");
+    try {
+      await resumePayment(owner, order.id, navigate);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "Chưa mở được trang thanh toán.");
+      setBusy(false);
+    }
+  }
   return (
     <article className="order-card" aria-labelledby={order.id}>
       <header className="order-row">
@@ -61,8 +85,18 @@ function OrderCard({ order, search }: { order: Order; search: string }) {
             Tổng tiền <strong>{money(order.total)}</strong>
           </span>
         </div>
+        {failure && (
+          <p className="form-alert" role="alert">
+            {failure}
+          </p>
+        )}
         <div className="order-actions order-card-actions">
-          <Reorder items={order.items} />
+          {canPay && (
+            <button type="button" className="button primary" disabled={busy} onClick={() => void pay()}>
+              Thanh toán
+            </button>
+          )}
+          <Reorder items={order.items} secondary={canPay || tracking} />
           <Link
             className="button subtle"
             to={`/account/orders/${order.id}`}
@@ -71,7 +105,7 @@ function OrderCard({ order, search }: { order: Order; search: string }) {
             Xem chi tiết
           </Link>
           <Link
-            className="button primary"
+            className={tracking ? "button primary" : "button subtle"}
             to={`/account/orders/${order.id}/tracking`}
             state={{ search }}
           >
@@ -103,6 +137,14 @@ export function OrdersPage() {
   useEffect(() => {
     setSearch(q);
   }, [q]);
+  // Trên điện thoại, mục đang chọn phải nằm trong vùng nhìn thấy.
+  const tabList = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const list = tabList.current;
+    const active = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (list && active)
+      list.scrollLeft = active.offsetLeft - list.offsetLeft - (list.clientWidth - active.clientWidth) / 2;
+  }, [status]);
   function update(values: { status?: string; q?: string; page?: number }) {
     const next = new URLSearchParams(params);
     for (const [key, value] of Object.entries(values)) {
@@ -115,6 +157,11 @@ export function OrdersPage() {
     event.preventDefault();
     update({ q: search.trim(), page: 1 });
   }
+  // Quay về từ trang thanh toán: chỉ mở đúng đơn khi có mã đơn hợp lệ, không đoán đơn gần nhất.
+  const returned = params.has("payment") || params.has("session_id");
+  const returnedId = params.get("order_id") ?? "";
+  if (returned && orderId.test(returnedId))
+    return <Navigate to={`/checkout/result/${returnedId}`} replace />;
   const lastPage = Math.min(page, pages);
   if (
     query.isSuccess &&
@@ -128,7 +175,13 @@ export function OrdersPage() {
   return (
     <>
       <h1 className="account-heading">Đơn hàng của tôi</h1>
-      <nav className="order-tabs" aria-label="Lọc trạng thái đơn hàng">
+      {returned && (
+        <p className="order-note" role="status">
+          Chưa xác định được đơn từ trang thanh toán. Hãy mở đơn trong danh sách để xem trạng thái,
+          và không thanh toán lại khi đơn chưa rõ kết quả.
+        </p>
+      )}
+      <nav className="order-tabs" ref={tabList} aria-label="Lọc trạng thái đơn hàng">
         {tabs.map((tab) => (
           <button
             type="button"
@@ -189,6 +242,7 @@ export function OrdersPage() {
           {query.data.items.map((order) => (
             <OrderCard
               key={order.id}
+              owner={{ id: user.id, email: user.email ?? "" }}
               order={order}
               search={params.toString()}
             />

@@ -3,6 +3,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../features/auth/AuthContext";
 import { CartButton, CartDrawer } from "../features/cart/CartDrawer";
+import { CartSync } from "../features/cart/serverCart";
 import { ChatWidget } from "../features/chatbot/ChatWidget";
 import { api } from "@veloaxis/api-client";
 import { BagIcon, ChevronIcon, SearchIcon, UserIcon } from "../shared/ui/icons";
@@ -148,6 +149,7 @@ export function StorefrontLayout() {
       <main id="main-content" ref={main} tabIndex={-1}>
         <Outlet />
       </main>
+      <CartSync />
       <CartDrawer />
       <ChatWidget />
       <footer className="site-footer">

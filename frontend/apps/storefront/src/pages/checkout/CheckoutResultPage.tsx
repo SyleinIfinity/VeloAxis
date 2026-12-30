@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import type { UserMe } from "../../features/auth/api";
 import { useAuth } from "../../features/auth/AuthContext";
+import { OrderTotals } from "../../features/checkout/OrderTotals";
 import { money } from "@veloaxis/domain/catalog";
 import "../../features/checkout/checkout.css";
 import { forgetOrderKey } from "../../features/checkout/checkoutForm";
@@ -19,7 +20,7 @@ const copy: Record<PaymentView, [string, string]> = {
   success: ["Thanh toán thành công", "Đơn hàng đã được xác nhận."],
   placed: ["Đặt hàng thành công", "Trả tiền mặt cho người giao hàng khi nhận hàng."],
   failed: ["Thanh toán thất bại", "Đơn chưa được thanh toán."],
-  returned: ["Kho đã nhận lại hàng", "Xem chi tiết đơn để theo dõi kết quả xử lý."],
+  returned: ["Đã trả hàng", "Kho đã nhận lại hàng. Khoản hoàn tiền chỉ tính khi được xác nhận."],
   refunded: ["Đã hoàn tiền", "Stripe đã xác nhận hoàn tiền cho đơn này."],
   cancelled: ["Đơn đã hủy", "Đơn này không còn thanh toán được."],
   expired: ["Đơn đã hết hạn", "Hãy đặt lại theo giá và tồn kho hiện tại."],
@@ -77,19 +78,27 @@ function Result({ id, profile }: { id: string; profile: UserMe }) {
         <OrderLoading />
       </div>
     );
-  if (query.isError)
+  if (query.isError && !query.data) {
+    const missing = query.error instanceof OrderError;
     return (
       <div className="state-panel" role="alert">
-        <h1>
-          {query.error instanceof OrderError ? "Không tìm thấy đơn" : "Chưa tải được đơn"}
-        </h1>
-        <button className="button primary" onClick={() => void refetch()}>
-          Thử lại
-        </button>
+        <h1>{missing ? "Không tìm thấy đơn" : "Chưa tải được đơn"}</h1>
+        {!missing && (
+          <>
+            <p>Mã yêu cầu: {id}</p>
+            <button className="button primary" onClick={() => void refetch()}>
+              Thử lại
+            </button>
+          </>
+        )}
+        <Link className="button subtle" to="/account/orders">
+          Đơn hàng của tôi
+        </Link>
       </div>
     );
+  }
 
-  const order = query.data;
+  const order = query.data!;
   const [heading, message] = copy[view!];
   const canPay = canResumePayment(order);
 
@@ -98,8 +107,8 @@ function Result({ id, profile }: { id: string; profile: UserMe }) {
     setFailure("");
     try {
       await resumePayment(owner, id, navigate);
-    } catch {
-      setFailure("Chưa mở được trang thanh toán.");
+    } catch (error) {
+      setFailure(error instanceof Error && error.message ? error.message : "Chưa mở được trang thanh toán.");
       void refetch();
       setBusy(false);
     }
@@ -115,11 +124,18 @@ function Result({ id, profile }: { id: string; profile: UserMe }) {
             <dt>Mã đơn</dt>
             <dd>{order.number}</dd>
           </div>
-          <div className="order-total">
-            <dt>Tổng tiền</dt>
-            <dd>{money(order.total)}</dd>
-          </div>
+          {order.discount_amount ? (
+            <OrderTotals quote={order} totalClass="order-total" totalLabel="Tổng tiền" />
+          ) : (
+            <div className="order-total">
+              <dt>Tổng tiền</dt>
+              <dd>{money(order.total)}</dd>
+            </div>
+          )}
         </dl>
+        {view === "confirming" && checks >= maxChecks && (
+          <p role="status">Đã dừng tự kiểm tra. Bạn có thể kiểm tra lại hoặc mở chi tiết đơn.</p>
+        )}
         {failure && (
           <p className="form-alert" role="alert">
             {failure}

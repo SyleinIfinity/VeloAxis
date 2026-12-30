@@ -14,8 +14,8 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const canPay = canResumePayment(order);
-  const canCancel = order.cancel_eligible && !order.cancel_pending;
   const view = paymentView(order);
+  const canCancel = order.cancel_eligible && !order.cancel_pending && view !== "review";
   const reviewing = view === "review";
   const canCheck =
     order.payment_method !== "cod" &&
@@ -39,6 +39,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
           updated,
         );
         await client.invalidateQueries({ queryKey: listKey(owner) });
+        void client.invalidateQueries({ queryKey: ["vouchers"] });
         await client.invalidateQueries({ queryKey: key });
       }
     } catch (error) {

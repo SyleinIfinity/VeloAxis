@@ -17,14 +17,18 @@ export const emptyForm = {
   phone: "",
   address_id: "",
   payment_method: "",
+  voucher_id: "",
 };
 export type CheckoutValues = typeof emptyForm;
 export type CheckoutErrors = Partial<Record<keyof CheckoutValues, string>>;
 
+// Cùng luật với normalize_vn_phone của backend.
+const vnPhone = /^(0(3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}|02\d{9})$/;
+
 export function validate(values: CheckoutValues): CheckoutErrors {
   const errors: CheckoutErrors = {};
-  if (!values.full_name.trim()) errors.full_name = "Nhập họ và tên.";
-  if (!/^(0|\+84)\d{9}$/.test(values.phone.replace(/[\s.-]/g, "")))
+  if (values.full_name.trim().length < 2) errors.full_name = "Nhập họ và tên.";
+  if (!vnPhone.test(values.phone.replace(/[\s.-]/g, "").replace(/^\+84/, "0")))
     errors.phone = "Nhập số điện thoại Việt Nam hợp lệ.";
   return errors;
 }

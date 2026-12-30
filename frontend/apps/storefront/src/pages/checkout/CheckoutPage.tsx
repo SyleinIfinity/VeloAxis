@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import {
@@ -8,13 +8,15 @@ import {
   useNavigate,
   useSearchParams,
 } from "react-router";
-import { listAddresses } from "../../features/account/api";
+import { listAddresses, type Address } from "../../features/account/api";
 import type { UserMe } from "../../features/auth/api";
 import { useAuth } from "../../features/auth/AuthContext";
 import {
+  reloadCart,
   removeOrdered,
   setCartOpen,
   useSelectedCartLines,
+  useServerCart,
 } from "../../features/cart/cart";
 import "../../features/checkout/checkout.css";
 import { DeliveryAddress } from "../../features/checkout/DeliveryAddress";
@@ -31,16 +33,17 @@ import {
   type CheckoutValues,
 } from "../../features/checkout/checkoutForm";
 import { CheckoutSummary } from "../../features/checkout/CheckoutSummary";
-import { getOrderRepository } from "../../features/orders/api/repository";
+import { resumePayment } from "../../features/orders/api/queries";
+import { getOrderRepository, isLocalOrders } from "../../features/orders/api/repository";
 import {
   OrderError,
   type CartLine,
+  type Destination,
   type Order,
   type PaymentMethod,
   type Quote,
 } from "@veloaxis/domain/order-model";
-import { api, extractApiError } from "@veloaxis/api-client";
-import type { WalletVoucher } from "../../features/vouchers/api";
+import { fetchWallet, type WalletVoucher } from "../../features/vouchers/api";
 import { money } from "@veloaxis/domain/catalog";
 import { CardIcon, CashIcon } from "../../shared/ui/icons";
 import { FormField } from "@veloaxis/ui/FormField";
@@ -75,6 +78,7 @@ export function CheckoutPage() {
   const location = useLocation();
   const { user, isLoading } = useAuth();
   const cart = useSelectedCartLines();
+  const server = useServerCart();
   const buyNow = params.has("variant_id") || params.has("quantity");
   const single = buyNow ? parseSelection(params) : null;
   const [placed, setPlaced] = useState<{ at: string; lines: CartLine[] }>();
@@ -92,6 +96,28 @@ export function CheckoutPage() {
     document.title = "Thanh toán | VeloAxis";
   }, []);
 
+  // Chưa biết giỏ của ai thì chờ, tránh báo giỏ trống hay dùng giỏ của người trước.
+  const waiting =
+    !buyNow &&
+    !placed &&
+    (server === "pending" ||
+      (server !== null && server.status === "loading") ||
+      (server === null && user?.role === "CUSTOMER" && !isLocalOrders));
+  if (waiting)
+    return (
+      <div className="container">
+        <Loading />
+      </div>
+    );
+  if (!buyNow && !placed && server !== null && server !== "pending" && server.status === "error")
+    return (
+      <div className="state-panel" role="alert">
+        <h1>Chưa tải được giỏ hàng</h1>
+        <button type="button" className="button primary" onClick={() => void reloadCart()}>
+          Thử lại
+        </button>
+      </div>
+    );
   if (!selection.length)
     return (
       <Notice
@@ -153,32 +179,26 @@ function CheckoutForm({
     { id: profile.id, email: profile.email ?? "" },
     scenario,
   );
-  const [voucherId, setVoucherId] = useState<string>("");
+  const server = useServerCart();
+  const synced = fromCart && server !== null && server !== "pending" ? server : null;
+  const cartVersion = synced?.version;
+  const [cartNotice, setCartNotice] = useState("");
 
   const walletQuery = useQuery({
-    queryKey: ["me", "vouchers", profile.id, "AVAILABLE"],
-    queryFn: async ({ signal }) => {
+    queryKey: ["vouchers", profile.id, "AVAILABLE", "checkout"],
+    // Đọc đủ mọi trang: mã cần dùng có thể nằm ở trang sau.
+    queryFn: async () => {
       const vouchers: WalletVoucher[] = [];
       let page = 1;
       while (true) {
-        const { data, error, response } = await api.GET("/api/v1/me/vouchers", {
-          params: { query: { status: "AVAILABLE", page, page_size: 100 } }, signal,
-        });
-        if (!response.ok || !data)
-          throw extractApiError(error, response.status, "Chưa tải được ví voucher.");
+        const data = await fetchWallet("AVAILABLE", page);
         vouchers.push(...data.items);
         if (!data.items.length || page * data.page_size >= data.total) break;
         page += 1;
       }
       return vouchers;
     },
-  });
-
-  const quoteQuery = useQuery({
-    queryKey: ["orders", "quote", profile.id, selection, voucherId, scenario],
-    queryFn: () => repository.quote(selection, undefined, voucherId || null),
-    gcTime: 0,
-    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
   });
 
   const addressQuery = useQuery({
@@ -192,14 +212,25 @@ function CheckoutForm({
     phone: profile.phone,
     ...loadDraft(profile.id, selection),
   });
+  // Bản chụp của địa chỉ đã chọn: tải lại sổ địa chỉ không được âm thầm đổi người nhận.
+  const [picked, setPicked] = useState<Address>();
+  const [edited, setEdited] = useState({ full_name: false, phone: false });
+  const [held, setHeld] = useState<Quote>();
   const [earlier, setEarlier] = useState<Order>();
   const [errors, setErrors] = useState<CheckoutErrors>({});
-  const [changed, setChanged] = useState<{ before: Quote; after: Quote }>();
+  // Đổi giá: nhớ báo giá khách đã xem và mốc thời gian mà mọi báo giá cũ hơn đều bỏ.
+  const [changed, setChanged] = useState<{ before: Quote; staleAt: number }>();
   const [failure, setFailure] = useState("");
   const [soldOut, setSoldOut] = useState("");
   const [orderId, setOrderId] = useState("");
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
+  const voucherId = values.voucher_id;
+  const chooseVoucher = (voucher_id: string) => {
+    const next = { ...values, voucher_id };
+    setValues(next);
+    saveDraft(profile.id, selection, next);
+  };
 
   const lines = JSON.stringify(selection);
   const [seenLines, setSeenLines] = useState(lines);
@@ -211,13 +242,93 @@ function CheckoutForm({
     setFailure("");
   }
 
-  if (quoteQuery.isPending)
+  const addresses = addressQuery.data ?? [];
+  const nameOf = (a: Address) => a.recipient_name || profile.full_name || "";
+  const phoneOf = (a: Address) => a.recipient_phone || profile.phone || "";
+
+  if (!picked && addressQuery.data) {
+    const restored = values.address_id;
+    const first = restored
+      ? addresses.find((a) => a.id === restored)
+      : (addresses.find((a) => a.is_default) ?? addresses[0]);
+    if (first) {
+      setPicked(first);
+      if (!restored)
+        setValues((current) => ({
+          ...current,
+          address_id: first.id,
+          full_name: edited.full_name ? current.full_name : nameOf(first),
+          phone: edited.phone ? current.phone : phoneOf(first),
+        }));
+    }
+  }
+
+  const record = addresses.find((a) => a.id === values.address_id);
+  const missing = Boolean(
+    values.address_id && addressQuery.isSuccess && !record,
+  );
+  const shipping = picked && {
+    country: "VN" as const,
+    province_code: picked.province_code,
+    province: picked.province_name ?? picked.province_code,
+    ward_code: picked.ward_code,
+    ward: picked.ward_name ?? picked.ward_code,
+    street_address: picked.address_line,
+  };
+  // Chỉ gửi address_id khi bản ghi còn nguyên, người nhận chưa bị sửa và hợp lệ:
+  // máy chủ kiểm người nhận của bản ghi ngay ở bước báo giá.
+  const recipientErrors = validate(values);
+  const intact = Boolean(
+    picked &&
+      record &&
+      !recipientErrors.full_name &&
+      !recipientErrors.phone &&
+      record.address_line === picked.address_line &&
+      record.ward_code === picked.ward_code &&
+      record.province_code === picked.province_code &&
+      values.full_name.trim() === nameOf(record).trim() &&
+      values.phone.trim() === phoneOf(record).trim(),
+  );
+  const destination: Destination | undefined = intact
+    ? { address_id: values.address_id }
+    : shipping && { shipping_address: shipping };
+
+  const queryClient = useQueryClient();
+  const quoteKey = [
+    "orders",
+    "quote",
+    profile.id,
+    selection,
+    voucherId,
+    destination,
+    cartVersion,
+    scenario,
+  ];
+  const quoteQuery = useQuery({
+    queryKey: quoteKey,
+    queryFn: () =>
+      repository.quote(selection, destination, voucherId || null, cartVersion),
+    enabled: !addressQuery.isPending,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  });
+  if (quoteQuery.data && quoteQuery.data !== held) setHeld(quoteQuery.data);
+  const cartConflict =
+    quoteQuery.error instanceof OrderError && quoteQuery.error.code === "CART_CHANGED";
+  useEffect(() => {
+    if (!cartConflict) return;
+    setCartNotice("Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt.");
+    void reloadCart();
+  }, [cartConflict]);
+  const latest = quoteQuery.data ?? held;
+
+  if (!latest && quoteQuery.isPending)
     return (
       <div className="container">
         <Loading />
       </div>
     );
-  if (quoteQuery.isError) {
+  if (!latest) {
     const code =
       quoteQuery.error instanceof OrderError ? quoteQuery.error.code : "";
     return blocked[code] ? (
@@ -227,24 +338,28 @@ function CheckoutForm({
     );
   }
 
-  const quote = changed?.after ?? quoteQuery.data;
-  const addresses = addressQuery.data ?? [];
-  const address =
-    addresses.find((item) => item.id === values.address_id) ??
-    addresses.find((item) => item.is_default) ??
-    addresses[0];
+  const quote = latest;
+  const quoteError =
+    quoteQuery.error instanceof OrderError ? quoteQuery.error.code : "";
+  const stale = Boolean(
+    changed && quoteQuery.dataUpdatedAt <= changed.staleAt,
+  );
+  // Chỉ đặt được bằng báo giá đúng với lựa chọn hiện tại và chưa bị máy chủ bác.
+  const quoting =
+    !quoteQuery.isSuccess || quoteQuery.isFetching || stale || Boolean(synced?.busy);
+  const quoteFailed = quoteQuery.isError && !quoteQuery.isFetching;
   const method: PaymentMethod =
     values.payment_method === "cod" ? "cod" : "stripe";
   const wallet = walletQuery.data ?? [];
-  const voucherBlocked = Boolean(voucherId && !quote.voucher_applied);
+  const walletFailed = walletQuery.isError && !walletQuery.isFetching;
+  const voucherBlocked = Boolean(voucherId && (!quote.voucher_applied || walletFailed));
+  const shortage = quote.items.some((item) => item.in_stock === false)
+    ? blocked.OUT_OF_STOCK
+    : "";
 
   async function pay(id: string) {
     try {
-      const session = await repository.startCheckout(id);
-      const url = session.checkout_url;
-      if (!url) throw new OrderError("REDIRECT_FAILED");
-      if (url.startsWith("/")) navigate(url);
-      else window.location.assign(url);
+      await resumePayment({ id: profile.id, email: profile.email ?? "" }, id, navigate, scenario);
     } catch {
       setFailure(
         "Đơn đã được tạo nhưng chưa mở được trang Stripe Checkout. Bạn có thể mở lại từ chi tiết đơn hàng.",
@@ -276,7 +391,7 @@ function CheckoutForm({
       )?.focus();
       return;
     }
-    if (!address) return;
+    if (!picked || !shipping || missing || quoting) return;
     if (voucherBlocked) {
       setFailure(
         quote.voucher_reason ??
@@ -284,10 +399,15 @@ function CheckoutForm({
       );
       return;
     }
+    setCartNotice("");
     const input = {
-      items: selection.map((line, i) => ({
+      cart_version: cartVersion,
+      address_id: intact ? values.address_id : undefined,
+      items: selection.map((line) => ({
         ...line,
-        expected_unit_price: quote.items[i].unit_price,
+        expected_unit_price: quote.items.find(
+          (item) => item.variant_id === line.variant_id,
+        )!.unit_price,
       })),
       payment_method: method,
       recipient: {
@@ -295,14 +415,7 @@ function CheckoutForm({
         phone: values.phone.trim(),
         email: profile.email ?? undefined,
       },
-      shipping_address: {
-        country: "VN" as const,
-        province_code: address.province_code,
-        province: address.province_name ?? address.province_code,
-        ward_code: address.ward_code,
-        ward: address.ward_name ?? address.ward_code,
-        street_address: address.address_line,
-      },
+      shipping_address: shipping,
       voucher_id: voucherId || null,
       expected_discount_amount: quote.discount_amount,
       expected_total: quote.total,
@@ -313,6 +426,11 @@ function CheckoutForm({
         const key = idempotencyKey(profile.id, JSON.stringify(input));
         const order = await repository.createOrder(input, key);
         linkOrderKey(key, order.id);
+        // Mã đã dùng cho đơn này, không tự chọn lại ở lần mua sau.
+        saveDraft(profile.id, selection, { ...values, voucher_id: "" });
+        // Đơn mới giữ hoặc dùng lượt: ví và đợt khuyến mãi phải đọc lại.
+        void queryClient.invalidateQueries({ queryKey: ["vouchers"] });
+        void queryClient.invalidateQueries({ queryKey: ["promotions"] });
         const fresh =
           order.status === "PENDING_PAYMENT" ||
           (method === "cod" && order.status === "CONFIRMED");
@@ -331,14 +449,21 @@ function CheckoutForm({
         else navigate(`/checkout/result/${order.id}`);
       } catch (error) {
         const code = error instanceof OrderError ? error.code : "";
-        if (code === "PRICE_CHANGED") {
-          if (error instanceof OrderError && error.quote) {
-            setChanged({ before: quote, after: error.quote });
-          } else {
-            void quoteQuery.refetch();
-          }
+        if (code === "CART_CHANGED") {
+          setCartNotice("Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt.");
+          await reloadCart();
+        } else if (code === "PRICE_CHANGED") {
+          setChanged({ before: quote, staleAt: quoteQuery.dataUpdatedAt });
           setFailure("Giá đã thay đổi. Kiểm tra lại trước khi đặt.");
+          const fresh = error instanceof OrderError ? error.quote : undefined;
+          if (fresh) queryClient.setQueryData(quoteKey, fresh);
+          else void quoteQuery.refetch();
+        } else if (error instanceof OrderError && error.fields) {
+          setErrors(error.fields);
+          const form = document.getElementById("checkout-form") as HTMLFormElement | null;
+          (form?.elements.namedItem(Object.keys(error.fields)[0]) as HTMLInputElement | null)?.focus();
         } else if (code === "VOUCHER_UNAVAILABLE" || code === "VOUCHER_HELD") {
+          void walletQuery.refetch();
           setFailure(
             "Voucher đã chọn không còn hợp lệ hoặc đang được giữ ở đơn khác. Vui lòng đổi lựa chọn.",
           );
@@ -364,6 +489,7 @@ function CheckoutForm({
       error={errors[name]}
       onChange={(event) => {
         setValues({ ...values, [name]: event.target.value });
+        setEdited((current) => ({ ...current, [name]: true }));
         setErrors({ ...errors, [name]: undefined });
       }}
     />
@@ -403,14 +529,19 @@ function CheckoutForm({
               <DeliveryAddress
                 ownerId={profile.id}
                 addresses={addresses}
-                selected={address}
-                onSelect={(id) => {
-                  const chosen = addresses.find((a) => a.id === id);
+                selected={picked}
+                missing={missing}
+                recipient={values}
+                onSelect={(chosen) => {
+                  if (chosen.id === values.address_id && !missing) return;
+                  setPicked(chosen);
+                  setEdited({ full_name: false, phone: false });
+                  setErrors({});
                   setValues((current) => ({
                     ...current,
-                    address_id: id,
-                    full_name: chosen?.recipient_name || current.full_name,
-                    phone: chosen?.recipient_phone || current.phone,
+                    address_id: chosen.id,
+                    full_name: nameOf(chosen),
+                    phone: phoneOf(chosen),
                   }));
                 }}
                 locked={Boolean(orderId)}
@@ -430,7 +561,11 @@ function CheckoutForm({
               <h2 id="voucher-title" style={{ margin: 0 }}>
                 Áp dụng Voucher (tối đa 1 mã/đơn)
               </h2>
-              <Link to="/promotions" style={{ fontSize: "0.9rem" }}>
+              <Link
+                to="/promotions"
+                style={{ fontSize: "0.9rem" }}
+                onClick={() => saveDraft(profile.id, selection, values)}
+              >
                 Thu thập thêm voucher →
               </Link>
             </div>
@@ -438,7 +573,7 @@ function CheckoutForm({
               aria-label="Chọn voucher trong ví"
               disabled={Boolean(orderId)}
               value={voucherId}
-              onChange={(e) => setVoucherId(e.target.value)}
+              onChange={(e) => chooseVoucher(e.target.value)}
               style={{
                 width: "100%",
                 padding: "10px 12px",
@@ -448,6 +583,9 @@ function CheckoutForm({
               }}
             >
               <option value="">— Không dùng voucher —</option>
+              {voucherId && walletQuery.isSuccess && !wallet.some((v) => v.id === voucherId) && (
+                <option value={voucherId}>Mã đã chọn không còn trong ví</option>
+              )}
               {wallet.map((v) => (
                 <option key={v.id} value={v.id}>
                   [{v.voucher_code}] {v.title} (
@@ -458,6 +596,19 @@ function CheckoutForm({
                 </option>
               ))}
             </select>
+            {walletFailed && (
+              <p className="form-alert" role={voucherId ? "alert" : "status"} style={{ marginTop: "8px" }}>
+                Chưa tải được ví voucher.{" "}
+                <button type="button" className="link-button" onClick={() => void walletQuery.refetch()}>
+                  Thử lại
+                </button>{" "}
+                {voucherId && (
+                  <button type="button" className="link-button" onClick={() => chooseVoucher("")}>
+                    Tiếp tục không dùng mã
+                  </button>
+                )}
+              </p>
+            )}
             {voucherId && quote.voucher_reason && (
               <p className="form-alert" role="alert" style={{ marginTop: "8px" }}>
                 {quote.voucher_reason}
@@ -482,13 +633,13 @@ function CheckoutForm({
                   [
                     "stripe",
                     "Thẻ qua Stripe Sandbox (VND)",
-                    "Kết nối trực tiếp Cloud Run Payment Function · Stripe Test Mode.",
+                    "Stripe thử nghiệm: chỉ dùng thẻ test, không trừ tiền thật.",
                     <CardIcon />,
                   ],
                   [
                     "cod",
                     "Thanh toán khi nhận hàng (COD)",
-                    "Trả tiền mặt cho người giao hàng.",
+                    "Trả tiền mặt cho người giao hàng khi nhận hàng.",
                     <CashIcon />,
                   ],
                 ] as const
@@ -499,9 +650,11 @@ function CheckoutForm({
                     name="payment_method"
                     form="checkout-form"
                     checked={method === value}
-                    onChange={() =>
-                      setValues({ ...values, payment_method: value })
-                    }
+                    onChange={() => {
+                      const next = { ...values, payment_method: value };
+                      setValues(next);
+                      saveDraft(profile.id, selection, next);
+                    }}
                   />
                   {icon}
                   <span>
@@ -513,10 +666,25 @@ function CheckoutForm({
             </fieldset>
           </section>
         </div>
-        <CheckoutSummary quote={quote} previous={changed?.before}>
-          {(failure || soldOut) && (
+        <CheckoutSummary
+          quote={quote}
+          previous={stale ? undefined : changed?.before}
+        >
+          {(failure || soldOut || shortage || cartNotice || blocked[quoteError]) && (
             <p className="form-alert" role="alert">
-              {soldOut || failure}
+              {soldOut || blocked[quoteError] || shortage || failure || cartNotice}
+            </p>
+          )}
+          {!orderId && quoteFailed && !blocked[quoteError] && !cartConflict && (
+            <p className="form-alert" role="alert">
+              Chưa cập nhật được giá.{" "}
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => void quoteQuery.refetch()}
+              >
+                Thử lại
+              </button>
             </p>
           )}
           {earlier && (
@@ -531,10 +699,17 @@ function CheckoutForm({
                 form="checkout-form"
                 className="button primary"
                 disabled={
-                  busy || Boolean(soldOut) || !address || voucherBlocked
+                  busy ||
+                  quoting ||
+                  Boolean(soldOut || shortage) ||
+                  !picked ||
+                  missing ||
+                  voucherBlocked
                 }
               >
-                {busy
+                {!quoteFailed && (stale || (quoting && latest))
+                  ? "Đang cập nhật giá"
+                  : busy
                   ? "Đang tạo đơn..."
                   : earlier
                     ? "Đặt đơn mới"
@@ -542,7 +717,7 @@ function CheckoutForm({
                       ? "Xác nhận giá mới và đặt hàng"
                       : "Xác nhận đặt hàng"}
               </button>
-              {addressQuery.isSuccess && !address && (
+              {addressQuery.isSuccess && !picked && (
                 <p className="summary-hint">
                   Cần địa chỉ nhận hàng để đặt đơn.
                 </p>

@@ -56,16 +56,19 @@ test("malformed order ID is shown as missing instead of offering a retry", async
   await expect(page.getByRole("button", { name: "Thử lại" })).toHaveCount(0);
 });
 
-test("all six status tabs request their URL status and reset the page", async ({
+test("all eight status tabs request their URL status and reset the page", async ({
   page,
 }) => {
   await mockAccount(page);
   const states = [
     "PENDING_PAYMENT",
     "CONFIRMED",
+    "PREPARING",
     "SHIPPING",
     "COMPLETED",
     "CANCELLED",
+    "EXPIRED",
+    "RETURNED",
   ] as const;
   await page.goto("/account/orders?page=2");
   const tabs = page
@@ -270,4 +273,61 @@ test("missing provider response and unsafe checkout URLs give a recoverable erro
     );
     await expect(page).toHaveURL(path);
   }
+});
+
+test("tám trạng thái lọc ở máy chủ, gồm đang chuẩn bị, hết hạn và trả hàng", async ({ page }) => {
+  await mockAccount(page);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/account/orders?status=RETURNED");
+  const tabs = page.getByRole("navigation", { name: "Lọc trạng thái đơn hàng" });
+  await expect(tabs.getByRole("button")).toHaveCount(9);
+  const active = tabs.getByRole("button", { name: "Đã trả hàng" });
+  await expect(active).toHaveAttribute("aria-pressed", "true");
+  await expect(active).toBeInViewport();
+  for (const [name, status] of [["Đang chuẩn bị", "PREPARING"], ["Hết hạn", "EXPIRED"]]) {
+    const request = page.waitForRequest((r) => r.url().includes(`status=${status}`));
+    await tabs.getByRole("button", { name }).click();
+    await request;
+  }
+});
+
+test("chi tiết đơn hiện dòng giảm đã lưu, ẩn khi bằng 0", async ({ page }) => {
+  const discounted = { ...makeOrder(1), subtotal: 1_450_000, discount_amount: 100_000, total: 1_350_000 };
+  await mockAccount(page, { orders: [discounted, makeOrder(2)] });
+  await page.goto(`/account/orders/${discounted.id}`);
+  const summary = page.getByRole("region", { name: "Đơn hàng của bạn" });
+  await expect(summary).toContainText("Giảm giá");
+  await expect(summary).toContainText("100.000");
+  await expect(summary).toContainText("1.350.000");
+  await page.goto(`/account/orders/${makeOrder(2).id}`);
+  await expect(summary).not.toContainText("Giảm giá");
+});
+
+test("theo dõi: mốc hiện tại, mã đơn ở dòng phụ sao chép được", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await mockAccount(page);
+  const order = makeOrder(1);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto(`/account/orders/${order.id}/tracking`);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Theo dõi đơn hàng");
+  await expect(page.locator("[aria-current=step]")).toContainText("Đã xác nhận");
+  await page.getByRole("button", { name: "Sao chép mã đơn" }).click();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(order.number);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("thẻ đơn có một hành động chính theo trạng thái", async ({ page }) => {
+  const shipping = { ...makeOrder(1), status: "SHIPPING" as const };
+  const done = { ...makeOrder(2), status: "COMPLETED" as const };
+  const pending = {
+    ...makeOrder(3), status: "PENDING_PAYMENT" as const, payment_status: "PENDING" as const,
+    checkout_eligible: true, cancel_eligible: true,
+  };
+  await mockAccount(page, { orders: [shipping, done, pending] });
+  await page.goto("/account/orders");
+  const card = (n: string) => page.getByRole("article", { name: n });
+  await expect(card(shipping.number).locator(".primary")).toHaveText("Theo dõi đơn");
+  await expect(card(done.number).locator(".primary")).toHaveText("Mua lại");
+  await expect(card(pending.number).locator(".primary")).toHaveText("Thanh toán");
+  await expect(card(shipping.number).getByRole("button", { name: "Thanh toán" })).toHaveCount(0);
 });

@@ -20,6 +20,7 @@ export {
   useOrders,
 } from "./hooks/useOrders";
 export { OrderActions } from "./components/OrderActions";
+export { OrderTimeline } from "./components/OrderTimeline";
 export {
   cancelPendingMessage,
   OrderBadges,

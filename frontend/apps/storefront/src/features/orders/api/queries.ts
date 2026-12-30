@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import type { NavigateFunction } from "react-router";
-import { getOrderRepository, type Owner } from "./repository";
+import { getOrderRepository, isLocalOrders, type Owner } from "./repository";
 import { OrderError, type Order } from "@veloaxis/domain/order-model";
 import {
   getAccountOrder,
   listAccountOrders,
+  resumeAccountPayment,
   type OrderFilters,
 } from "./accountApi";
 
@@ -70,8 +71,10 @@ export async function resumePayment(
   owner: Owner,
   id: string,
   navigate: NavigateFunction,
+  scenario?: string,
 ) {
-  const session = await getOrderRepository(owner).startCheckout(id);
+  if (!isLocalOrders) return resumeAccountPayment(id);
+  const session = await getOrderRepository(owner, scenario).startCheckout(id);
   if (!session.checkout_url) throw new OrderError("REDIRECT_FAILED");
   if (session.checkout_url.startsWith("/")) navigate(session.checkout_url);
   else window.location.assign(session.checkout_url);
