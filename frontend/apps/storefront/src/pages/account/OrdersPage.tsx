@@ -18,7 +18,9 @@ import {
   OrderTime,
   Reorder,
   resumePayment,
+  useScreenSignal,
   useOrders,
+  usePageRestore,
 } from "../../features/orders";
 import { ProductImage } from "../../shared/ui/ProductCard";
 
@@ -39,8 +41,10 @@ function OrderCard({ order, search, owner }: { order: Order; search: string; own
   const first = order.items[0];
   const navigate = useNavigate();
   const client = useQueryClient();
+  const screenSignal = useScreenSignal();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  usePageRestore(() => setBusy(false));
   // Mỗi trạng thái chỉ có một hành động chính.
   const canPay = canResumePayment(order);
   const tracking = !canPay && inProgress.includes(order.status);
@@ -48,7 +52,7 @@ function OrderCard({ order, search, owner }: { order: Order; search: string; own
     setBusy(true);
     setFailure("");
     try {
-      await resumePayment(owner, order.id, navigate);
+      await resumePayment(owner, order.id, navigate, undefined, screenSignal());
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Chưa mở được trang thanh toán.");
       setBusy(false);

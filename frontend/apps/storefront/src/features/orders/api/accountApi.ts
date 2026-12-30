@@ -78,7 +78,16 @@ export class PaymentClosedError extends Error {
   }
 }
 
-export async function resumeAccountPayment(id: string) {
+/** `signal` hủy khi khách rời màn hình đã bấm thanh toán: khi đó bỏ cả link lẫn lỗi. */
+export async function resumeAccountPayment(id: string, signal?: AbortSignal) {
+  try {
+    await openPayment(id, signal);
+  } catch (error) {
+    if (!signal?.aborted) throw error;
+  }
+}
+
+async function openPayment(id: string, signal?: AbortSignal) {
   const key =
     sessionKeys.get(id) ??
     (typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -131,5 +140,6 @@ export async function resumeAccountPayment(id: string) {
   const order = await getAccountOrder(id);
   if (!canResumePayment(order) || paymentView(order) === "review")
     throw new PaymentClosedError();
+  if (signal?.aborted) return;
   window.location.assign(url.href);
 }

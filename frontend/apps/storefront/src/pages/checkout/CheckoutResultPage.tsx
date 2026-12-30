@@ -13,6 +13,8 @@ import {
   Reorder,
   resumePayment,
   useOrder,
+  usePageRestore,
+  useScreenSignal,
 } from "../../features/orders";
 
 const maxChecks = 5;
@@ -51,11 +53,13 @@ export function CheckoutResultPage() {
 
 function Result({ id, profile }: { id: string; profile: UserMe }) {
   const navigate = useNavigate();
+  const screenSignal = useScreenSignal();
   const owner = { id: profile.id, email: profile.email ?? "" };
   const query = useOrder(owner, id);
   const [checks, setChecks] = useState(0);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
+  usePageRestore(() => setBusy(false));
   const view = query.data && paymentView(query.data);
   const { refetch } = query;
 
@@ -107,7 +111,7 @@ function Result({ id, profile }: { id: string; profile: UserMe }) {
     setBusy(true);
     setFailure("");
     try {
-      await resumePayment(owner, id, navigate);
+      await resumePayment(owner, id, navigate, undefined, screenSignal());
     } catch (error) {
       setFailure(error instanceof Error && error.message ? error.message : "Chưa mở được trang thanh toán.");
       void refetch();

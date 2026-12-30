@@ -5,11 +5,12 @@ import { cancelAccountOrder, resumeAccountPayment } from "../api/accountApi";
 import { refreshWallet } from "../../vouchers/api";
 import { canResumePayment, paymentView, type Order } from "@veloaxis/domain/order-model";
 import { cancelPendingMessage, OrderTime } from "./OrderInfo";
-import { detailKey, listKey } from "../api/queries";
+import { detailKey, listKey, useScreenSignal } from "../api/queries";
 import { Reorder } from "./Reorder";
 
 export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
   const client = useQueryClient();
+  const screenSignal = useScreenSignal();
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
     const key = detailKey(owner, order.id);
     try {
       if (action === "pay") {
-        await resumeAccountPayment(order.id);
+        await resumeAccountPayment(order.id, screenSignal());
       } else {
         const updated = await cancelAccountOrder(order.id);
         // Chỉ cập nhật cache còn tồn tại, tránh khôi phục dữ liệu sau đăng xuất.

@@ -370,3 +370,309 @@ test.describe("bấm tăng số lượng liên tiếp", () => {
       expect(state.carts["khach-a"].items[0].quantity).toBe(quantity);
     });
 });
+
+// Đợt review thứ hai của PR #38.
+const addressOfB = { ...address, id: "address-b", recipient_name: "Người nhận B", recipient_phone: "0922222222", address_line: "2 Lê Lợi" };
+const changedRecord = { ...address, recipient_name: "Người nhận mới", recipient_phone: "0933333333", address_line: "9 Trần Phú" };
+
+async function reselect(page: Page) {
+  await page.getByRole("button", { name: "Đổi", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Chọn địa chỉ nhận hàng" });
+  await picker.getByRole("radio").first().check();
+  await picker.getByRole("button", { name: "Dùng địa chỉ này" }).click();
+}
+
+for (const [label, finalCheckFails] of [["xác minh cuối ra B", false], ["xác minh cuối bị lỗi", true]] as const)
+  test(`đổi tài khoản lúc đang đọc sổ địa chỉ, ${label}: không tạo đơn`, async ({ page }) => {
+    const state = await mockShop(page);
+    const book = gate();
+    let hold = false;
+    let broken = false;
+    state.intercept = async (_m, path) => {
+      if (path === "/me" && broken) return { status: 503, json: { message: "Tạm lỗi" } };
+      if (path !== "/me/addresses") return undefined;
+      if (hold) {
+        hold = false;
+        await book.wait;
+        return { json: [address] };
+      }
+      return state.user?.id === "khach-b" ? { json: [addressOfB] } : undefined;
+    };
+    await checkout(page, state);
+    await name(page).fill("A đã sửa tay");
+    await expect(place(page)).toBeEnabled();
+    hold = true;
+    await place(page).click();
+    await expect.poll(() => hold).toBe(false);
+    state.user = customer("khach-b");
+    broken = finalCheckFails;
+    book.open();
+    if (finalCheckFails) await expect(page.getByText("Chưa kiểm tra được tài khoản")).toBeVisible();
+    else await expect(name(page)).toHaveValue("Người nhận B");
+    await page.waitForTimeout(300);
+    expect(state.called("POST", "/orders")).toHaveLength(0);
+    if (finalCheckFails) return;
+    await page.getByRole("radio", { name: /COD/ }).check();
+    await place(page).click();
+    await expect.poll(() => state.called("POST", "/orders").length).toBe(1);
+    expect(state.called("POST", "/orders")[0].body!.address_id).toBe("address-b");
+  });
+
+test.describe("F5 khôi phục bản nháp", () => {
+  async function start(page: Page) {
+    const state = await mockShop(page);
+    const book = { list: [address] as Json[] };
+    state.intercept = (_m, path) => (path === "/me/addresses" ? { json: book.list } : undefined);
+    await checkout(page, state);
+    return { state, book };
+  }
+  async function mustReconfirm(page: Page, state: Shop) {
+    await expect(page.getByText("Địa chỉ trong bản nháp đã thay đổi")).toBeVisible();
+    await expect(place(page)).toBeDisabled();
+    await expect(card(page)).not.toContainText("9 Trần Phú");
+    await page.getByLabel("Số điện thoại", { exact: true }).press("Enter");
+    expect(state.called("POST", "/orders")).toHaveLength(0);
+    await reselect(page);
+    for (const text of ["Người nhận mới", "0933333333", "9 Trần Phú"]) await expect(card(page)).toContainText(text);
+    await expect(name(page)).toHaveValue("Người nhận mới");
+    await expect(place(page)).toBeEnabled();
+    await place(page).click();
+    await expect.poll(() => state.called("POST", "/orders").length).toBe(1);
+    expect(state.called("POST", "/orders")[0].body!.address_id).toBe("address-a");
+  }
+
+  test("bản ghi đổi dưới cùng ID: phải chọn lại", async ({ page }) => {
+    const { state, book } = await start(page);
+    book.list = [changedRecord];
+    await page.reload();
+    await mustReconfirm(page, state);
+  });
+
+  test("đổi phương thức lúc chưa chọn lại rồi F5 vẫn phải chọn lại", async ({ page }) => {
+    const { state, book } = await start(page);
+    book.list = [changedRecord];
+    await page.reload();
+    await expect(page.getByText("Địa chỉ trong bản nháp đã thay đổi")).toBeVisible();
+    await page.getByRole("radio", { name: /Stripe/ }).check();
+    await page.getByRole("radio", { name: /COD/ }).check();
+    await page.reload();
+    await mustReconfirm(page, state);
+  });
+
+  test("bản nháp cũ thiếu dữ liệu đối chiếu: phải chọn lại", async ({ page }) => {
+    const { state, book } = await start(page);
+    await page.evaluate(() => {
+      const drafts = JSON.parse(sessionStorage.getItem("veloaxis.checkout.draft")!);
+      for (const draft of Object.values<Record<string, string>>(drafts)) delete draft.record;
+      sessionStorage.setItem("veloaxis.checkout.draft", JSON.stringify(drafts));
+    });
+    book.list = [changedRecord];
+    await page.reload();
+    await mustReconfirm(page, state);
+  });
+
+  test("bản ghi không đổi: giữ số khách nhập tay", async ({ page }) => {
+    const { state } = await start(page);
+    await page.getByLabel("Số điện thoại", { exact: true }).fill("0944444444");
+    await page.getByRole("radio", { name: /Stripe/ }).check();
+    await page.getByRole("radio", { name: /COD/ }).check();
+    await page.reload();
+    await expect(page.getByLabel("Số điện thoại", { exact: true })).toHaveValue("0944444444");
+    await expect(place(page)).toBeEnabled();
+    await place(page).click();
+    await expect.poll(() => state.called("POST", "/orders").length).toBe(1);
+    expect(state.called("POST", "/orders")[0].body!.recipient).toEqual({ full_name: "Người nhận A", phone: "0944444444" });
+  });
+});
+
+test.describe("khóa biểu mẫu khi đang gửi", () => {
+  async function expectLocked(page: Page) {
+    for (const label of ["Họ và tên người nhận", "Số điện thoại"])
+      await expect(page.getByLabel(label, { exact: true })).not.toBeEditable();
+    await expect(page.getByRole("radio", { name: /Stripe/ })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: /COD/ })).toBeDisabled();
+    await expect(page.getByLabel("Chọn voucher trong ví")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Đổi", exact: true })).toHaveCount(0);
+  }
+
+  test("giữ khóa qua bước kiểm tra và bước tạo đơn", async ({ page }) => {
+    const state = await mockShop(page);
+    const book = gate();
+    const order = gate();
+    let hold = false;
+    state.intercept = async (method, path) => {
+      if (path === "/me/addresses" && hold) await book.wait;
+      if (path === "/orders" && method === "POST") await order.wait;
+      return undefined;
+    };
+    await checkout(page, state);
+    hold = true;
+    const quotes = state.called("POST", "/checkout/quote").length;
+    await place(page).click();
+    for (const release of [book.open, order.open]) {
+      await expectLocked(page);
+      await name(page).press("End");
+      await page.keyboard.type("x");
+      await page.keyboard.press("Enter");
+      await page.getByRole("radio", { name: /Stripe/ }).click({ force: true });
+      await expect(name(page)).toHaveValue("Người nhận A");
+      await expect(page.getByRole("radio", { name: /COD/ })).toBeChecked();
+      release();
+      if (release === book.open) await expect.poll(() => state.called("POST", "/orders").length).toBe(1);
+    }
+    await expect(page).toHaveURL(/checkout\/result\//);
+    expect(state.called("POST", "/orders")).toHaveLength(1);
+    expect(state.called("POST", "/checkout/quote")).toHaveLength(quotes);
+  });
+
+  test("kiểm tra lỗi thì mở lại biểu mẫu, giữ dữ liệu", async ({ page }) => {
+    const state = await mockShop(page);
+    let broken = false;
+    state.intercept = (_m, path) =>
+      path === "/me/addresses" && broken ? { status: 503, json: { message: "Tạm lỗi" } } : undefined;
+    await checkout(page, state);
+    await name(page).fill("Tên nhập tay");
+    await expect(place(page)).toBeEnabled();
+    broken = true;
+    await place(page).click();
+    await expect(page.getByText("Chưa kiểm tra được tài khoản")).toBeVisible();
+    await expect(name(page)).toBeEditable();
+    await expect(name(page)).toHaveValue("Tên nhập tay");
+    await expect(page.getByRole("radio", { name: /Stripe/ })).toBeEnabled();
+    expect(state.called("POST", "/orders")).toHaveLength(0);
+  });
+});
+
+test.describe("link Stripe về sau khi khách rời màn hình", () => {
+  const stripe = () =>
+    orderDto({
+      status: "PENDING_PAYMENT", payment_method: "stripe", payment_status: "PENDING",
+      checkout_eligible: true, cancel_eligible: true,
+      history: [{ status: "PENDING_PAYMENT", at: "2026-12-30T00:00:00Z" }],
+    });
+
+  async function watch(page: Page) {
+    const state = await mockShop(page);
+    state.orders = [stripe()];
+    const visits: string[] = [];
+    const link = gate();
+    await page.route("https://checkout.stripe.com/**", (route) => {
+      visits.push(route.request().url());
+      return route.fulfill({ contentType: "text/html", body: "stripe" });
+    });
+    state.intercept = async (method, path) => {
+      if (path === "/orders" && method === "POST") return { status: 201, json: stripe() };
+      if (path !== `/orders/${id}/checkout`) return undefined;
+      await link.wait;
+      return { json: { payment_id: "p1", status: "PENDING", checkout_url: "https://checkout.stripe.com/c/pay/b" } };
+    };
+    const asked = () => expect.poll(() => state.called("POST", `/orders/${id}/checkout`).length).toBe(1);
+    return { state, visits, link, asked };
+  }
+  const screens = [
+    ["danh sách", "/account/orders", "Thanh toán"],
+    ["chi tiết", `/account/orders/${id}`, "Tiếp tục thanh toán"],
+    ["trang kết quả", `/checkout/result/${id}`, "Thanh toán lại"],
+    ["ngay sau khi đặt", "/checkout?variant_id=sku-1&quantity=1", ""],
+  ] as const;
+
+  for (const [screen, url, button] of screens)
+    for (const leave of [true, false])
+      test(`${screen}: ${leave ? "đã về trang chủ thì không mở Stripe" : "còn ở lại thì mở một lần"}`, async ({ page }) => {
+        const { visits, link, asked } = await watch(page);
+        await page.goto(shop + url);
+        if (button) await page.getByRole("button", { name: button, exact: true }).click();
+        else {
+          await page.getByRole("radio", { name: /Stripe/ }).check();
+          await place(page).click();
+        }
+        await asked();
+        if (leave) {
+          await page.locator('header a[href="/"]').first().click();
+          await expect(page).toHaveURL(`${shop}/`);
+        }
+        link.open();
+        await page.waitForTimeout(800);
+        expect(visits).toHaveLength(leave ? 0 : 1);
+      });
+
+  test("đặt từ giỏ và còn ở lại thì vẫn mở Stripe một lần", async ({ page }) => {
+    const { state, visits, link, asked } = await watch(page);
+    state.carts["khach-a"] = { version: 1, items: [{ variant_id: "sku-1", quantity: 1, selected: true }] };
+    await page.goto(`${shop}/checkout`);
+    await page.getByRole("radio", { name: /Stripe/ }).check();
+    await place(page).click();
+    await asked();
+    link.open();
+    await expect.poll(() => visits.length).toBe(1);
+  });
+});
+
+test.describe("bản nháp được lưu khi khách đổi thông tin nhận hàng", () => {
+  const second = { ...address, id: "address-2", is_default: false, recipient_name: "Người thứ hai", recipient_phone: "0933333333", address_line: "2 Lê Lợi" };
+
+  async function start(page: Page) {
+    const state = await mockShop(page);
+    state.intercept = (_m, path) => (path === "/me/addresses" ? { json: [address, second] } : undefined);
+    await checkout(page, state); // chọn COD: nháp đã có địa chỉ đầu
+    return state;
+  }
+  async function pickSecond(page: Page) {
+    await page.getByRole("button", { name: "Đổi", exact: true }).click();
+    await page.getByRole("radio", { name: /2 Lê Lợi/ }).check();
+    await page.getByRole("button", { name: "Dùng địa chỉ này" }).click();
+    await expect(card(page)).toContainText("2 Lê Lợi");
+  }
+
+  test("đổi địa chỉ rồi F5 giữ địa chỉ vừa chọn", async ({ page }) => {
+    const state = await start(page);
+    await pickSecond(page);
+    await page.reload();
+    await expect(card(page)).toContainText("2 Lê Lợi");
+    await expect(name(page)).toHaveValue("Người thứ hai");
+    await place(page).click();
+    await expect.poll(() => state.called("POST", "/orders").length).toBe(1);
+    expect(state.called("POST", "/orders")[0].body!.address_id).toBe("address-2");
+  });
+
+  test("gõ tên và số điện thoại rồi F5 ngay vẫn còn", async ({ page }) => {
+    await start(page);
+    await name(page).fill("Tên gõ tay");
+    await page.getByLabel("Số điện thoại", { exact: true }).fill("0944444444");
+    await page.reload();
+    await expect(name(page)).toHaveValue("Tên gõ tay");
+    await expect(page.getByLabel("Số điện thoại", { exact: true })).toHaveValue("0944444444");
+    await expect(place(page)).toBeEnabled();
+  });
+});
+
+test.describe("nút thanh toán sau khi trình duyệt khôi phục trang", () => {
+  for (const [screen, url, button] of [
+    ["danh sách", "/account/orders", "Thanh toán"],
+    ["kết quả", `/checkout/result/${id}`, "Thanh toán lại"],
+  ] as const)
+    test(`${screen}: bấm Back từ Stripe thì bấm lại được`, async ({ page }) => {
+      const state = await mockShop(page);
+      state.orders = [
+        orderDto({
+          status: "PENDING_PAYMENT", payment_method: "stripe", payment_status: "PENDING",
+          checkout_eligible: true, cancel_eligible: true,
+          history: [{ status: "PENDING_PAYMENT", at: "2026-12-30T00:00:00Z" }],
+        }),
+      ];
+      state.intercept = (_m, path) =>
+        path === `/orders/${id}/checkout`
+          ? { json: { payment_id: "p1", status: "PENDING", checkout_url: "https://checkout.stripe.com/c/pay/b" } }
+          : undefined;
+      let left = 0;
+      // 204: trình duyệt ở lại trang, giống trang được giữ trong bộ nhớ đệm.
+      await page.route("https://checkout.stripe.com/**", (route) => (left++, route.fulfill({ status: 204 })));
+      await page.goto(`${shop}${url}`);
+      const pay = page.getByRole("button", { name: button, exact: true });
+      await pay.click();
+      await expect.poll(() => left).toBe(1);
+      await expect(pay).toBeDisabled();
+      await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+      await expect(pay).toBeEnabled();
+    });
+});

@@ -18,6 +18,8 @@ export const emptyForm = {
   address_id: "",
   payment_method: "",
   voucher_id: "",
+  // Nội dung bản ghi địa chỉ lúc khách xác nhận, để đối chiếu khi khôi phục nháp.
+  record: "",
 };
 export type CheckoutValues = typeof emptyForm;
 export type CheckoutErrors = Partial<Record<keyof CheckoutValues, string>>;

@@ -64,6 +64,30 @@ Ghép `origin/dev` tại `1c7c9f6`, không xung đột. Theo phần phối hợp
 
 Sau khi ghép: split 98/98, fixture 120/121 (`bootstrap.spec.ts`), 13/13 tình huống review trên FastAPI cục bộ, frontend `lint`, `typecheck`, `build` đạt. Các số liệu ở mục Kiểm tra là trước khi ghép.
 
+## Sửa theo review lần hai (commit `c9d79a9`)
+
+Test mới trong `regressions-04.spec.ts` (API giả lập) được chạy trước khi sửa: 10 ca đỏ, 32 ca đạt (tính cả ca cũ và ca giữ hành vi).
+
+| Mức | Lỗi | Cách sửa |
+|---|---|---|
+| P0 | Đổi tài khoản trong lúc đọc sổ địa chỉ vẫn tạo đơn | Xác minh lại chủ tài khoản sau khi đọc sổ; đổi chủ hoặc không xác minh được thì không gửi |
+| P0 | Tải lại trang ghép tên, số điện thoại cũ với địa chỉ mới | Bản nháp lưu ảnh chụp bản ghi đã chọn; bản ghi khác ảnh chụp hoặc bản nháp cũ không có ảnh chụp thì phải chọn lại và báo giá lại |
+| P1 | Sửa được biểu mẫu khi đơn đang tạo | Khóa tên, số điện thoại, địa chỉ, voucher và phương thức trong lúc gửi; lỗi thì mở lại |
+| P2 | Link Stripe về muộn kéo khách khỏi màn hình đang xem | Rời màn hình thì hủy yêu cầu và không chuyển trang, ở cả thanh toán, kết quả, danh sách và chi tiết đơn |
+
+Không lưu cờ "đã sửa tay" cho từng trường: bản ghi còn khớp ảnh chụp thì giữ nguyên phần khách đã gõ, không khớp thì thay toàn bộ khi chọn lại.
+
+Sau khi sửa: split 115/115 (`regressions-04`: 42 ca), fixture 120/121 (`bootstrap.spec.ts`), frontend `lint`, `typecheck`, `build` đạt. Trên Chromium với FastAPI và PostgreSQL cục bộ, dữ liệu giả: 17/17, gồm 13 tình huống cũ và một ca cho mỗi lỗi mới; link Stripe là phản hồi giả lập. Backend không sửa nên không chạy lại pytest.
+
+Tự rà thêm sau đợt này, tái hiện bằng test trước khi sửa (4 ca đỏ):
+
+- Đổi địa chỉ hoặc gõ tên, số điện thoại rồi tải lại trang thì mất phần vừa đổi, có thể quay về địa chỉ cũ. Nay bản nháp được lưu ngay khi chọn và khi gõ.
+- Nút thanh toán ở danh sách đơn và trang kết quả vẫn bị khóa nếu trình duyệt khôi phục trang khi quay lại từ Stripe. Nay mở lại khi nhận `pageshow` từ bộ nhớ đệm; ca kiểm tra phát sự kiện này, chưa thử Back thật.
+
+Sau đó: split 119/119 (`regressions-04`: 46 ca), fixture 120/121 (`bootstrap.spec.ts`), frontend `lint`, `typecheck`, `build` đạt. Chạy lại 17 tình huống trên Chromium với backend cục bộ: 17/17.
+
+Giới hạn: tài khoản đổi sau lần xác minh cuối, đúng lúc yêu cầu tạo đơn đang gửi, chỉ chặn được ở API (phần của Khánh, không đổi hợp đồng trong đợt này). Chưa chạy trên Firefox và Stripe Test.
+
 ## Chạy và xem
 
 Từ gốc repo, sau khi cài phụ thuộc:

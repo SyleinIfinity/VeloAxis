@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { NavigateFunction } from "react-router";
 import { getOrderRepository, isLocalOrders, type Owner } from "./repository";
 import { OrderError, type Order } from "@veloaxis/domain/order-model";
@@ -67,14 +67,38 @@ export function useOrder(owner: Owner, id: string) {
   return query;
 }
 
+/** Tín hiệu hủy khi màn hình đóng; gọi hàm trả về ngay lúc bắt đầu thao tác. */
+export function useScreenSignal() {
+  const controller = useRef(new AbortController());
+  useEffect(() => {
+    // StrictMode chạy effect hai lần: lần sau cần tín hiệu mới.
+    if (controller.current.signal.aborted) controller.current = new AbortController();
+    return () => controller.current.abort();
+  }, []);
+  return () => controller.current.signal;
+}
+
+/** Back từ Stripe có thể khôi phục nguyên trang: mở lại nút đã khóa lúc chuyển đi. */
+export function usePageRestore(onRestore: () => void) {
+  useEffect(() => {
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) onRestore();
+    };
+    window.addEventListener("pageshow", restore);
+    return () => window.removeEventListener("pageshow", restore);
+  }, [onRestore]);
+}
+
 export async function resumePayment(
   owner: Owner,
   id: string,
   navigate: NavigateFunction,
   scenario?: string,
+  signal?: AbortSignal,
 ) {
-  if (!isLocalOrders) return resumeAccountPayment(id);
+  if (!isLocalOrders) return resumeAccountPayment(id, signal);
   const session = await getOrderRepository(owner, scenario).startCheckout(id);
+  if (signal?.aborted) return;
   if (!session.checkout_url) throw new OrderError("REDIRECT_FAILED");
   if (session.checkout_url.startsWith("/")) navigate(session.checkout_url);
   else window.location.assign(session.checkout_url);
