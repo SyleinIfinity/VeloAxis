@@ -104,11 +104,11 @@ test("address can be changed or added for this order; cancel keeps it", async ({
   const delivery = page.getByTestId("delivery-address");
   await expect(delivery).toContainText("1 Bạch Đằng, Hải Châu, Đà Nẵng");
   const picker = page.getByRole("dialog", { name: "Chọn địa chỉ nhận hàng" });
-  await page.getByRole("button", { name: "Thay đổi" }).click();
+  await page.getByRole("button", { name: "Đổi", exact: true }).click();
   await picker.getByRole("button", { name: "Đóng" }).click();
   await expect(delivery).toContainText("1 Bạch Đằng");
 
-  await page.getByRole("button", { name: "Thay đổi" }).click();
+  await page.getByRole("button", { name: "Đổi", exact: true }).click();
   await picker.getByRole("button", { name: "Thêm địa chỉ" }).click();
   const form = page.getByRole("dialog", { name: "Thêm địa chỉ" });
   await form.getByLabel("Số nhà, đường").fill("25 Lê Duẩn");
@@ -178,4 +178,64 @@ test("a created cart order stays on screen until checkout is opened again", asyn
   await expect(page.getByRole("alert")).toContainText("Đơn đã được tạo");
   await expect(page.getByRole("region", { name: "Đơn hàng của bạn" })).toContainText("× 1");
   await expect(cartButton(page)).toContainText("0");
+});
+
+for (const width of [320, 390]) {
+  test(`ngăn giỏ ở ${width}px đọc trọn giá, tách nút xóa và trả tiêu điểm`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await addToCart(page, "veloaxis-r1", "r1-green-m");
+    const drawer = page.getByRole("dialog", { name: "Giỏ hàng" });
+    const opener = page.getByRole("button", { name: /^Giỏ hàng, / });
+    await opener.click();
+    await drawer.getByRole("button", { name: /Tăng số lượng/ }).click();
+    const total = drawer.locator(".cart-line-total");
+    const remove = drawer.getByRole("button", { name: /^Xóa (?!toàn)/ });
+    await expect(total).toContainText("41.800.000");
+    const panel = (await drawer.locator(".cart-panel").boundingBox())!;
+    for (const item of [total, remove]) {
+      const box = (await item.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(panel.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(panel.x + panel.width);
+    }
+    // Giá không bị cắt và nút xóa không nằm chung cụm tăng giảm.
+    expect(await total.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBeTruthy();
+    const info = (await drawer.locator(".cart-line-info").boundingBox())!;
+    const price = (await total.boundingBox())!;
+    expect(price.x).toBeGreaterThanOrEqual(info.x - 1);
+    const quantity = (await drawer.locator(".quantity-control").boundingBox())!;
+    const bin = (await remove.boundingBox())!;
+    expect(bin.x - (quantity.x + quantity.width)).toBeGreaterThanOrEqual(16);
+    await drawer.getByRole("checkbox", { name: /Chọn tất cả/ }).uncheck();
+    await expect(drawer.locator(".cart-totals")).toContainText(/(^|\D)0\s*₫/);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+}
+
+test("giỏ trống ưu tiên một lối quay lại mua sắm và Esc trả tiêu điểm", async ({ page }) => {
+  await page.goto("/");
+  const open = page.getByRole("button", { name: /^Giỏ hàng, 0 sản phẩm$/ });
+  await open.focus();
+  await page.keyboard.press("Enter");
+  const drawer = page.getByRole("dialog", { name: "Giỏ hàng" });
+  await expect(drawer.getByRole("button", { name: "Tiếp tục mua sắm" })).toHaveClass(/primary/);
+  await expect(drawer.getByRole("button", { name: "Xóa toàn bộ" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+});
+
+test.describe("thao tác chạm (giả lập Chromium)", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test("chạm để thêm, tăng số lượng, xóa và đóng giỏ", async ({ page }) => {
+    await page.goto("/products/veloaxis-r1?variant_id=r1-green-m");
+    await page.getByRole("button", { name: "Thêm vào giỏ" }).tap();
+    const drawer = page.getByRole("dialog", { name: "Giỏ hàng" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole("button", { name: /^Tăng/ }).tap();
+    await expect(drawer).toContainText("41.800.000");
+    await drawer.getByRole("button", { name: /^Xóa (?!toàn)/ }).tap();
+    await expect(drawer).toContainText("Giỏ hàng đang trống");
+  });
 });

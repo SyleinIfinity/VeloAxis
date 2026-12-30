@@ -1,0 +1,28 @@
+/* Bổ sung cho ngăn giỏ: giá nằm cạnh thông tin, nút xóa tách khỏi tăng giảm. */
+.cart-drawer .cart-lines li {
+  grid-template-columns: auto 94px minmax(0, 1fr);
+}
+.cart-line-total {
+  font-size: 15px;
+  white-space: nowrap;
+}
+.cart-line-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  justify-self: stretch;
+  gap: 16px;
+}
+.cart-held {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--shop-border);
+  border-radius: 8px;
+  font-size: 14px;
+}
+@media (max-width: 479px) {
+  .cart-drawer .cart-lines li {
+    grid-template-columns: auto 64px minmax(0, 1fr);
+    gap: 8px;
+  }
+}

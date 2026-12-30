@@ -30,7 +30,7 @@ export const orderLabels: Record<OrderStatus, string> = {
   SHIPPING: "Đang giao",
   COMPLETED: "Hoàn thành",
   CANCELLED: "Đã hủy",
-  RETURNED: "Đã nhận lại hàng",
+  RETURNED: "Đã trả hàng",
   EXPIRED: "Hết hạn",
 };
 

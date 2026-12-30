@@ -1,4 +1,4 @@
-import { api, extractApiError, mutationHeaders } from "@veloaxis/api-client";
+import { api, extractApiError, mutationHeaders, type ApiError } from "@veloaxis/api-client";
 import type { components } from "@veloaxis/api-client/schema";
 import { isLocalCatalog } from "../../catalog/api/repository";
 import { createLocalOrderRepository } from "./localRepository";
@@ -7,6 +7,7 @@ import {
   type CartLine,
   type CheckoutSession,
   type CreateOrderInput,
+  type Destination,
   type Order,
   type OrderErrorCode,
   type Quote,
@@ -20,8 +21,9 @@ export interface Owner {
 export interface OrderRepository {
   quote: (
     items: CartLine[],
-    address?: ShippingAddress,
+    destination?: Destination,
     voucherId?: string | null,
+    cartVersion?: number,
   ) => Promise<Quote>;
   createOrder: (
     input: CreateOrderInput,
@@ -84,14 +86,48 @@ function toOrder(dto: components["schemas"]["OrderDTO"]): Order {
   };
 }
 
-function mapErrorCode(raw: unknown): OrderErrorCode {
+const toAddressInput = (a: ShippingAddress) => ({
+  country: "VN" as const,
+  province_code: a.province_code ?? "",
+  province_name: a.province,
+  ward_code: a.ward_code ?? "",
+  ward_name: a.ward,
+  street_address: a.street_address,
+  note: a.note ?? null,
+});
+
+// Đọc mã lỗi của API; thông báo có thể là câu tiếng Việt.
+function mapErrorCode({ code, message }: { code: string; message: string }): OrderErrorCode {
+  const raw = `${code} ${message}`;
   const txt = typeof raw === "string" ? raw : "";
+  if (txt.includes("CART_VERSION_CONFLICT") || txt.includes("CART_SELECTION_CHANGED"))
+    return "CART_CHANGED";
+  if (
+    txt.includes("INVALID_LOCATION") ||
+    txt.includes("INVALID_SAVED_ADDRESS") ||
+    txt.includes("Không tìm thấy địa chỉ")
+  )
+    return "ADDRESS_INVALID";
   if (txt.includes("PRICE_CHANGED")) return "PRICE_CHANGED";
   if (txt.includes("OUT_OF_STOCK")) return "OUT_OF_STOCK";
   if (txt.includes("PRODUCT_UNAVAILABLE")) return "PRODUCT_UNAVAILABLE";
   if (txt.includes("VOUCHER_HELD")) return "VOUCHER_HELD";
   if (txt.includes("VOUCHER")) return "VOUCHER_UNAVAILABLE";
   return "NOT_ELIGIBLE";
+}
+
+// Chỉ nhận lỗi trỏ đúng vào người nhận, theo details[].loc của API.
+function recipientFields(error: ApiError) {
+  const fields: { full_name?: string; phone?: string } = {};
+  if (Array.isArray(error.details))
+    for (const item of error.details as { loc?: unknown[]; msg?: string }[]) {
+      const last = item?.loc?.at(-1);
+      if (last === "phone" || last === "full_name")
+        fields[last] = item.msg ?? "Giá trị không hợp lệ.";
+    }
+  if (error.message.includes("INVALID_RECIPIENT_PHONE"))
+    fields.phone = "Số điện thoại người nhận không hợp lệ.";
+  return Object.keys(fields).length ? fields : undefined;
 }
 
 // Reuse the key if the redirect response was lost in transit.
@@ -102,17 +138,24 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
     return createLocalOrderRepository(owner, scenario, false);
   }
   return {
-    quote: async (items, _address, voucherId) => {
+    quote: async (items, destination, voucherId, cartVersion) => {
       const { data, error, response } = await api.POST("/api/v1/checkout/quote", {
         headers: mutationHeaders,
         body: {
           items: items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
           voucher_id: voucherId || null,
+          ...(cartVersion === undefined ? {} : { cart_version: cartVersion }),
+          ...(destination?.address_id
+            ? { address_id: destination.address_id }
+            : destination?.shipping_address
+              ? { shipping_address: toAddressInput(destination.shipping_address) }
+              : {}),
         },
       });
       if (!data || !response.ok) {
-        const msg = extractApiError(error, response.status, "Chưa báo giá được.").message;
-        throw new OrderError(mapErrorCode(msg));
+        throw new OrderError(
+          mapErrorCode(extractApiError(error, response.status, "Chưa báo giá được.")),
+        );
       }
       return {
         items: data.lines.map((l) => ({
@@ -126,6 +169,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
           unit_price: l.unit_list_price,
           quantity: l.quantity,
           line_total: l.line_total,
+          in_stock: l.in_stock,
         })),
         eligible_subtotal: data.eligible_subtotal,
         subtotal: data.subtotal,
@@ -149,20 +193,17 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
             quantity: i.quantity,
             expected_unit_price: i.expected_unit_price,
           })),
-          recipient: {
-            full_name: input.recipient.full_name,
-            phone: input.recipient.phone,
-          },
-          shipping_address: {
-            country: "VN",
-            province_code: input.shipping_address.province_code ?? "",
-            province_name: input.shipping_address.province,
-            ward_code: input.shipping_address.ward_code ?? "",
-            ward_name: input.shipping_address.ward,
-            street_address: input.shipping_address.street_address,
-            note: input.shipping_address.note ?? null,
-          },
+          ...(input.address_id
+            ? { address_id: input.address_id }
+            : {
+                recipient: {
+                  full_name: input.recipient.full_name,
+                  phone: input.recipient.phone,
+                },
+                shipping_address: toAddressInput(input.shipping_address),
+              }),
           voucher_id: input.voucher_id ?? null,
+          ...(input.cart_version === undefined ? {} : { cart_version: input.cart_version }),
           expected_discount_amount: input.expected_discount_amount ?? null,
           expected_total: input.expected_total ?? null,
           payment_method: input.payment_method === "cod" ? "COD" : "STRIPE",
@@ -170,7 +211,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
       });
       if (!data || !response.ok) {
         const apiErr = extractApiError(error, response.status, "Chưa tạo được đơn.");
-        throw new OrderError(mapErrorCode(apiErr.message));
+        throw new OrderError(mapErrorCode(apiErr), undefined, recipientFields(apiErr));
       }
       return toOrder(data);
     },
@@ -179,7 +220,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
       const { data, error, response } = await api.GET("/api/v1/orders/{order_id}", {
         params: { path: { order_id: id } },
       });
-      if (response.status === 404) throw new OrderError("NOT_FOUND");
+      if (response.status === 404 || response.status === 422) throw new OrderError("NOT_FOUND");
       if (!data || !response.ok) {
         throw extractApiError(error, response.status, "Chưa tải được đơn hàng.");
       }
