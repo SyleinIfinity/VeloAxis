@@ -148,10 +148,19 @@ export function OrdersPage() {
   // Trên điện thoại, mục đang chọn phải nằm trong vùng nhìn thấy.
   const tabList = useRef<HTMLElement>(null);
   useEffect(() => {
-    const list = tabList.current;
-    const active = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (list && active)
-      list.scrollLeft = active.offsetLeft - list.offsetLeft - (list.clientWidth - active.clientWidth) / 2;
+    let current = true;
+    const center = () => {
+      const list = tabList.current;
+      const active = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (current && list && active)
+        list.scrollLeft = active.offsetLeft - list.offsetLeft - (list.clientWidth - active.clientWidth) / 2;
+    };
+    center();
+    // Font web tải xong làm các tab rộng thêm: căn lại theo kích thước thật.
+    void document.fonts.ready.then(center);
+    return () => {
+      current = false;
+    };
   }, [status]);
   function update(values: { status?: string; q?: string; page?: number }) {
     const next = new URLSearchParams(params);

@@ -342,3 +342,23 @@ for (const width of [320, 390])
     // Viền 1px của khung tab có thể cắt chưa tới nửa pixel.
     await expect(active).toBeInViewport({ ratio: 0.99 });
   });
+
+test("tab đang chọn vẫn nhìn thấy khi font tải xong sau lúc trang đã cuộn", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await mockAccount(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.(woff2?|ttf)(\?.*)?$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/account/orders?status=RETURNED", { waitUntil: "domcontentloaded" });
+  const list = page.locator(".order-tabs");
+  const active = list.locator('[aria-pressed="true"]');
+  await expect(active).toBeInViewport({ ratio: 0.99 });
+  const before = await list.evaluate((element) => element.scrollWidth);
+  release();
+  // Font thật rộng hơn font tạm, nên thanh tab phải giãn ra thì ca này mới có nghĩa.
+  await expect.poll(() => list.evaluate((element) => element.scrollWidth)).toBeGreaterThan(before);
+  await expect(active).toBeInViewport({ ratio: 0.99 });
+});

@@ -86,6 +86,10 @@ Tự rà thêm sau đợt này, tái hiện bằng test trước khi sửa (4 ca
 
 Sau đó: split 119/119 (`regressions-04`: 46 ca), fixture 120/121 (`bootstrap.spec.ts`), frontend `lint`, `typecheck`, `build` đạt. Chạy lại 17 tình huống trên Chromium với backend cục bộ: 17/17.
 
+CI sau đó đỏ ở ca tab trạng thái: trang cuộn tới tab đang chọn khi font web còn đang tải, tải xong tab rộng thêm và bị lệch. Nay căn lại sau `document.fonts.ready`; test giữ font lại đỏ 10/10 trước khi sửa. Sau khi sửa: ba ca tab chạy lặp 300/300, cấu hình account 57/57, split 119/119, frontend `lint`, `typecheck`, `build` đạt.
+
+Ca `an earlier finished order is not shown as the new purchase` trong `checkout.spec.ts` thỉnh thoảng đỏ khi chạy lặp trên máy (2/150, cả trước và sau đợt sửa này); chưa sửa.
+
 Giới hạn: tài khoản đổi sau lần xác minh cuối, đúng lúc yêu cầu tạo đơn đang gửi, chỉ chặn được ở API (phần của Khánh, không đổi hợp đồng trong đợt này). Chưa chạy trên Firefox và Stripe Test.
 
 ## Chạy và xem
