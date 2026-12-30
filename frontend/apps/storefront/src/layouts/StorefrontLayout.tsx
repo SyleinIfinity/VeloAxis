@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../features/auth/AuthContext";
 import { CartButton, CartDrawer } from "../features/cart/CartDrawer";
 import { ChatWidget } from "../features/chatbot/ChatWidget";
+import { NotificationButton } from "../features/notifications/NotificationButton";
 import { api } from "@veloaxis/api-client";
 import { BagIcon, ChevronIcon, SearchIcon, UserIcon } from "../shared/ui/icons";
 
@@ -112,6 +113,11 @@ export function StorefrontLayout() {
             >
               <SearchIcon />
             </button>
+            <NotificationButton
+              onOpenChange={(open) => {
+                if (open) setSearching(false);
+              }}
+            />
             <Link
               className="header-icon header-account"
               to="/account"

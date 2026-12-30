@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type Owner } from "../api/repository";
 import { cancelAccountOrder, resumeAccountPayment } from "../api/accountApi";
+import { refreshWallet } from "../../vouchers/api";
 import { canResumePayment, paymentView, type Order } from "@veloaxis/domain/order-model";
 import { cancelPendingMessage, OrderTime } from "./OrderInfo";
 import { detailKey, listKey } from "../api/queries";
@@ -39,7 +40,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
           updated,
         );
         await client.invalidateQueries({ queryKey: listKey(owner) });
-        void client.invalidateQueries({ queryKey: ["vouchers"] });
+        void refreshWallet(client, owner.id);
         await client.invalidateQueries({ queryKey: key });
       }
     } catch (error) {

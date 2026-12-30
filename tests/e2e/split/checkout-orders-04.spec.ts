@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { walletPage } from "../fixtures/shopApi";
 
 // Hai ca P0 của nhiệm vụ 04, chạy ở chế độ API với dữ liệu giả lập trong trình duyệt.
 const shop = "http://127.0.0.1:5273";
@@ -140,7 +141,7 @@ async function mockApi(page: Page, addresses = [addressA, addressB], profilePhon
     }
     if (path === `/orders/${order.id}`) return route.fulfill({ json: order });
     if (path === "/me/vouchers")
-      return route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 100 } });
+      return route.fulfill({ json: walletPage([]) });
     return route.fulfill({ json: [] });
   });
   return mock;

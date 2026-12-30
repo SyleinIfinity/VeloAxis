@@ -3,6 +3,7 @@
 from pydantic import SecretStr
 
 from app.core.config import Settings
+from app.integrations.locations import Province, Ward
 from app.main import create_app
 from scripts.prepare_vouchers_e2e import test_dsn
 
@@ -22,3 +23,12 @@ app = create_app(
         gcs_credentials_path="",
     )
 )
+
+# Keep address creation and COD checkout independent of the external directory.
+app.state.locations_cache.get = lambda settings: [
+    Province(
+        code="01",
+        name="Thành phố Hà Nội",
+        wards=[Ward(code="00004", name="Phường Ba Đình")],
+    )
+]

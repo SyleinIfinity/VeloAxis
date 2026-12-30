@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { mockShop, prices, shop, type Json, type Shop } from "../fixtures/shopApi";
+import { mockShop, prices, shop, walletPage, type Json, type Shop } from "../fixtures/shopApi";
 
 // Báo giá và voucher (nhiệm vụ 04), chế độ API.
 const voucher = (id: string, title: string) => ({
@@ -17,9 +17,11 @@ const voucher = (id: string, title: string) => ({
 });
 
 function wallet(page: number) {
-  const items = page === 1 ? Array.from({ length: 20 }, (_, i) => voucher(`v${i}`, `Mã ${i}`)) : [voucher("v-last", "Mã trang hai")];
-  return { json: { items, total: 21, page, page_size: 20, counts: {} } };
+  const items = page === 1 ? Array.from({ length: 100 }, (_, i) => voucher(`v${i}`, `Mã ${i}`)) : [voucher("v-last", "Mã trang hai")];
+  return { json: walletPage(items, 101, page) };
 }
+
+const onePage = () => ({ json: walletPage([voucher("v0", "Mã 0"), voucher("v1", "Mã 1")]) });
 
 function quote(body: Json, extra: Json = {}) {
   const item = body.items[0];
@@ -78,7 +80,7 @@ test("ví lỗi: thử lại hoặc bỏ mã sau khi khách xác nhận và báo
   let broken = false;
   const state = await open(page);
   await page.route("**/api/v1/me/vouchers?**", (route) =>
-    route.fulfill(broken ? { status: 503, json: { message: "Tạm lỗi" } } : wallet(1)),
+    route.fulfill(broken ? { status: 503, json: { message: "Tạm lỗi" } } : onePage()),
   );
   await page.reload();
   await page.getByRole("radio", { name: /COD/ }).check();
@@ -101,7 +103,7 @@ test("ví lỗi: thử lại hoặc bỏ mã sau khi khách xác nhận và báo
 
 test("đi nhận mã rồi quay lại vẫn giữ mã, phương thức và SKU", async ({ page }) => {
   await open(page);
-  await page.route("**/api/v1/me/vouchers?**", (route) => route.fulfill(wallet(1)));
+  await page.route("**/api/v1/me/vouchers?**", (route) => route.fulfill(onePage()));
   await page.reload();
   await page.getByRole("radio", { name: /COD/ }).check();
   await select(page).selectOption("v1");
@@ -121,7 +123,7 @@ test("mã không áp dụng được thì hiện lý do và chặn đặt; gỡ 
         ? quote(body!, body!.voucher_id ? { voucher_applied: false, voucher_reason: "Chưa đủ giá trị tối thiểu" } : {})
         : undefined;
   });
-  await page.route("**/api/v1/me/vouchers?**", (route) => route.fulfill(wallet(1)));
+  await page.route("**/api/v1/me/vouchers?**", (route) => route.fulfill(onePage()));
   await page.reload();
   await page.getByRole("radio", { name: /COD/ }).check();
   await select(page).selectOption("v1");
@@ -172,7 +174,7 @@ test("lời hướng dẫn thanh toán không nêu tên hạ tầng và nói rõ
 
 test("đặt xong thì bản nháp không giữ mã đã dùng cho lần mua sau", async ({ page }) => {
   await open(page);
-  await page.route("**/api/v1/me/vouchers?**", (route) => route.fulfill(wallet(1)));
+  await page.route("**/api/v1/me/vouchers?**", (route) => route.fulfill(onePage()));
   await page.reload();
   await page.getByRole("radio", { name: /COD/ }).check();
   await select(page).selectOption("v1");

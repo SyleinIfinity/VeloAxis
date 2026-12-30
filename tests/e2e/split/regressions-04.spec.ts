@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { address, customer, mockShop, orderDto, prices, shop, type Json, type Shop } from "../fixtures/shopApi";
+import { address, customer, mockShop, orderDto, prices, shop, walletPage, type Json, type Shop } from "../fixtures/shopApi";
 
 // Hồi quy cho các lỗi review PR #38 (nhiệm vụ 04), chế độ API.
 const id = "00000000-0000-0000-0000-000000000004";
@@ -225,15 +225,12 @@ for (const code of ["VOUCHER_HELD", "VOUCHER_UNAVAILABLE"])
       if (path === "/me/vouchers") {
         if (refused) await wallet.wait;
         return {
-          json: {
-            items: [{
+          json: walletPage([{
               id: "v1", voucher_code: "V1", release_id: "r1", title: "Mã 1", channel: "PUBLIC", status: "AVAILABLE",
               starts_at: "2026-01-01T00:00:00Z", expires_at: "2031-01-01T00:00:00Z", order_id: null,
               rule: { discount_type: "FIXED", discount_value: 100_000, min_spend_amount: 0, max_discount_amount: null },
               scope: { scope_type: "ALL", scope_ids: [], items: [] },
-            }],
-            total: 1, page: 1, page_size: 20, counts: {},
-          },
+            }]),
         };
       }
       if (path === "/checkout/quote") {

@@ -81,6 +81,16 @@ export function orderDto(overrides: Json = {}): Json {
   };
 }
 
+export function walletPage(items: Json[], total = items.length, page = 1) {
+  return {
+    items,
+    total,
+    page,
+    page_size: 100,
+    counts: { AVAILABLE: total, HELD: 0, USED: 0, EXPIRED: 0 },
+  };
+}
+
 type Reply = { status?: number; json?: unknown; abort?: boolean };
 
 export interface Shop {
@@ -196,7 +206,7 @@ export async function mockShop(page: Page, userId: string | null = "khach-a"): P
     if (path.startsWith("/me/cart")) return reply(route, await handleCart(method, path, body, version));
     if (path === "/me/addresses") return reply(route, { json: [address] });
     if (path === "/me/vouchers")
-      return reply(route, { json: { items: [], total: 0, page: 1, page_size: 20, counts: {} } });
+      return reply(route, { json: walletPage([]) });
     if (path === "/checkout/quote") {
       const lines = (body!.items as Line[]).map((item) => ({
         variant_id: item.variant_id,

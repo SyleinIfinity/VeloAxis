@@ -58,6 +58,12 @@ Sáu lỗi được tái hiện bằng `tests/e2e/split/regressions-04.spec.ts` 
 
 Giới hạn: thao tác thêm đang chờ phiên chỉ nằm trong bộ nhớ, tải lại trang đúng lúc đó thì mất thao tác vừa bấm (giỏ cũ vẫn còn). Địa chỉ được đối chiếu ở trình duyệt ngay trước khi gửi; thay đổi xảy ra giữa lúc đối chiếu và lúc máy chủ tạo đơn thì cần kiểm phiên bản ở API (phần của Khánh).
 
+## Ghép `dev` sau PR #37
+
+Ghép `origin/dev` tại `1c7c9f6`, không xung đột. Theo phần phối hợp trong báo cáo 04 của Bin, checkout đọc ví bằng `walletKeys.checkout` và `fetchAvailableVouchers`; tạo và hủy đơn làm mới ví bằng `refreshWallet`. Dữ liệu ví giả trong test bổ sung `counts` và cỡ trang 100 theo hợp đồng.
+
+Sau khi ghép: split 98/98, fixture 120/121 (`bootstrap.spec.ts`), 13/13 tình huống review trên FastAPI cục bộ, frontend `lint`, `typecheck`, `build` đạt. Các số liệu ở mục Kiểm tra là trước khi ghép.
+
 ## Chạy và xem
 
 Từ gốc repo, sau khi cài phụ thuộc:

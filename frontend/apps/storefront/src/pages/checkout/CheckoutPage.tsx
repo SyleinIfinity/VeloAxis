@@ -44,7 +44,11 @@ import {
   type PaymentMethod,
   type Quote,
 } from "@veloaxis/domain/order-model";
-import { fetchWallet, type WalletVoucher } from "../../features/vouchers/api";
+import {
+  fetchAvailableVouchers,
+  refreshWallet,
+  walletKeys,
+} from "../../features/vouchers/api";
 import { money } from "@veloaxis/domain/catalog";
 import { CardIcon, CashIcon } from "../../shared/ui/icons";
 import { FormField } from "@veloaxis/ui/FormField";
@@ -218,19 +222,8 @@ function CheckoutForm({
   const [cartNotice, setCartNotice] = useState("");
 
   const walletQuery = useQuery({
-    queryKey: ["vouchers", profile.id, "AVAILABLE", "checkout"],
-    // Đọc đủ mọi trang: mã cần dùng có thể nằm ở trang sau.
-    queryFn: async () => {
-      const vouchers: WalletVoucher[] = [];
-      let page = 1;
-      while (true) {
-        const data = await fetchWallet("AVAILABLE", page);
-        vouchers.push(...data.items);
-        if (!data.items.length || page * data.page_size >= data.total) break;
-        page += 1;
-      }
-      return vouchers;
-    },
+    queryKey: walletKeys.checkout(profile.id),
+    queryFn: ({ signal }) => fetchAvailableVouchers(signal),
     refetchOnMount: "always",
   });
 
@@ -520,7 +513,7 @@ function CheckoutForm({
         // Mã đã dùng cho đơn này, không tự chọn lại ở lần mua sau.
         saveDraft(profile.id, selection, { ...values, voucher_id: "" });
         // Đơn mới giữ hoặc dùng lượt: ví và đợt khuyến mãi phải đọc lại.
-        void queryClient.invalidateQueries({ queryKey: ["vouchers"] });
+        void refreshWallet(queryClient, profile.id);
         void queryClient.invalidateQueries({ queryKey: ["promotions"] });
         const fresh =
           order.status === "PENDING_PAYMENT" ||
