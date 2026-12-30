@@ -16,14 +16,18 @@ Mỗi nhiệm vụ bên dưới ghi đầy đủ phạm vi, thứ tự thực hi
 | Voucher, email và thông báo cá nhân | [Võ Hoàng Định · 05](team/mission/05-vo-hoang-dinh.md) |
 | Giỏ hàng, đặt hàng, thanh toán và vận hành đơn | [Nguyễn Lương Bin · 03](team/mission/03-nguyen-luong-bin.md) |
 
-## Phân công Nguyễn Thành Mạnh
+## Phân công Storefront và tư vấn khách hàng
 
-| Nhiệm vụ | Phạm vi | Bàn giao |
+| Người phụ trách | Nhiệm vụ và thứ tự thực hiện | Báo cáo |
 |---|---|---|
-| [02 · Chatbot AI và tư vấn trực tiếp](team/mission/02-nguyen-thanh-manh.md) | Cụm 2. Ưu tiên tách phiên chat của từng khách, sau đó hoàn thiện AI, tư vấn Staff và trợ lý Admin. | `02-nguyen-thanh-manh-rp.md` |
-| [03 · Giao diện Storefront](team/mission/03-nguyen-thanh-manh.md) | Cụm 3 → 4 → 5. Phiên và tài khoản → khung trang và điều hướng → trang chủ, danh mục và chi tiết sản phẩm. | `03-nguyen-thanh-manh-rp.md` |
+| Trần Nguyễn Thanh Dương | [04 · Giỏ hàng, đặt hàng và theo dõi đơn](team/mission/04-tran-nguyen-thanh-duong.md) · **P0** sửa sai người nhận và chặn đặt theo giá cũ. Sau đó đồng bộ giỏ, xử lý kết quả COD, Stripe và theo dõi đơn. | `04-tran-nguyen-thanh-duong-rp.md` |
+| Nguyễn Thành Mạnh | [02 · Chatbot AI và tư vấn trực tiếp](team/mission/02-nguyen-thanh-manh.md) · **P0** tách phiên chat từng khách, sau đó hoàn thiện AI, tư vấn Staff và trợ lý Admin. | `02-nguyen-thanh-manh-rp.md` |
+| Nguyễn Thành Mạnh | [03 · Giao diện Storefront](team/mission/03-nguyen-thanh-manh.md) · **P1** làm lần lượt tài khoản, khung trang và điều hướng, trang chủ và luồng chọn sản phẩm. | `03-nguyen-thanh-manh-rp.md` |
+| Nguyễn Lương Bin | [04 · Khuyến mãi, ví voucher và thông báo](team/mission/04-nguyen-luong-bin.md) · **P1** xử lý phản hồi ví sai định dạng, đồng bộ voucher với checkout, hoàn thiện nhận ưu đãi và hộp thông báo. | `04-nguyen-luong-bin-rp.md` |
 
-Mỗi nhiệm vụ có nhánh, PR vào `dev` và báo cáo riêng. Chưa chốt hạn mới.
+Bin cung cấp hàm đọc ví và nút thông báo. Dương giữ bộ chọn voucher và báo giá tại checkout. Mạnh gắn nút vào header và phụ trách điều hướng chung.
+
+Mỗi nhiệm vụ có nhánh, PR vào `dev` và [báo cáo](team/report/README.md) riêng. Chưa chốt hạn mới.
 
 ## Thiết kế ngày 26/12/2026
 
@@ -112,8 +116,8 @@ Bổ sung theo tiến độ dự án.
 | `team/` | Đăng nhập, đăng ký (FE + BE), hồ sơ và API sản phẩm · [Huỳnh Minh Dũng · 03](team/mission/03-huynh-minh-dung.md) · [04 (API Sản phẩm & nối FE)](team/mission/04-huynh-minh-dung.md) |
 | `team/` | Tài khoản, đơn hàng và khuyến mãi · [Võ Hoàng Định · 03](team/mission/03-vo-hoang-dinh.md) · [04 (API & trang Khuyến mãi)](team/mission/04-vo-hoang-dinh.md) |
 | `team/pages/` | Ảnh chụp giao diện mẫu tham chiếu từ bản lab (`01-home.png` – `21-admin-orders.png`) |
-| `team/` | Đặt hàng và kết quả thanh toán · [Trần Nguyễn Thanh Dương · 01](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, Phụ kiện, Khuyến mãi, Giỏ hàng, Checkout)](team/mission/02-tran-nguyen-thanh-duong.md) |
-| `team/` | Tài khoản và đơn hàng · [Nguyễn Lương Bin · 01](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) |
+| `team/` | Trần Nguyễn Thanh Dương · [01 (Đặt hàng và kết quả thanh toán)](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, phụ kiện, khuyến mãi, giỏ và checkout)](team/mission/02-tran-nguyen-thanh-duong.md) · [03 (Hồ sơ và quản lý tài khoản)](team/mission/03-tran-nguyen-thanh-duong.md) · [04 (Giỏ, đặt hàng và theo dõi đơn)](team/mission/04-tran-nguyen-thanh-duong.md) |
+| `team/` | Nguyễn Lương Bin · [01 (Tài khoản và đơn hàng)](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) · [03 (API giỏ, đơn và thanh toán)](team/mission/03-nguyen-luong-bin.md) · [04 (Khuyến mãi, ví và thông báo)](team/mission/04-nguyen-luong-bin.md) |
 | `team/` | Nguyễn Thành Mạnh · [01 (Cơ sở dữ liệu)](team/mission/01-nguyen-thanh-manh.md) · [02 (Chatbot AI và tư vấn trực tiếp)](team/mission/02-nguyen-thanh-manh.md) · [03 (Tài khoản, điều hướng và sản phẩm)](team/mission/03-nguyen-thanh-manh.md) |
 | `team/` | Đỗ Thành An · Thiết kế trước khi tách Backoffice · [01 (Khung Admin)](team/mission/01-do-thanh-an.md) · [02 (Danh mục và thương hiệu)](team/mission/02-do-thanh-an.md) · [03 (Sản phẩm)](team/mission/03-do-thanh-an.md) |
 | `team/` | Đỗ Thành An · Giao diện Admin dùng API và dữ liệu thật · [04 (Khung, đơn hàng và khách hàng)](team/mission/04-do-thanh-an.md) → [05 (Hàng hóa, ảnh và kho)](team/mission/05-do-thanh-an.md) → [06 (Vận hành, voucher và báo cáo)](team/mission/06-do-thanh-an.md) |
