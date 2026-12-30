@@ -24,6 +24,7 @@
 | `make contracts-check` | OpenAPI và kiểu TypeScript khớp kết quả sinh lại. |
 | `make test-functions` | 12 bài thanh toán và 5 bài email đạt. |
 | `make test-web-split` | 122 bài Playwright đạt. |
+| Kiểm thử bổ sung sau lần chạy CI đầu tiên | Khóa nút lưu yêu thích trong lúc chờ xác định khách. Kiểm thử đơn cũ chờ rời màn hình kết quả trước khi mô phỏng đã thu tiền. Ba ca liên quan đều đạt qua ba lượt chạy, hai bài `account-live` với PostgreSQL riêng cũng đạt. |
 | Kiểm tra bổ sung qua Chromium, FastAPI và PostgreSQL | Sửa địa chỉ ngay trước khi gửi đơn, nhận 409, xác nhận lại, tạo đơn COD, hủy và tìm thấy trong Lịch sử. |
 | Kiểm tra bổ sung qua FastAPI và Checkout Function chạy HTTP cục bộ | Giả lập Stripe đã nhận lệnh nhưng mất cả phản hồi tạo phiên và phản hồi hoàn tiền. Khôi phục được phiên và kết quả hoàn. Ghi nhận đúng một lệnh tạo phiên và một lệnh tạo hoàn tiền. |
 

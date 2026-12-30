@@ -271,7 +271,12 @@ test("an earlier finished order is not shown as the new purchase", async ({
 }) => {
   await placeOrder(page);
   await page.getByRole("button", { name: "Đang xử lý", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Đang xác nhận thanh toán" }),
+  ).toBeVisible();
   await visit(page, selection);
+  // Finish the earlier payment only after leaving its result screen.
+  await fillForm(page);
   await page.evaluate(() => {
     const db = JSON.parse(sessionStorage.getItem("veloaxis.orders")!);
     db.orders[0].status = "CONFIRMED";
@@ -279,7 +284,6 @@ test("an earlier finished order is not shown as the new purchase", async ({
     db.orders[0].checkout_eligible = false;
     sessionStorage.setItem("veloaxis.orders", JSON.stringify(db));
   });
-  await fillForm(page);
   await submitOrder(page);
   await expect(page.getByRole("alert")).toContainText("Bạn đã có đơn");
   await expect(page.getByRole("link", { name: "Xem đơn đó" })).toBeVisible();
