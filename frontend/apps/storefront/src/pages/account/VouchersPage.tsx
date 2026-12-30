@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { ApiError } from "@veloaxis/api-client";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAuth } from "../../features/auth/AuthContext";
 import {
   fetchWallet,
+  walletKeys,
   type VoucherStatus,
   type WalletVoucher,
 } from "../../features/vouchers/api";
@@ -21,19 +23,12 @@ const tabs: { status: VoucherStatus; label: string }[] = [
   { status: "EXPIRED", label: "Hết hạn" },
 ];
 export function VouchersPage() {
-  const { user } = useAuth();
-  const [status, setStatus] = useState<VoucherStatus>("AVAILABLE");
-  const [page, setPage] = useState(1);
-  const [details, setDetails] = useState<WalletVoucher | null>(null);
-  const isCustomer = user?.role === "CUSTOMER";
-  const query = useQuery({
-    queryKey: ["vouchers", user?.id, status, page],
-    queryFn: () => fetchWallet(status, page),
-    enabled: isCustomer,
-    refetchInterval: 60_000,
-  });
-  const items = query.data?.items ?? [];
-  if (!isCustomer) {
+  const { user, isLoading } = useAuth();
+  useEffect(() => {
+    document.title = "Ví voucher | VeloAxis";
+  }, []);
+  if (isLoading) return <Loading label="Đang kiểm tra phiên đăng nhập" />;
+  if (user?.role !== "CUSTOMER") {
     return (
       <section className="voucher-wallet">
         <h1>Ví voucher</h1>
@@ -44,6 +39,34 @@ export function VouchersPage() {
       </section>
     );
   }
+  return <CustomerWallet key={user.id} customerId={user.id} />;
+}
+
+function CustomerWallet({ customerId }: { customerId: string }) {
+  const { setUser } = useAuth();
+  const [status, setStatus] = useState<VoucherStatus>("AVAILABLE");
+  const [page, setPage] = useState(1);
+  const [detailId, setDetailId] = useState<WalletVoucher["id"] | null>(null);
+  const query = useQuery({
+    queryKey: walletKeys.page(customerId, status, page),
+    queryFn: ({ signal }) => fetchWallet(status, page, 20, signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchInterval: 60_000,
+  });
+  const data = query.isSuccess ? query.data : undefined;
+  const items = data?.items ?? [];
+  const details = items.find((item) => item.id === detailId);
+  const lastPage = data
+    ? Math.max(1, Math.ceil(data.total / data.page_size))
+    : page;
+  useEffect(() => {
+    if (query.error instanceof ApiError && query.error.status === 401)
+      setUser(null);
+  }, [query.error, setUser]);
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage]);
   return (
     <section className="voucher-wallet">
       <div className="voucher-section-heading">
@@ -61,14 +84,16 @@ export function VouchersPage() {
           <button
             key={tab.status}
             aria-pressed={status === tab.status}
-            onClick={() => { setStatus(tab.status); setPage(1); }}
+            onClick={() => {
+              setStatus(tab.status);
+              setPage(1);
+            }}
           >
-            {tab.label} (
-            {query.data?.counts[tab.status] ?? 0})
+            {tab.label} ({data?.counts[tab.status] ?? "…"})
           </button>
         ))}
       </div>
-      {query.isPending ? (
+      {query.isPending || page > lastPage ? (
         <Loading label="Đang tải ví voucher" />
       ) : query.isError ? (
         <ErrorState
@@ -92,12 +117,12 @@ export function VouchersPage() {
             <VoucherCard
               key={voucher.id}
               voucher={voucher}
-              conditions={() => setDetails(voucher)}
+              conditions={() => setDetailId(voucher.id)}
             >
               {voucher.order_id ? (
                 <Link
                   className="button primary"
-                  to={`/account/orders/${voucher.order_id}`}
+                  to={`/account/orders/${encodeURIComponent(voucher.order_id)}`}
                 >
                   {voucher.status === "HELD"
                     ? "Xem đơn đang giữ"
@@ -106,7 +131,7 @@ export function VouchersPage() {
               ) : voucher.status === "AVAILABLE" ? (
                 <Link
                   className="button primary"
-                  to={`/products?release_id=${voucher.release_id}`}
+                  to={`/products?release_id=${encodeURIComponent(voucher.release_id)}`}
                 >
                   Dùng ngay
                 </Link>
@@ -117,15 +142,24 @@ export function VouchersPage() {
           ))}
         </div>
       )}
-      {query.data && (page > 1 || query.data.total > 20) && (
+      {data && lastPage > 1 && page <= lastPage && (
         <nav aria-label="Phân trang ví voucher" className="voucher-filters">
-          <button disabled={page === 1} onClick={() => setPage(page - 1)}>Trang trước</button>
-          <span>Trang {page} / {Math.max(1, Math.ceil(query.data.total / 20))}</span>
-          <button disabled={page * 20 >= query.data.total} onClick={() => setPage(page + 1)}>Trang sau</button>
+          <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+            Trang trước
+          </button>
+          <span>
+            Trang {page} / {lastPage}
+          </span>
+          <button
+            disabled={page === lastPage}
+            onClick={() => setPage(page + 1)}
+          >
+            Trang sau
+          </button>
         </nav>
       )}
       {details && (
-        <VoucherConditions voucher={details} close={() => setDetails(null)} />
+        <VoucherConditions voucher={details} close={() => setDetailId(null)} />
       )}
     </section>
   );
