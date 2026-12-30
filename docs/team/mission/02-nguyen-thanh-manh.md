@@ -1,10 +1,10 @@
 # 02 · Nguyễn Thành Mạnh — Chatbot AI và tư vấn trực tiếp
 
-**Phạm vi** · Cụm 2. Khách có thể hỏi AI, mở đúng sản phẩm và yêu cầu gặp nhân viên. Staff nhận và xử lý cuộc tư vấn. Admin điều phối và dùng trợ lý riêng để xem số liệu.
+**Phạm vi** · Khách có thể hỏi AI, mở đúng sản phẩm và yêu cầu gặp nhân viên. Staff nhận và xử lý cuộc tư vấn. Admin điều phối và dùng trợ lý riêng để xem số liệu.
 
 **Ưu tiên** · Chặn việc người dùng sau thấy tin nhắn hoặc gửi tiếp bằng phiên chat của người dùng trước. Ba phát hiện giao diện gồm 1 P0, 1 P1 và 1 P2. Kiểm tra riêng luồng AI, quyền truy cập và tư vấn trực tiếp.
 
-**Nhánh** · `feature/02-nguyen-thanh-manh-chatbot-rag` từ `origin/dev` mới nhất. Giữ nhánh này nếu đã tạo. Tách các thay đổi theo cụm để có thể kiểm tra riêng phần P0.
+**Nhánh** · `feature/02-nguyen-thanh-manh-chatbot-rag` từ `origin/dev` mới nhất. Giữ nhánh này nếu đã tạo. Tách phần bảo vệ phiên chat để có thể kiểm tra riêng lỗi P0.
 
 **Bàn giao** · Mở PR riêng vào `dev` và viết [báo cáo theo mẫu](../report/README.md) tại `docs/team/report/02-nguyen-thanh-manh-rp.md`. Chưa chốt hạn mới.
 
@@ -26,7 +26,7 @@
 
 <a id="chat"></a>
 
-## 2. Chat và tư vấn khách hàng
+## Chat và tư vấn khách hàng
 
 Ở lần rà soát Storefront `c8fa798` ngày 29–30/12/2026, lỗi đổi khách đã tái hiện khi giả lập API. Kiểm tra cả trạng thái hiển thị lẫn yêu cầu gửi đi. Khi cùng khách chuyển trang, giữ khung mở hoặc thu gọn, vị trí đang đọc và hội thoại. Tham khảo [bố cục khung chat](../pages/08-chatbot-open.png).
 

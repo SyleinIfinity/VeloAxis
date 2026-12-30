@@ -1,16 +1,16 @@
 # 03 · Nguyễn Thành Mạnh — Tài khoản, điều hướng và sản phẩm trên Storefront
 
-**Phạm vi** · Một nhiệm vụ giao diện khách hàng, làm theo thứ tự **3 → 4 → 5**. Khách đăng nhập, cập nhật địa chỉ, mở nhanh các mục tài khoản, tìm và chọn đúng SKU để thêm vào giỏ hoặc mua ngay.
+**Phạm vi** · Hoàn thiện hành trình khách hàng từ đăng nhập và cập nhật địa chỉ đến tìm sản phẩm, chọn đúng SKU và thêm vào giỏ hoặc mua ngay. Làm phần tài khoản trước, tiếp đến khung điều hướng, sau cùng là trang chủ và sản phẩm.
 
-**Nhánh** · `feature/03-nguyen-thanh-manh-storefront` từ `origin/dev` mới nhất. Tách thay đổi theo từng cụm trên nhánh này. Có thể bắt đầu với `useAuth()` và `ChatWidget` đang có trên `dev`.
+**Nhánh** · `feature/03-nguyen-thanh-manh-storefront` từ `origin/dev` mới nhất. Tách thay đổi theo từng bước trên nhánh này. Có thể bắt đầu với `useAuth()` và `ChatWidget` đang có trên `dev`.
 
-**Bàn giao** · Mở PR riêng vào `dev` và cập nhật một [báo cáo theo mẫu](../report/README.md) tại `docs/team/report/03-nguyen-thanh-manh-rp.md` cho cả ba cụm. Chưa chốt hạn mới.
+**Bàn giao** · Mở PR riêng vào `dev` và cập nhật một [báo cáo theo mẫu](../report/README.md) tại `docs/team/report/03-nguyen-thanh-manh-rp.md` cho cả ba bước. Chưa chốt hạn mới.
 
 | Thứ tự | Kết quả cần bàn giao | Phát hiện giao diện |
 |---|---|---|
-| [3. Phiên và tài khoản](#tai-khoan) | Đăng nhập và khôi phục đúng trang, cập nhật hồ sơ, chọn địa chỉ và lưu yêu thích. | 4 P1, 1 P2 |
-| [4. Khung và điều hướng](#khung-trang) | Mở nhanh các mục tài khoản, tìm kiếm và duyệt danh mục trên cả máy tính và điện thoại. | 1 P1, 1 P2 |
-| [5. Trang chủ và sản phẩm](#san-pham) | Từ trang chủ, danh mục, yêu thích hoặc liên kết trực tiếp đều mở đúng biến thể, giá, ảnh và tồn. | 5 P1, 1 P2 |
+| [Phiên và tài khoản](#tai-khoan) | Đăng nhập và khôi phục đúng trang, cập nhật hồ sơ, chọn địa chỉ và lưu yêu thích. | 4 P1, 1 P2 |
+| [Khung và điều hướng](#khung-trang) | Mở nhanh các mục tài khoản, tìm kiếm và duyệt danh mục trên cả máy tính và điện thoại. | 1 P1, 1 P2 |
+| [Trang chủ và sản phẩm](#san-pham) | Từ trang chủ, danh mục, yêu thích hoặc liên kết trực tiếp đều mở đúng biến thể, giá, ảnh và tồn. | 5 P1, 1 P2 |
 
 **Cách kiểm tra** · 13 phát hiện giao diện gồm 10 P1 và 3 P2, theo lần rà soát Storefront tại `c8fa798` ngày 29–30/12/2026. Kiểm tra lại trên nhánh mới. Nếu ca nào đã đạt, giữ hành vi và bổ sung bằng chứng. Dùng API thực trên ứng dụng và giả lập trong kiểm thử cô lập để tái hiện lỗi, phản hồi chậm hoặc dữ liệu hiếm.
 
@@ -30,14 +30,14 @@ Các tệp giao diện dưới đây tính từ [Storefront](../../../frontend/a
 
 | Phần việc | Mạnh bàn giao | Người phụ trách phần liên quan tiếp tục |
 |---|---|---|
-| Chat và tư vấn · cụm 2 | Giữ `useAuth()` tương thích. Chỉ gắn một `ChatWidget` ở `StorefrontLayout.tsx`. Mở đúng trang chi tiết theo `variant_id`. | [Nhiệm vụ 02](02-nguyen-thanh-manh.md) xử lý dữ liệu, giao diện và CSS riêng của chat, API tư vấn và Backoffice. |
-| Giỏ và checkout · cụm 1 | `useAuth()`, biểu mẫu địa chỉ trả đủ `Address`, SKU đã chọn và vị trí gắn `CartButton` / `CartDrawer`. | Sửa `DeliveryAddress.tsx` đang chuyển mỗi ID, người nhận, báo giá, bộ chọn voucher, `features/cart/` và `CheckoutPage.tsx`. |
-| Khuyến mãi, ví và thông báo · cụm 6 | Xử lý bộ lọc `release_id`, dọn dữ liệu theo phiên, gắn nút thông báo và tuyến khi đã có thành phần dùng được. | Cung cấp nút, số chưa đọc, hộp thư và liên kết ưu đãi. Giữ trang Khuyến mãi, ví, tiêu đề hai trang và API voucher. |
-| Đơn đã tạo · cụm 7 | Thành phần hiển thị SKU, ảnh, lối vào Đơn hàng. Phối hợp gắn tuyến trả về nếu cần. | Xử lý kết quả thanh toán, trạng thái, danh sách, chi tiết, theo dõi và mua lại. |
+| Chat và tư vấn | Giữ `useAuth()` tương thích. Chỉ gắn một `ChatWidget` ở `StorefrontLayout.tsx`. Mở đúng trang chi tiết theo `variant_id`. | [Mạnh · 02](02-nguyen-thanh-manh.md) xử lý dữ liệu, giao diện và CSS riêng của chat, API tư vấn và Backoffice. |
+| Giỏ và checkout | Cung cấp `useAuth()`, biểu mẫu trả đủ `Address`, SKU đã chọn và vị trí gắn `CartButton` / `CartDrawer`. | [Dương · 04](04-tran-nguyen-thanh-duong.md#gio-dat-hang) nhận địa chỉ trong `DeliveryAddress.tsx`, phụ trách giỏ, người nhận, chọn voucher và báo giá trong `CheckoutPage.tsx`. |
+| Khuyến mãi, ví và thông báo | Xử lý bộ lọc `release_id`. Khi đổi khách, dọn truy vấn ví, khuyến mãi và thông báo. Gắn nút thông báo cạnh tài khoản trong `StorefrontLayout.tsx`, kiểm tra đóng menu khi mở hộp thư và trả tiêu điểm khi nhấn Esc. | [Bin · 04](04-nguyen-luong-bin.md) cung cấp nút, số chưa đọc, hộp thư, khóa truy vấn và liên kết ưu đãi. Bin giữ trang Khuyến mãi, ví, tiêu đề hai trang và API voucher. |
+| Đơn đã tạo | Cung cấp cách hiển thị SKU, ảnh, lối vào Đơn hàng và giữ đường dẫn trả về sau đăng nhập. | [Dương · 04](04-tran-nguyen-thanh-duong.md#don-da-tao) xử lý kết quả thanh toán, trạng thái, danh sách, chi tiết, theo dõi và mua lại. |
 
 <a id="tai-khoan"></a>
 
-## 3. Phiên đăng nhập và tài khoản khách
+## Phiên đăng nhập và tài khoản khách
 
 **Tệp phụ trách** · `features/auth/`, `features/account/`, `layouts/AccountLayout.tsx`, `layouts/AuthLayout.tsx`, `layouts/account.css`, `pages/auth/` và ba trang `AccountPage.tsx`, `AddressesPage.tsx`, `FavoritesPage.tsx` trong `pages/account/`.
 
@@ -47,7 +47,7 @@ Các tệp giao diện dưới đây tính từ [Storefront](../../../frontend/a
 | P1 | **Sổ địa chỉ.** Dùng chung [AddressForm](../../../frontend/apps/storefront/src/features/account/AddressForm.tsx) và [LocationSelector](../../../frontend/apps/storefront/src/features/account/LocationSelector.tsx) ở tài khoản và khi thêm từ checkout. Dùng `GET /locations`. | Đúng hai ô địa giới, mỗi ô vừa gõ vừa chọn. Gõ `da nang` tìm được Đà Nẵng, chọn bằng chạm hoặc ↑ ↓ Enter. Xóa hoặc đổi tỉnh phải bỏ phường cũ. Không lưu chuỗi tự gõ chưa chọn. Giữ dữ liệu khi lỗi, nút Lưu vẫn dùng được trên điện thoại. Trả đủ `saved(address)` sau khi lưu. |
 | P1 | **Khả năng đọc.** Sửa mục đang chọn bị trắng chữ trên nền trắng khi rê chuột, nhãn OTP, mật khẩu, lỗi và tiêu điểm. Thu gọn menu tài khoản ở màn hình hẹp. | Đọc được tên mục và nhận ra mục đang chọn ở mọi trạng thái. Chữ thường đạt tối thiểu 4,5∶1 trên nền thực. Tab được qua biểu mẫu, lỗi đầu tiên nhận tiêu điểm. |
 | P1 | **Hồ sơ và avatar.** Xem trước, tải ảnh qua `POST /media` với `purpose=AVATAR`, sau đó `PATCH /me/avatar` với `asset_id`. Gỡ bằng `asset_id=null`. | Tải hoặc gắn lỗi vẫn giữ ảnh cũ. Thành công cập nhật cả hồ sơ và header, gỡ về chữ cái. Thử JPEG, PNG, WebP và tệp quá 5 MiB hoặc 25 triệu điểm ảnh. Để backend quản lý ảnh cũ. |
-| P2 | **Yêu thích.** Giữ lối xem sản phẩm khi danh sách trống, cho hoàn tác bỏ lưu và dùng chung bộ chọn SKU ở cụm 5. | Thử có hàng, hết hàng, danh mục ẩn, bỏ lưu lỗi và hoàn tác. Mở lại vẫn đúng món, đúng SKU, không nhân đôi dòng. |
+| P2 | **Yêu thích.** Giữ lối xem sản phẩm khi danh sách trống, cho hoàn tác bỏ lưu và dùng chung [bộ chọn SKU của trang sản phẩm](#san-pham). | Thử có hàng, hết hàng, danh mục ẩn, bỏ lưu lỗi và hoàn tác. Mở lại vẫn đúng món, đúng SKU, không nhân đôi dòng. |
 
 - **Phiên và dữ liệu riêng.** Trong [API xác thực](../../../frontend/apps/storefront/src/features/auth/api.ts), `fetchMe` đã phân biệt 401 với lỗi máy chủ. Giữ cách phân biệt này khi hiển thị. `fetchAuthProviders` cần phân biệt lỗi tải với cả hai nhà cung cấp bị tắt. Khi đăng xuất, hết phiên, tài khoản bị khóa hoặc đổi người, hủy truy vấn cũ, dọn dữ liệu theo chủ sở hữu và báo cho giỏ, chat, ví, thông báo, đơn hàng. Khi chờ xác minh danh tính, không hiện dữ liệu người trước.
 - **OTP và liên kết.** Đổi email thì bỏ OTP cũ. Giữ hạn gửi lại của máy chủ. Liên kết khôi phục thiếu hoặc hết hạn có lối xin lại. Tách đăng nhập Google/Facebook khỏi liên kết trong hồ sơ, không cho gỡ cách đăng nhập cuối cùng. Giữ đường dẫn và lựa chọn mua khi xác minh email xong.
@@ -55,7 +55,7 @@ Các tệp giao diện dưới đây tính từ [Storefront](../../../frontend/a
 
 <a id="khung-trang"></a>
 
-## 4. Khung trang, điều hướng và giao diện dùng chung
+## Khung trang, điều hướng và giao diện dùng chung
 
 **Tệp phụ trách** · [StorefrontLayout.tsx](../../../frontend/apps/storefront/src/layouts/StorefrontLayout.tsx), `layouts/storefront/`, `app/App.tsx`, `main.tsx`, `styles.css`, `storefront.css`, `shop.css`, `shared/ui/States.tsx`, `shared/ui/icons.tsx`, `packages/design-tokens/` và `FormField.tsx`, `PasswordField.tsx`, `NewPasswordFields.tsx`, `States.tsx` trong `packages/ui/`.
 
@@ -64,7 +64,7 @@ Các tệp giao diện dưới đây tính từ [Storefront](../../../frontend/a
 | P1 | **Điều hướng chung.** Với khách đã đăng nhập, rê chuột, chạm hoặc bấm lần đầu vào avatar mở menu ngay tại chỗ. Giữ menu khi di chuột từ avatar sang các mục. Tách xem tất cả xe khỏi nút mở danh mục con. | Từ trang sản phẩm vào thẳng **Hồ sơ** `/account`, **Sổ địa chỉ** `/account/address`, **Đơn hàng** `/account/orders`. Chỉ chuyển sau khi chọn. Người chưa đăng nhập còn lối đăng nhập. Danh mục con dùng được trên điện thoại. Hỗ trợ Enter, Space, Tab, Esc, bấm ngoài, `aria-expanded` và trả tiêu điểm. |
 | P2 | **Tìm kiếm, trang 404 và chân trang.** Đổi nhãn Mở/Đóng, lấy tiêu điểm khi mở, giữ từ khóa khi tìm và cho Esc đóng hẳn. | Giữ liên kết đến nội dung chính và nút Khám phá sản phẩm ở 404. Mọi liên kết cuối trang bấm được khi có chat. Chỉ hiển thị chính sách giao lắp, chọn cỡ và đổi trả đã được duyệt. |
 
-**Quy tắc giao diện cho cả ba cụm**
+**Quy tắc giao diện áp dụng cho mọi trang trong nhiệm vụ này**
 
 - Kiểm tra trên màn hình thực sau khi CSS được áp dụng. Độ tương phản của số lượng giỏ từng đo khoảng 3,22∶1, gợi ý tìm kiếm và OTP 3,3–3,4∶1. Chữ thường cần đạt tối thiểu 4,5∶1 trên nền thực. Sửa nền, chữ, liên kết và trạng thái mặc định, rê chuột, đang chọn, tiêu điểm, lỗi. Kiểm tra biến `--color-brand-hover`, `.cart-badge`, `.eye-icon`, `.field-error`, phông của `textarea` và nút hiện mật khẩu. Nhắm vùng chạm 44×44 px cho thao tác chính.
 - Mạnh giữ điểm gắn menu, chat, giỏ và thông báo trong Storefront. Mỗi thành phần chỉ gắn một lần. Khi hộp thoại mở, quản lý tiêu điểm và không để lớp nổi nhận nhầm thao tác. Khi một phần tải lỗi, khách vẫn điều hướng được.
@@ -72,7 +72,7 @@ Các tệp giao diện dưới đây tính từ [Storefront](../../../frontend/a
 
 <a id="san-pham"></a>
 
-## 5. Trang chủ, danh mục và chi tiết sản phẩm
+## Trang chủ, danh mục và chi tiết sản phẩm
 
 **Tệp phụ trách** · Ba trang `HomePage.tsx`, `CatalogPage.tsx`, `ProductDetailPage.tsx` trong `pages/storefront/`, `features/catalog/`, [ProductCard.tsx](../../../frontend/apps/storefront/src/shared/ui/ProductCard.tsx), [ProductImage.tsx](../../../frontend/packages/ui/ProductImage.tsx) và `catalog.ts`, `categories.ts`, `products.ts` trong `packages/domain/`.
 
@@ -101,4 +101,4 @@ Các tệp giao diện dưới đây tính từ [Storefront](../../../frontend/a
 
 - Giữ kiểu TypeScript chặt, dùng client đã sinh. Báo rõ thao tác, API và trường dữ liệu cần phối hợp nếu thiếu hỗ trợ từ backend. Không sửa tay client sinh tự động hoặc thay hợp đồng trong nhánh giao diện.
 - Dùng dữ liệu kiểm thử riêng cho các ca ghi, đổi khách và lỗi dịch vụ. Không đưa dữ liệu khách thật vào kiểm thử tự động, không tự chạy migration, seed trên DB chung hoặc triển khai.
-- Chạy kiểm thử theo phạm vi, `make test-web-split` và `make check`. Kiểm tra lại cả hai ứng dụng nếu sửa `packages/`. Ghi vào báo cáo kết quả từng cụm, bước tái hiện, ca chưa chạy, phần chờ người khác và liên kết PR. Đính kèm ảnh trước/sau đã che thông tin cá nhân vào PR, không đưa ảnh bàn giao vào repo.
+- Chạy kiểm thử theo phạm vi, `make test-web-split` và `make check`. Kiểm tra lại cả hai ứng dụng nếu sửa `packages/`. Ghi vào báo cáo kết quả từng luồng, bước tái hiện, ca chưa chạy, phần chờ người khác và liên kết PR. Đính kèm ảnh trước/sau đã che thông tin cá nhân vào PR, không đưa ảnh bàn giao vào repo.
