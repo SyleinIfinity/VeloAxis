@@ -9,7 +9,7 @@ import {
   useSearchParams,
 } from "react-router";
 import { listAddresses, type Address } from "../../features/account/api";
-import type { UserMe } from "../../features/auth/api";
+import { fetchMe, type UserMe } from "../../features/auth/api";
 import { useAuth } from "../../features/auth/AuthContext";
 import {
   reloadCart,
@@ -33,6 +33,7 @@ import {
   type CheckoutValues,
 } from "../../features/checkout/checkoutForm";
 import { CheckoutSummary } from "../../features/checkout/CheckoutSummary";
+import { PaymentClosedError } from "../../features/orders/api/accountApi";
 import { resumePayment } from "../../features/orders/api/queries";
 import { getOrderRepository, isLocalOrders } from "../../features/orders/api/repository";
 import {
@@ -73,6 +74,11 @@ function Notice({ title, text }: { title: string; text: string }) {
   );
 }
 
+// Những trường quyết định đơn giao cho ai, ở đâu.
+const sameRecord = (a: Address, b: Address) =>
+  (["recipient_name", "recipient_phone", "address_line", "province_code", "ward_code"] as const)
+    .every((key) => (a[key] ?? "") === (b[key] ?? ""));
+
 export function CheckoutPage() {
   const [params] = useSearchParams();
   const location = useLocation();
@@ -81,7 +87,9 @@ export function CheckoutPage() {
   const server = useServerCart();
   const buyNow = params.has("variant_id") || params.has("quantity");
   const single = buyNow ? parseSelection(params) : null;
-  const [placed, setPlaced] = useState<{ at: string; lines: CartLine[] }>();
+  const [done, setPlaced] = useState<{ owner?: string; at: string; lines: CartLine[] }>();
+  // Đơn vừa đặt chỉ thuộc về đúng tài khoản đã đặt.
+  const placed = done && done.owner === user?.id ? done : undefined;
   const reopened = placed !== undefined && placed.at !== location.key;
   const selection = buyNow
     ? single
@@ -151,11 +159,11 @@ export function CheckoutPage() {
     );
   return (
     <CheckoutForm
-      key={reopened ? `${from}:${location.key}` : from}
+      key={`${user.id}:${reopened ? `${from}:${location.key}` : from}`}
       profile={user}
       selection={selection}
       fromCart={!buyNow}
-      onPlaced={() => setPlaced({ at: location.key, lines: selection })}
+      onPlaced={() => setPlaced({ owner: user.id, at: location.key, lines: selection })}
       scenario={params.get("mock") ?? ""}
     />
   );
@@ -175,6 +183,31 @@ function CheckoutForm({
   scenario: string;
 }) {
   const navigate = useNavigate();
+  const { setUser } = useAuth();
+  // Rời trang hay đổi tài khoản thì phản hồi đến muộn không được điều hướng nữa.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  // Phiên trong bộ nhớ có thể đã cũ: hỏi lại máy chủ xem ai đang đăng nhập.
+  async function confirmOwner() {
+    const me = await fetchMe();
+    if (me?.id === profile.id) return true;
+    setUser(me);
+    return false;
+  }
+  useEffect(() => {
+    const recheck = () => {
+      // Lỗi ở đây bỏ qua: lúc bấm đặt còn kiểm tra lại.
+      if (document.visibilityState === "visible") void confirmOwner().catch(() => {});
+    };
+    window.addEventListener("visibilitychange", recheck);
+    return () => window.removeEventListener("visibilitychange", recheck);
+  }, [profile.id]);
   const repository = getOrderRepository(
     { id: profile.id, email: profile.email ?? "" },
     scenario,
@@ -221,6 +254,8 @@ function CheckoutForm({
   // Đổi giá: nhớ báo giá khách đã xem và mốc thời gian mà mọi báo giá cũ hơn đều bỏ.
   const [changed, setChanged] = useState<{ before: Quote; staleAt: number }>();
   const [failure, setFailure] = useState("");
+  // Máy chủ đã bác mã này: báo giá có mã đó hết hiệu lực cho đến khi khách đổi hoặc bỏ.
+  const [refusedVoucher, setRefusedVoucher] = useState("");
   const [soldOut, setSoldOut] = useState("");
   const [orderId, setOrderId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -228,6 +263,8 @@ function CheckoutForm({
   const voucherId = values.voucher_id;
   const chooseVoucher = (voucher_id: string) => {
     const next = { ...values, voucher_id };
+    setRefusedVoucher("");
+    setFailure("");
     setValues(next);
     saveDraft(profile.id, selection, next);
   };
@@ -267,6 +304,7 @@ function CheckoutForm({
   const missing = Boolean(
     values.address_id && addressQuery.isSuccess && !record,
   );
+  const outdated = Boolean(picked && record && !sameRecord(picked, record));
   const shipping = picked && {
     country: "VN" as const,
     province_code: picked.province_code,
@@ -296,7 +334,8 @@ function CheckoutForm({
   // Máy chủ bác địa chỉ (ví dụ đơn vị hành chính cũ): vẫn báo giá không kèm địa chỉ
   // để khách giữ được biểu mẫu và đổi địa chỉ, nhưng không cho đặt.
   const [rejectedAddress, setRejectedAddress] = useState("");
-  const destinationId = JSON.stringify(destination ?? null);
+  // Nhớ cả nội dung bản ghi bị bác: sửa đúng dưới cùng address_id thì được thử lại.
+  const destinationId = JSON.stringify(destination ? [destination, picked] : null);
   const addressRejected = Boolean(destination) && rejectedAddress === destinationId;
   const quoted = addressRejected ? undefined : destination;
 
@@ -308,6 +347,8 @@ function CheckoutForm({
     selection,
     voucherId,
     quoted,
+    // Cùng address_id nhưng nội dung khác thì phải báo giá lại.
+    quoted && picked,
     cartVersion,
     scenario,
   ];
@@ -327,6 +368,10 @@ function CheckoutForm({
     quoteQuery.error.code === "ADDRESS_INVALID"
   )
     setRejectedAddress(destinationId);
+  useEffect(() => {
+    // Máy chủ bác địa chỉ: có thể bản ghi đã đổi hoặc bị xóa.
+    if (addressRejected) void addressQuery.refetch();
+  }, [addressRejected]);
   const cartConflict =
     quoteQuery.error instanceof OrderError && quoteQuery.error.code === "CART_CHANGED";
   useEffect(() => {
@@ -380,7 +425,10 @@ function CheckoutForm({
     values.payment_method === "cod" ? "cod" : "stripe";
   const wallet = walletQuery.data ?? [];
   const walletFailed = walletQuery.isError && !walletQuery.isFetching;
-  const voucherBlocked = Boolean(voucherId && (!quote.voucher_applied || walletFailed));
+  const voucherRefused = Boolean(voucherId) && voucherId === refusedVoucher;
+  const voucherBlocked = Boolean(
+    voucherId && (voucherRefused || !quote.voucher_applied || walletFailed),
+  );
   const shortage = quote.items.some((item) => item.in_stock === false)
     ? blocked.OUT_OF_STOCK
     : "";
@@ -388,7 +436,9 @@ function CheckoutForm({
   async function pay(id: string) {
     try {
       await resumePayment({ id: profile.id, email: profile.email ?? "" }, id, navigate, scenario);
-    } catch {
+    } catch (error) {
+      // Đơn không còn trả được: sang trang trạng thái thay vì mời mở lại.
+      if (error instanceof PaymentClosedError) return navigate(`/checkout/result/${id}`);
       setFailure(
         "Đơn đã được tạo nhưng chưa mở được trang Stripe Checkout. Bạn có thể mở lại từ chi tiết đơn hàng.",
       );
@@ -419,7 +469,8 @@ function CheckoutForm({
       )?.focus();
       return;
     }
-    if (!picked || !shipping || missing || quoting || addressRejected) return;
+    if (!picked || !shipping || missing || outdated || quoting || addressRejected) return;
+    if (voucherRefused) return;
     if (voucherBlocked) {
       setFailure(
         quote.voucher_reason ??
@@ -451,6 +502,18 @@ function CheckoutForm({
     saveDraft(profile.id, selection, values);
     void guard(async () => {
       try {
+        if (!(await confirmOwner())) return;
+        const book = await listAddresses();
+        queryClient.setQueryData(["addresses", profile.id], book);
+        const current = book.find((a) => a.id === values.address_id);
+        // Đã đổi hoặc bị xóa: màn hình tự báo và khóa nút, khách xác nhận lại.
+        if (!current || !sameRecord(current, picked)) return;
+      } catch {
+        setFailure("Chưa kiểm tra được tài khoản và địa chỉ. Vui lòng thử lại.");
+        return;
+      }
+      if (!alive.current) return;
+      try {
         const key = idempotencyKey(profile.id, JSON.stringify(input));
         const order = await repository.createOrder(input, key);
         linkOrderKey(key, order.id);
@@ -473,6 +536,7 @@ function CheckoutForm({
           flushSync(onPlaced);
           removeOrdered(selection);
         }
+        if (!alive.current) return;
         if (order.checkout_eligible) await pay(order.id);
         else navigate(`/checkout/result/${order.id}`);
       } catch (error) {
@@ -493,9 +557,10 @@ function CheckoutForm({
           const form = document.getElementById("checkout-form") as HTMLFormElement | null;
           (form?.elements.namedItem(Object.keys(error.fields)[0]) as HTMLInputElement | null)?.focus();
         } else if (code === "VOUCHER_UNAVAILABLE" || code === "VOUCHER_HELD") {
+          setRefusedVoucher(voucherId);
           void walletQuery.refetch();
           setFailure(
-            "Voucher đã chọn không còn hợp lệ hoặc đang được giữ ở đơn khác. Vui lòng đổi lựa chọn.",
+            "Voucher đã chọn không còn hợp lệ hoặc đang được giữ ở đơn khác. Tổng tiền đang hiển thị không còn hiệu lực, vui lòng đổi hoặc bỏ mã.",
           );
         } else if (blocked[code]) setSoldOut(blocked[code]!);
         else setFailure("Chưa tạo được đơn. Vui lòng thử lại.");
@@ -563,7 +628,9 @@ function CheckoutForm({
                 missing={missing}
                 recipient={values}
                 onSelect={(chosen) => {
-                  if (chosen.id === values.address_id && !missing) return;
+                  // Chọn lại đúng bản ghi chưa đổi thì giữ phần khách sửa tay.
+                  if (chosen.id === values.address_id && !missing && picked && sameRecord(chosen, picked))
+                    return;
                   setPicked(chosen);
                   setEdited({ full_name: false, phone: false });
                   setErrors({});
@@ -705,6 +772,11 @@ function CheckoutForm({
               {soldOut || blocked[quoteError] || shortage || failure || cartNotice}
             </p>
           )}
+          {outdated && (
+            <p className="form-alert" role="alert">
+              Địa chỉ đã được thay đổi ở nơi khác. Bấm “Đổi” và chọn lại để xác nhận thông tin mới.
+            </p>
+          )}
           {addressRejected && (
             <p className="form-alert" role="alert">
               Địa chỉ này không còn hợp lệ. Hãy đổi hoặc thêm địa chỉ khác.
@@ -739,6 +811,7 @@ function CheckoutForm({
                   Boolean(soldOut || shortage) ||
                   !picked ||
                   missing ||
+                  outdated ||
                   addressRejected ||
                   voucherBlocked
                 }

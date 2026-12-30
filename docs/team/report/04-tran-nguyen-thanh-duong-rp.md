@@ -43,6 +43,21 @@ Chạy riêng hai ca P0:
 npm --prefix tests/e2e test -- --config=playwright.split.config.ts checkout-orders-04.spec.ts
 ```
 
+## Sửa theo review PR #38
+
+Sáu lỗi được tái hiện bằng `tests/e2e/split/regressions-04.spec.ts` (API giả lập) trước khi sửa: 23/24 ca đỏ, ca còn lại giữ hành vi khi máy chủ từ chối lần tăng thứ hai. Tự review thêm được một ca: địa chỉ bị máy chủ bác rồi sửa đúng dưới cùng ID vẫn bị khóa (test đỏ trước khi sửa). Sau khi sửa: 25/25.
+
+| Mức | Lỗi | Cách sửa |
+|---|---|---|
+| P0 | Đổi tài khoản ở tab khác, đơn mang dữ liệu người trước | Biểu mẫu tách theo `user.id`; hỏi lại `/me` khi quay lại tab và ngay trước khi tạo đơn; phản hồi đến muộn không điều hướng |
+| P0 | Cùng `address_id`, nội dung đã đổi | Đọc lại sổ trước khi gửi; bản ghi đổi thì khóa đặt đến khi chọn lại rồi báo giá lại; bị xóa hoặc 404 thì nạp lại sổ và khóa |
+| P1 | Thêm hàng lúc đang xác minh phiên làm mất giỏ khách | Giữ thao tác chờ, ghi một lần khi biết chủ giỏ |
+| P1 | Voucher bị từ chối vẫn đặt được | Báo giá có mã đó hết hiệu lực đến khi đổi hoặc bỏ mã |
+| P1 | Chuyển sang Stripe khi đơn hết hạn hoặc đang xử lý | Đọc lại đơn và dùng `canResumePayment`; không đủ điều kiện thì bỏ link và cập nhật màn hình |
+| P2 | Bấm tăng hai lần chỉ tăng một | Tính tăng giảm trên số lượng mới nhất trong hàng đợi |
+
+Giới hạn: thao tác thêm đang chờ phiên chỉ nằm trong bộ nhớ, tải lại trang đúng lúc đó thì mất thao tác vừa bấm (giỏ cũ vẫn còn). Địa chỉ được đối chiếu ở trình duyệt ngay trước khi gửi; thay đổi xảy ra giữa lúc đối chiếu và lúc máy chủ tạo đơn thì cần kiểm phiên bản ở API (phần của Khánh).
+
 ## Chạy và xem
 
 Từ gốc repo, sau khi cài phụ thuộc:
@@ -56,14 +71,16 @@ Cấu hình thứ hai gọi `make`. Máy không có `make` thì chạy Storefron
 
 ## Kiểm tra
 
-- Cấu hình split (tương đương `make test-web-split`, **API giả lập trong trình duyệt**): 62/62. Test mới: `checkout-orders-04`, `cart-04`, `quote-voucher-04`, `checkout-result-04`.
+- Cấu hình split (tương đương `make test-web-split`, **API giả lập trong trình duyệt**): 87/87. Test mới: `checkout-orders-04`, `cart-04`, `quote-voucher-04`, `checkout-result-04`, `regressions-04`.
+- Sau đợt sửa theo review chạy lại: split, fixture, frontend `lint`, `typecheck`, `build`. Backend không sửa; pytest chạy lại trên PostgreSQL 18 tạm, DB mới, múi giờ UTC: 330/330. Kiểm tra Function là kết quả của đợt trước.
 - Cấu hình fixture (kho đơn cục bộ, thanh toán mô phỏng): 107/108. Ca `bootstrap.spec.ts` cần backend chạy thật nên không đạt trên máy này. Có thêm `checkout-result.spec.ts` (đường về, phản hồi muộn, hết hạn, đối soát), mở rộng `cart.spec.ts` và `account-orders.spec.ts`.
 - Sửa test cũ theo yêu cầu mới: nút **Đổi**, 8 bộ lọc trạng thái.
 - Máy không có `make` nên chạy trực tiếp các lệnh của `make check` trên bản sao không có `.env`: ruff check và format đạt, `alembic check` không lệch, pytest 330/330, OpenAPI không đổi nội dung, frontend `lint`, `typecheck`, `build` đạt. PostgreSQL cục bộ bản 18 (CI dùng 17); chưa sinh lại TypeScript client vì OpenAPI không đổi.
 - Test riêng của Payment và Send Mail Function: 3/3 và 5/5.
 - Không tràn ngang ở 320, 390, 500, 768, 1440 px; thao tác chạm và bàn phím kiểm trên Chromium giả lập.
 - Đối chiếu hợp đồng với FastAPI thật trên PostgreSQL 18 cục bộ (probe tạm, không lưu trong repo): mã lỗi giỏ, giá, địa chỉ, người nhận, voucher, gộp giỏ và `address_id` khớp cách Storefront xử lý.
-- **Chưa kiểm:** trình duyệt chạy cùng FastAPI thật, Stripe Test, webhook từ Stripe (ca phản hồi muộn chỉ mô phỏng bằng cách đổi dữ liệu đơn), thiết bị thật, luồng nhận mã của Bin trên dịch vụ thật.
+- Chạy lại các tình huống review trên Chromium với FastAPI và PostgreSQL 18 cục bộ, dữ liệu giả (script tạm, không lưu trong repo): 13/13 đạt, gồm 11 ca của 6 lỗi, đổi giá `409` và mất phản hồi tạo đơn. Chỉ giả lập phản hồi mở Stripe; trạng thái đơn đọc từ backend thật.
+- **Chưa kiểm:** các tình huống trên Firefox, Stripe Test, webhook từ Stripe (ca phản hồi muộn chỉ mô phỏng bằng cách đổi dữ liệu đơn), thiết bị thật, luồng nhận mã của Bin trên dịch vụ thật.
 - **PR:** [#38](https://github.com/SyleinIfinity/VeloAxis/pull/38) vào `dev`.
 
 ## Phối hợp tiếp

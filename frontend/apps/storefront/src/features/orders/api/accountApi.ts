@@ -1,7 +1,13 @@
 import { api, extractApiError } from "@veloaxis/api-client";
 import type { components } from "@veloaxis/api-client/schema";
 import { mutationHeaders } from "../../account/api";
-import { OrderError, paymentView, type Order, type OrderStatus } from "@veloaxis/domain/order-model";
+import {
+  canResumePayment,
+  OrderError,
+  paymentView,
+  type Order,
+  type OrderStatus,
+} from "@veloaxis/domain/order-model";
 
 export interface OrderFilters {
   status?: OrderStatus;
@@ -66,6 +72,12 @@ export async function cancelAccountOrder(id: string) {
 // Mất phản hồi thì lần sau dùng lại đúng khóa; tách khỏi khóa tạo đơn.
 const sessionKeys = new Map<string, string>();
 
+export class PaymentClosedError extends Error {
+  constructor() {
+    super("Đơn vừa đổi trạng thái. Kiểm tra lại trước khi thanh toán.");
+  }
+}
+
 export async function resumeAccountPayment(id: string) {
   const key =
     sessionKeys.get(id) ??
@@ -115,9 +127,9 @@ export async function resumeAccountPayment(id: string) {
     url.password
   )
     throw new Error("Liên kết thanh toán chưa được xác minh.");
-  // Phiên trả về muộn: đơn có thể đã hủy, hết hạn hoặc cần đối soát.
+  // Phiên trả về muộn: đơn có thể đã hủy, hết hạn, đang xử lý hoặc cần đối soát.
   const order = await getAccountOrder(id);
-  if (order.status !== "PENDING_PAYMENT" || paymentView(order) === "review")
-    throw new Error("Đơn vừa đổi trạng thái. Kiểm tra lại trước khi thanh toán.");
+  if (!canResumePayment(order) || paymentView(order) === "review")
+    throw new PaymentClosedError();
   window.location.assign(url.href);
 }

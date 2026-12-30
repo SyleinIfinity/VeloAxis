@@ -8,6 +8,7 @@ import {
   setServerCart,
   reloadCart,
   writeGuestCart,
+  MAX_PER_SKU,
   type CartRemote,
   type ServerCartState,
 } from "./cart";
@@ -209,6 +210,16 @@ function connect(owner: string) {
         });
       });
     },
+    step: (variant_id, delta) =>
+      change(() => {
+        const options = write();
+        const current = state.items.find((item) => item.variant_id === variant_id)?.quantity ?? 0;
+        return api.PATCH("/api/v1/me/cart/items/{variant_id}", {
+          ...options,
+          params: { ...options.params, path: { variant_id } },
+          body: { quantity: Math.min(MAX_PER_SKU, Math.max(1, current + delta)) },
+        });
+      }),
     remove: (variant_id) =>
       change(() => {
         const options = write();

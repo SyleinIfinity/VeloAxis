@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Link,
@@ -37,6 +38,7 @@ const inProgress: OrderStatus[] = ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", 
 function OrderCard({ order, search, owner }: { order: Order; search: string; owner: Owner }) {
   const first = order.items[0];
   const navigate = useNavigate();
+  const client = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   // Mỗi trạng thái chỉ có một hành động chính.
@@ -50,6 +52,8 @@ function OrderCard({ order, search, owner }: { order: Order; search: string; own
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "Chưa mở được trang thanh toán.");
       setBusy(false);
+      // Đơn có thể đã đổi trạng thái: đọc lại để bỏ nút không còn dùng được.
+      void client.invalidateQueries({ queryKey: ["orders"] });
     }
   }
   return (

@@ -26,6 +26,8 @@ export interface ServerCartItem extends CartLine {
 export interface CartRemote {
   add: (variantId: string, quantity: number) => void;
   change: (variantId: string, patch: { quantity?: number; selected?: boolean }) => void;
+  /** Tăng giảm trên số lượng mới nhất tại lúc gửi, không phải số đang hiển thị. */
+  step: (variantId: string, delta: number) => void;
   remove: (variantId: string) => void;
   selectAll: (selected: boolean) => void;
   clear: () => void;
@@ -42,6 +44,8 @@ let open = false;
 // "pending": đang chờ phiên, chưa hiện giỏ của ai. null: giỏ vãng lai.
 let server: ServerCartState | "pending" | null = null;
 let remote: CartRemote | null = null;
+// Hàng bấm thêm khi chưa biết giỏ của ai: chờ xác định xong mới ghi.
+let waiting: [string, number][] = [];
 
 const isLine = (line: unknown): line is CartLine => {
   const { variant_id, quantity } = (line ?? {}) as Partial<CartLine>;
@@ -89,6 +93,11 @@ export function setServerCart(
 ) {
   server = next;
   remote = actions;
+  if (next === null || (next !== "pending" && next.status === "ready")) {
+    const queued = waiting;
+    waiting = [];
+    queued.forEach(([variantId, quantity]) => addToCart(variantId, quantity));
+  }
   emit();
 }
 export function writeGuestCart(lines: CartLine[]) {
@@ -113,6 +122,12 @@ export function setQuantity(variantId: string, quantity: number) {
         )
       : read().filter((line) => line.variant_id !== variantId),
   );
+}
+
+export function stepQuantity(variantId: string, delta: number) {
+  if (remote) return remote.step(variantId, delta);
+  const line = read().find((item) => item.variant_id === variantId);
+  if (line) setQuantity(variantId, Math.max(1, line.quantity + delta));
 }
 
 export function toggleCartSelection(variantId: string, selected?: boolean) {
@@ -149,6 +164,8 @@ export function dismissHeld() {
 }
 
 export function addToCart(variantId: string, quantity: number) {
+  // Ghi ngay lúc này sẽ đè mất giỏ vãng lai đang được ẩn.
+  if (server === "pending") return void waiting.push([variantId, quantity]);
   if (remote) return remote.add(variantId, quantity);
   const current = read().find((line) => line.variant_id === variantId);
   if (current) setQuantity(variantId, current.quantity + quantity);

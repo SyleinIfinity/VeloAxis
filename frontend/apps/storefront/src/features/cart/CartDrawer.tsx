@@ -13,6 +13,7 @@ import {
   reloadCart,
   setCartOpen,
   setQuantity,
+  stepQuantity,
   toggleAllCartSelection,
   toggleCartSelection,
   useCartLines,
@@ -216,7 +217,7 @@ function CartContent() {
                         type="button"
                         aria-label={`Giảm số lượng ${name}`}
                         disabled={quantity <= 1}
-                        onClick={() => setQuantity(variant_id, quantity - 1)}
+                        onClick={() => stepQuantity(variant_id, -1)}
                       >
                         −
                       </button>
@@ -225,7 +226,7 @@ function CartContent() {
                         type="button"
                         aria-label={`Tăng số lượng ${name}`}
                         disabled={Boolean(problem) || quantity >= MAX_PER_SKU}
-                        onClick={() => setQuantity(variant_id, quantity + 1)}
+                        onClick={() => stepQuantity(variant_id, 1)}
                       >
                         +
                       </button>

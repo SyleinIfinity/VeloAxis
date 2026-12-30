@@ -102,7 +102,11 @@ function mapErrorCode({ code, message }: { code: string; message: string }): Ord
   const txt = typeof raw === "string" ? raw : "";
   if (txt.includes("CART_VERSION_CONFLICT") || txt.includes("CART_SELECTION_CHANGED"))
     return "CART_CHANGED";
-  if (txt.includes("INVALID_LOCATION") || txt.includes("INVALID_SAVED_ADDRESS"))
+  if (
+    txt.includes("INVALID_LOCATION") ||
+    txt.includes("INVALID_SAVED_ADDRESS") ||
+    txt.includes("Không tìm thấy địa chỉ")
+  )
     return "ADDRESS_INVALID";
   if (txt.includes("PRICE_CHANGED")) return "PRICE_CHANGED";
   if (txt.includes("OUT_OF_STOCK")) return "OUT_OF_STOCK";
