@@ -1,6 +1,18 @@
 # 04 · Nguyễn Lương Bin — Khuyến mãi, ví voucher và thông báo cá nhân
 
-[Nhiệm vụ](../mission/04-nguyen-luong-bin.md) · `feature/04-nguyen-luong-bin-storefront-vouchers-notifications` từ `origin/dev` tại `c2898ac` · [So sánh và tạo PR vào dev](https://github.com/SyleinIfinity/VeloAxis/compare/dev...feature/04-nguyen-luong-bin-storefront-vouchers-notifications?expand=1)
+[Nhiệm vụ](../mission/04-nguyen-luong-bin.md) · `feature/04-nguyen-luong-bin-storefront-vouchers-notifications` từ `origin/dev` tại `c2898ac` · [PR #37 vào dev](https://github.com/SyleinIfinity/VeloAxis/pull/37)
+
+## Sửa theo [review PR #37 tại ba9ad84](https://github.com/SyleinIfinity/VeloAxis/pull/37#pullrequestreview-6558386207)
+
+Đã tái hiện cả năm lỗi trên bản cũ bằng Playwright và API giả lập. Các ca hồi quy sau đã đạt trên nhánh cập nhật.
+
+| Yêu cầu | Kết quả kiểm tra |
+|---|---|
+| P1 · Hết phiên | 401 từ chuông, danh sách hoặc PATCH đều đóng hộp thư, hủy truy vấn và xóa dữ liệu theo khách. Trang tài khoản giữ đường quay lại sau đăng nhập. 401 đến muộn của A không đăng xuất B. Khi gặp 503, khách vẫn thấy dữ liệu đã tải và có thể thử lại. |
+| P1 · Đồng bộ hộp thư | Sau 61 giây, chuông và danh sách đang mở cùng phản ánh thông báo mới hoặc lượt đọc ở nơi khác. Trang 1 của **Chưa đọc** chỉ gửi một GET mỗi chu kỳ. Khi trang cuối hết mục, hộp thư về trang hợp lệ và giữ bộ lọc. |
+| P1 · Ví ngoại tuyến | Ngắt mạng trước khi mở ví bằng `context.setOffline(true)`. Ví hiện hướng dẫn kết nối và **Thử lại**. Chuyển sang **Đang giữ theo đơn** rồi nối mạng, ví tự tải đúng mục và số đếm, không cần F5. |
+| P2 · Nhãn voucher | HELD và USED giữ đúng nhãn nếu thiếu ID đơn hoặc ID không hợp lệ. Chỉ liên kết khi có UUID hợp lệ. EXPIRED luôn hiện **Đã hết hạn**. |
+| P2 · Bàn phím | Sau Enter, tiêu điểm về dòng vừa đọc, dòng kế tiếp hoặc bộ lọc khi hết mục. Lỗi ghi chuyển đến **Thử lại**. Esc trả tiêu điểm về chuông. |
 
 ## Đã làm
 
@@ -17,8 +29,8 @@ Làm theo [hướng dẫn local](../../development/local-setup.md). Từ `/promo
 
 | Bộ kiểm thử | Kết quả trên Windows và Chrome |
 |---|---|
-| `make test-web-split` | 17/17, trong đó 10 ca ví và ưu đãi giả lập. Kiểm tra dữ liệu sai, 401, 503, mất mạng, quay lại và tải lại, đổi khách, biên thời gian, 200/201/409 và mất phản hồi nhận mã. Mã thứ 21 có cùng ID ở ví, danh sách gộp cỡ 20 hoặc 100 và yêu cầu báo giá. Lỗi trang hai làm hỏng cả lần đọc. |
-| `npm --prefix tests/e2e test -- --config=playwright.config.ts notifications.spec.ts` | 5/5 trên Vite local qua `E2E_BASE_URL`, API giả lập. Kiểm tra 21 mục, trang cuối, bấm lặp, lỗi GET/PATCH, đường dẫn ngoài, đơn 404, Esc, chạm và đổi khách khi GET hoặc PATCH còn chờ. |
+| `make test-web-split` | 19/19, trong đó 12 ca ví và ưu đãi giả lập. Kiểm tra dữ liệu sai, 401, 503, mất mạng, quay lại và tải lại, đổi khách, biên thời gian, 200/201/409 và mất phản hồi nhận mã. Mã thứ 21 có cùng ID ở ví, danh sách gộp cỡ 20 hoặc 100 và yêu cầu báo giá. Lỗi trang hai làm hỏng cả lần đọc. |
+| `npm --prefix tests/e2e test -- --config=playwright.config.ts notifications.spec.ts` | 13/13 trên Vite local qua `E2E_BASE_URL`, API giả lập. Kiểm tra 21 mục, trang cuối, bấm lặp, lỗi GET/PATCH, đường dẫn ngoài, đơn 404, Esc, chạm, cập nhật định kỳ, tiêu điểm và đổi khách khi GET hoặc PATCH còn chờ. |
 | `npm --prefix tests/e2e test -- --config=playwright.vouchers.config.ts vouchers-live.spec.ts` | 8/8 với FastAPI và PostgreSQL 17 cô lập tại `veloaxis_vouchers04_e2e_test`. Có chặn API riêng cho ca lỗi và phân quyền. Nhận mã, lọc SKU, áp/gỡ, tạo đơn COD giảm 300.000 đồng, kiểm tra lượt giữ, hủy qua API và mở đơn từ thông báo. Báo giá riêng xác nhận trần 250.000 đồng và mã tặng 200.000 đồng. |
 | `make check`, `make contracts-check` | 330/330 pytest, Ruff, ESLint, TypeScript và build cả hai ứng dụng đạt. OpenAPI và client khớp. Bộ backend có ca kết thúc sớm, giữ nguyên giảm giá, chuyển HELD sang USED và giữ thời điểm đọc đầu tiên. |
 

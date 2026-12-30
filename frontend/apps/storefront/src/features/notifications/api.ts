@@ -1,5 +1,6 @@
 import { api, mutationHeaders, resultData } from "@veloaxis/api-client";
 import type { components } from "@veloaxis/api-client/schema";
+import { orderPath } from "../../shared/utils/orderPath";
 
 export type Notification = components["schemas"]["NotificationDTO"];
 export const inboxKeys = {
@@ -13,12 +14,9 @@ export const inboxKeys = {
 };
 
 export function notificationTarget(path: string) {
-  return path === "/account/vouchers" ||
-    /^\/account\/orders\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(
-      path,
-    )
-    ? path
-    : null;
+  if (path === "/account/vouchers") return path;
+  const prefix = "/account/orders/";
+  return path.startsWith(prefix) ? orderPath(path.slice(prefix.length)) : null;
 }
 
 function validNotification(item: Notification) {

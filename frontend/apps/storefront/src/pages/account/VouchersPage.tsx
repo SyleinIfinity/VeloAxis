@@ -14,6 +14,7 @@ import {
   VoucherConditions,
 } from "../../features/vouchers/VoucherCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
+import { orderPath } from "../../shared/utils/orderPath";
 import "../../features/vouchers/vouchers.css";
 
 const tabs: { status: VoucherStatus; label: string }[] = [
@@ -22,6 +23,34 @@ const tabs: { status: VoucherStatus; label: string }[] = [
   { status: "USED", label: "Đã dùng" },
   { status: "EXPIRED", label: "Hết hạn" },
 ];
+
+function VoucherAction({ voucher }: { voucher: WalletVoucher }) {
+  if (voucher.status === "AVAILABLE") {
+    return (
+      <Link
+        className="button primary"
+        to={`/products?release_id=${encodeURIComponent(voucher.release_id)}`}
+      >
+        Dùng ngay
+      </Link>
+    );
+  }
+  if (voucher.status === "EXPIRED")
+    return <span className="voucher-badge">Đã hết hạn</span>;
+
+  const path = orderPath(voucher.order_id);
+  const held = voucher.status === "HELD";
+  return path ? (
+    <Link className="button primary" to={path}>
+      {held ? "Xem đơn đang giữ" : "Xem đơn đã dùng"}
+    </Link>
+  ) : (
+    <span className="voucher-badge">
+      {held ? "Đang giữ theo đơn" : "Đã dùng"}
+    </span>
+  );
+}
+
 export function VouchersPage() {
   const { user, isLoading } = useAuth();
   useEffect(() => {
@@ -93,7 +122,18 @@ function CustomerWallet({ customerId }: { customerId: string }) {
           </button>
         ))}
       </div>
-      {query.isPending || page > lastPage ? (
+      {query.isPaused ? (
+        <div className="state-panel" role="alert">
+          <h2>Đã mất kết nối mạng</h2>
+          <p>Kết nối lại để tiếp tục tải ví voucher.</p>
+          <button
+            className="button primary"
+            onClick={() => void query.refetch()}
+          >
+            Thử lại
+          </button>
+        </div>
+      ) : query.isPending || page > lastPage ? (
         <Loading label="Đang tải ví voucher" />
       ) : query.isError ? (
         <ErrorState
@@ -119,25 +159,7 @@ function CustomerWallet({ customerId }: { customerId: string }) {
               voucher={voucher}
               conditions={() => setDetailId(voucher.id)}
             >
-              {voucher.order_id ? (
-                <Link
-                  className="button primary"
-                  to={`/account/orders/${encodeURIComponent(voucher.order_id)}`}
-                >
-                  {voucher.status === "HELD"
-                    ? "Xem đơn đang giữ"
-                    : "Xem đơn đã dùng"}
-                </Link>
-              ) : voucher.status === "AVAILABLE" ? (
-                <Link
-                  className="button primary"
-                  to={`/products?release_id=${encodeURIComponent(voucher.release_id)}`}
-                >
-                  Dùng ngay
-                </Link>
-              ) : (
-                <span className="voucher-badge">Đã hết hạn</span>
-              )}
+              <VoucherAction voucher={voucher} />
             </VoucherCard>
           ))}
         </div>

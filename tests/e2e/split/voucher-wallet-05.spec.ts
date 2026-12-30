@@ -101,6 +101,8 @@ const rule = {
 const scope = { scope_type: "ALL", scope_ids: [], items: [] };
 const starts_at = "2026-01-01T00:00:00Z";
 
+const orderId = (n: number) =>
+  "b7835cdf-3059-4fcc-8cc3-" + String(n).padStart(12, "0");
 function voucher(n: number, status = "AVAILABLE") {
   return {
     id: "wallet-" + n,
@@ -113,7 +115,7 @@ function voucher(n: number, status = "AVAILABLE") {
     status,
     rule,
     scope,
-    order_id: ["HELD", "USED"].includes(status) ? "order-" + n : null,
+    order_id: ["HELD", "USED"].includes(status) ? orderId(n) : null,
   };
 }
 function wallet(total: number, page = 1, page_size = 20) {
@@ -295,7 +297,7 @@ test("wallet moves to the last valid page, preserves held and used orders and sh
     await page.getByRole("button", { name: tab + " (1)" }).click();
     await expect(page.getByRole("link", { name: /Xem đơn/ })).toHaveAttribute(
       "href",
-      "/account/orders/order-" + order,
+      "/account/orders/" + orderId(order),
     );
   }
   await page.getByRole("button", { name: "Hết hạn (1)" }).click();
@@ -304,6 +306,102 @@ test("wallet moves to the last valid page, preserves held and used orders and sh
   await page.goto(shop + "/checkout?variant_id=sku&quantity=1");
   await page.getByLabel("Chọn voucher trong ví").selectOption(ids[20]);
   await expect.poll(() => selected).toBe(ids[20]);
+});
+
+test("an offline wallet keeps the account and resumes on the chosen tab without reload", async ({
+  page,
+  context,
+}) => {
+  let walletRequests = 0;
+  await page.route("**/api/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/me") return route.fulfill({ json: me });
+    if (url.pathname === "/api/v1/me/vouchers") {
+      walletRequests++;
+      expect(url.searchParams.get("status")).toBe("HELD");
+      return route.fulfill({
+        json: {
+          ...wallet(1),
+          counts: { ...empty.counts, AVAILABLE: 2, HELD: 1 },
+          items: [voucher(2, "HELD")],
+        },
+      });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto(shop + "/promotions");
+  const open = page.getByRole("link", { name: "Ví voucher của tôi" });
+  await expect(open).toBeVisible();
+  await context.setOffline(true);
+  await page.waitForFunction(() => !navigator.onLine);
+  await open.click();
+  await expect(
+    page.getByRole("navigation", { name: "Menu tài khoản" }),
+  ).toBeVisible();
+  const warning = page.getByRole("alert");
+  await expect(warning).toContainText(/kết nối/i);
+  await expect(page.getByText("Chưa có voucher ở mục này")).toHaveCount(0);
+  await page.getByRole("button", { name: /Đang giữ theo đơn/ }).click();
+  await warning.getByRole("button", { name: "Thử lại" }).click();
+  expect(walletRequests).toBe(0);
+  await context.setOffline(false);
+  await expect(
+    page.getByRole("button", { name: "Đang giữ theo đơn (1)" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("button", { name: "Dùng được (2)" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Xem đơn đang giữ" }),
+  ).toBeVisible();
+  await expect(warning).toHaveCount(0);
+  expect(walletRequests).toBe(1);
+});
+
+test("held and used vouchers retain the correct status without a valid order link", async ({
+  page,
+}) => {
+  await page.route("**/api/v1/**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === "/api/v1/me") return route.fulfill({ json: me });
+    if (url.pathname !== "/api/v1/me/vouchers")
+      return route.fulfill({ json: [] });
+    const status = url.searchParams.get("status")!;
+    const counts = { ...empty.counts, HELD: 3, USED: 3, EXPIRED: 1 };
+    const items =
+      status === "AVAILABLE"
+        ? []
+        : status === "EXPIRED"
+          ? [{ ...voucher(4, status), order_id: orderId(4) }]
+          : [
+              voucher(1, status),
+              { ...voucher(2, status), order_id: null },
+              { ...voucher(3, status), order_id: "../other" },
+            ];
+    return route.fulfill({
+      json: { ...empty, counts, items, total: items.length },
+    });
+  });
+  await page.goto(shop + "/account/vouchers");
+  for (const [label, link] of [
+    ["Đang giữ theo đơn", "Xem đơn đang giữ"],
+    ["Đã dùng", "Xem đơn đã dùng"],
+  ]) {
+    await page.getByRole("button", { name: label + " (3)" }).click();
+    await expect(page.getByRole("link", { name: link })).toHaveAttribute(
+      "href",
+      "/account/orders/" + orderId(1),
+    );
+    for (const n of [2, 3]) {
+      const card = page.getByRole("article", { name: "Voucher số " + n });
+      await expect(card.getByText(label, { exact: true })).toBeVisible();
+      await expect(card.getByRole("link", { name: /Xem đơn/ })).toHaveCount(0);
+    }
+    await expect(page.getByText("Đã hết hạn", { exact: true })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "Hết hạn (1)" }).click();
+  await expect(page.getByText("Đã hết hạn", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Xem đơn/ })).toHaveCount(0);
 });
 
 test("switch account with voucher conditions open and old wallet response in flight", async ({
