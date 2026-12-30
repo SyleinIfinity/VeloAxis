@@ -39,7 +39,7 @@ flowchart TD
 
 - Đăng ký thường tạo Customer mới bằng username, email và mật khẩu. Đăng ký Google/Facebook tạo Customer cùng danh tính social mới. Từ chối đăng ký trùng và không tự gộp theo email.
 - Đăng nhập chỉ xác thực tài khoản đã tồn tại và đang hoạt động. Nếu danh tính social chưa đăng ký, hướng dẫn người dùng sang luồng đăng ký. Đăng xuất chấm dứt phiên hiện tại.
-- Xem và cập nhật hồ sơ theo quyền, thay avatar qua BP-04. Bổ sung email đã xác minh trước checkout khi cần (BP-12). Đổi/reset mật khẩu và liên kết tài khoản thuộc P1.
+- Khách xem hồ sơ và chủ động chỉnh sửa tên, điện thoại. Thay avatar qua BP-04. Email đã lưu chỉ đọc kể cả khi chưa xác minh. Khách chưa có email được bổ sung lần đầu và phải xác minh trước checkout (BP-12). Đổi/reset mật khẩu và liên kết tài khoản thuộc P1.
 
 ## 3. Catalog, media, giá, tồn — BP-03–BP-06
 
@@ -95,6 +95,7 @@ flowchart TD
 
 - Tìm kiếm theo catalog công khai; SKU hết hàng xem được nhưng không mua. Chưa login thì xác thực; thiếu email/địa chỉ thì bổ sung trước khi tạo đơn.
 - Giá đổi cần xác nhận lại; thiếu tồn hoặc SKU bị ẩn thì từ chối. Không tạo đơn một phần hoặc giữ tồn lặp.
+- Khi tạo đơn, đối chiếu lại chủ phiên và bản địa chỉ đã báo giá. Nếu khách đã đổi tài khoản hoặc địa chỉ thay đổi, dừng trước bước giữ kho, voucher và xóa dòng giỏ. Sau khi xác nhận lại thông tin, báo giá lại cho khách.
 - Kết quả: đơn PENDING_PAYMENT, giá/snapshot đã chốt, hàng và voucher đã chọn được giữ; chuyển BP-10. Giỏ P1 dùng cùng luồng (chọn mặt hàng trước Checkout).
 
 ## 5. Thanh toán — BP-10
@@ -120,7 +121,9 @@ flowchart TD
 | Hết hạn/hủy trong khi còn khả năng thu | Đối soát/đóng phiên trước khi giải phóng giữ |
 | Thu muộn, thu trùng, sai lệch | Ghi chứng cứ và cờ review; không tự mở lại đơn hoặc thu/trừ tồn/mail lần nữa |
 
-Chỉ mở phiên mới khi phiên cũ không thể thu và đơn còn hiệu lực. Khoản thu được phân bổ hợp lệ chuyển BP-11 và BP-12; giữ tồn kết thúc đúng một lần theo BR-INV04/05. Hoàn tiền chỉ khi P1 được duyệt.
+Chỉ mở phiên mới khi phiên cũ không thể thu và đơn còn hiệu lực. Nếu một lần thử cũ báo đã thu sau khi báo thất bại, giữ đơn chờ đối soát. Ẩn đường thanh toán mới, ghi bằng chứng của mọi lần thu tiếp theo và tạm dừng xử lý đơn. Chỉ khi đã giải quyết mâu thuẫn và xác minh lại được một khoản thu mới xác nhận đơn, xuất kho, dùng voucher và gửi thư một lần.
+
+Admin được yêu cầu hoàn toàn bộ khoản thu Stripe TEST đã phân bổ khi đơn `COMPLETED` hoặc `RETURNED` và các lần thanh toán đã rõ kết quả. Đã nhận hàng trả và đã hoàn tiền là hai sự kiện riêng. Nếu mất phản hồi, chỉ tra cứu yêu cầu hoàn trước đó.
 
 ## 6. Xử lý đơn — BP-11
 

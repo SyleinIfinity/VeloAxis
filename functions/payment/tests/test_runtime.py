@@ -28,6 +28,27 @@ class PaymentRuntimeTest(TestCase):
         ):
             self.assertEqual(webhook(request), ({"code": "INVALID_WEBHOOK"}, 400))
 
+    def test_webhook_never_relays_an_event_tagged_for_another_environment(self):
+        app = Flask(__name__)
+        config = {
+            "APP_ENV": "test",
+            "STRIPE_WEBHOOK_SECRET": "whsec_fixture",
+            "PAYMENT_EVENT_URL": "https://backend.example/internal/v1/payment-events",
+            "PAYMENT_EVENT_AUDIENCE": "https://backend.example",
+        }
+        event = Mock(livemode=False)
+        event.data.object.to_dict.return_value = {"metadata": {"environment": "dev"}}
+        with (
+            patch.dict("os.environ", config),
+            patch("webhook.service.stripe.Webhook.construct_event", return_value=event),
+            patch("webhook.service.id_token.fetch_id_token") as token,
+            patch("webhook.service.requests.post") as post,
+            app.test_request_context("/", method="POST", data=b"{}"),
+        ):
+            self.assertEqual(webhook(request), ({"code": "ENVIRONMENT_MISMATCH"}, 400))
+            token.assert_not_called()
+            post.assert_not_called()
+
     def test_webhook_forwards_verified_payment_event_with_amount_and_currency(self):
         app = Flask(__name__)
         config = {

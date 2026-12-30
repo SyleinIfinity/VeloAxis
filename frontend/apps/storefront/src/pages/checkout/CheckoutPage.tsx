@@ -201,9 +201,10 @@ function CheckoutForm({
   // Phiên trong bộ nhớ có thể đã cũ: hỏi lại máy chủ xem ai đang đăng nhập.
   async function confirmOwner() {
     const me = await fetchMe();
-    if (me?.id === profile.id) return true;
+    if (!alive.current) return null;
+    if (me?.id === profile.id) return me;
     setUser(me);
-    return false;
+    return null;
   }
   useEffect(() => {
     const recheck = () => {
@@ -375,6 +376,11 @@ function CheckoutForm({
   }, [addressRejected]);
   const cartConflict =
     quoteQuery.error instanceof OrderError && quoteQuery.error.code === "CART_CHANGED";
+  const ownerConflict =
+    quoteQuery.error instanceof OrderError && quoteQuery.error.code === "CUSTOMER_CHANGED";
+  useEffect(() => {
+    if (ownerConflict) void confirmOwner().catch(() => {});
+  }, [ownerConflict]);
   useEffect(() => {
     if (!cartConflict) return;
     setCartNotice("Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt.");
@@ -460,6 +466,15 @@ function CheckoutForm({
     }
   }
 
+  function requireAddressConfirmation() {
+    // Giữ giỏ và bản nháp. Cùng mã địa chỉ vẫn phải chọn và báo giá lại.
+    const draft = { ...values, record: "" };
+    setPicked(undefined);
+    setValues(draft);
+    saveDraft(profile.id, selection, draft);
+    void queryClient.invalidateQueries({ queryKey: quoteKey, exact: true, refetchType: "none" });
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const found = validate(values);
@@ -484,6 +499,7 @@ function CheckoutForm({
     const input = {
       cart_version: cartVersion,
       address_id: intact ? values.address_id : undefined,
+      address_version: intact ? quote.address_version : undefined,
       items: selection.map((line) => ({
         ...line,
         expected_unit_price: quote.items.find(
@@ -507,11 +523,22 @@ function CheckoutForm({
         if (!(await confirmOwner())) return;
         const book = await listAddresses();
         // Phiên có thể đã đổi trong lúc đọc sổ: xác minh lại rồi mới dùng kết quả.
-        if (!(await confirmOwner()) || !alive.current) return;
+        const verified = await confirmOwner();
+        if (!verified) return;
         queryClient.setQueryData(["addresses", profile.id], book);
         const current = book.find((a) => a.id === values.address_id);
         // Đã đổi hoặc bị xóa: màn hình tự báo và khóa nút, khách xác nhận lại.
         if (!current || !sameRecord(current, picked)) return;
+        // Địa chỉ thiếu tên hoặc số điện thoại dùng dữ liệu hồ sơ. Dữ liệu
+        // này có thể đã đổi trước khi máy chủ tạo phiên bản báo giá.
+        if (intact && (
+          (!current.recipient_name && verified.full_name !== profile.full_name) ||
+          (!current.recipient_phone && verified.phone !== profile.phone)
+        )) {
+          setUser(verified);
+          requireAddressConfirmation();
+          return;
+        }
       } catch {
         setFailure("Chưa kiểm tra được tài khoản và địa chỉ. Vui lòng thử lại.");
         return;
@@ -544,7 +571,17 @@ function CheckoutForm({
         else navigate(`/checkout/result/${order.id}`);
       } catch (error) {
         const code = error instanceof OrderError ? error.code : "";
-        if (code === "ADDRESS_INVALID") {
+        if (code === "CUSTOMER_CHANGED") {
+          setFailure("Tài khoản đã thay đổi. Vui lòng kiểm tra lại trước khi đặt.");
+          await confirmOwner().catch(() => {});
+        } else if (code === "ADDRESS_CHANGED") {
+          requireAddressConfirmation();
+          const verified = await confirmOwner().catch(() => null);
+          if (verified) {
+            setUser(verified);
+            void addressQuery.refetch();
+          }
+        } else if (code === "ADDRESS_INVALID") {
           setRejectedAddress(destinationId);
         } else if (code === "CART_CHANGED") {
           setCartNotice("Giỏ hàng đã thay đổi. Kiểm tra lại trước khi đặt.");

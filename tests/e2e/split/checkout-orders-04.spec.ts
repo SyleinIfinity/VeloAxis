@@ -76,6 +76,7 @@ const order = {
 };
 
 interface Mock {
+  profilePhone: string;
   quotes: Json[];
   orders: Json[];
   addresses: ReturnType<typeof book>[];
@@ -87,6 +88,7 @@ interface Mock {
 
 async function mockApi(page: Page, addresses = [addressA, addressB], profilePhone = "0900000000") {
   const mock: Mock = {
+    profilePhone,
     quotes: [],
     orders: [],
     addresses: [...addresses],
@@ -105,7 +107,7 @@ async function mockApi(page: Page, addresses = [addressA, addressB], profilePhon
           role: "CUSTOMER",
           username: "buyer04",
           full_name: "Người đặt",
-          phone: profilePhone,
+          phone: mock.profilePhone,
           email: "buyer04@example.test",
           email_verified: true,
         },
@@ -174,14 +176,72 @@ async function expectRecipient(page: Page, value: typeof addressA) {
 test.describe("P0 đúng người nhận", () => {
   test("địa chỉ mặc định điền đủ người nhận và gửi address_id ở cả hai bước", async ({ page }) => {
     const mock = await mockApi(page);
+    const version = "a".repeat(64);
+    mock.onQuote = async (body) => ({ json: { ...quoteFor(body), address_version: version } });
+    const owners: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "POST" && /\/api\/v1\/(checkout\/quote|orders)$/.test(request.url()))
+        owners.push(request.headers()["x-expected-customer-id"]);
+    });
     await open(page);
     await expectRecipient(page, addressA);
     await place(page).click();
     await expect.poll(() => mock.orders.length).toBe(1);
     expect(mock.orders[0].address_id).toBe("address-a");
+    expect(mock.orders[0].address_version).toBe(version);
+    expect(owners.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(owners)).toEqual(new Set(["buyer-04"]));
     expect(mock.orders[0]).not.toHaveProperty("recipient");
     expect(mock.orders[0]).not.toHaveProperty("shipping_address");
     expect(mock.quotes.at(-1)!.address_id).toBe("address-a");
+  });
+
+  for (const deleted of [false, true])
+    test(`địa chỉ bị ${deleted ? "xóa" : "sửa"} lúc gửi đơn phải chọn và báo giá lại`, async ({ page }) => {
+      const mock = await mockApi(page);
+      const replacement = deleted ? addressB : { ...addressA, recipient_name: "Người nhận mới" };
+      const oldVersion = "a".repeat(64);
+      const newVersion = "b".repeat(64);
+      mock.onQuote = async (body) => ({
+        json: { ...quoteFor(body), address_version: mock.orders.length ? newVersion : oldVersion },
+      });
+      mock.onOrder = (_, n) => {
+        if (n > 1) return { status: 201, json: order };
+        mock.addresses = [replacement];
+        return { status: 409, json: { code: "ADDRESS_CHANGED", message: "Địa chỉ đã đổi." } };
+      };
+      await open(page);
+      await expectRecipient(page, addressA);
+      await place(page).click();
+      await expect(page.getByText(deleted ? /Địa chỉ đã chọn không còn/ : /Địa chỉ trong bản nháp/)).toBeVisible();
+      await expect(place(page)).toBeDisabled();
+      expect(mock.orders).toHaveLength(1);
+      expect(mock.orders[0].address_version).toBe(oldVersion);
+      await choose(page, replacement.recipient_name);
+      await expectRecipient(page, replacement);
+      await place(page).click();
+      await expect.poll(() => mock.orders.length).toBe(2);
+      expect(mock.orders[1]).toMatchObject({
+        address_id: replacement.id, address_version: newVersion, payment_method: "COD",
+      });
+    });
+
+  test("số nhận hàng lấy từ hồ sơ đổi ngay trước báo giá phải được xác nhận lại", async ({ page }) => {
+    const mock = await mockApi(page, [{ ...addressA, recipient_phone: "" }]);
+    mock.onQuote = async (body) => {
+      if (body.address_id) mock.profilePhone = "0903456789";
+      return { json: { ...quoteFor(body), address_version: "c".repeat(64) } };
+    };
+    await open(page);
+    await expect(phone(page)).toHaveValue("0900000000");
+    await place(page).click();
+    await expect(page.getByText(/Địa chỉ trong bản nháp/)).toBeVisible();
+    expect(mock.orders).toHaveLength(0);
+    await choose(page, "Người nhận A");
+    await expect(phone(page)).toHaveValue("0903456789");
+    await place(page).click();
+    await expect.poll(() => mock.orders.length).toBe(1);
+    expect(mock.orders[0].address_id).toBe("address-a");
   });
 
   test("địa chỉ đầu tiên thêm tại checkout được dùng trọn bản ghi", async ({ page }) => {

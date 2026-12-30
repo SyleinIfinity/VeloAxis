@@ -14,6 +14,7 @@ from app.db.session import get_db
 from app.integrations.locations import Province, get_locations
 from app.modules.auth.dependencies import (
     get_current_customer,
+    get_locked_customer,
     require_customer,
 )
 from app.modules.checkout import service as checkout
@@ -29,6 +30,7 @@ from app.modules.orders.schemas import (
     OrderDTO,
     OrderPageDTO,
     OrderStatus,
+    OrderStatusGroup,
     ReasonInput,
 )
 from app.modules.payments import service as payments
@@ -41,6 +43,19 @@ write_guard = [Depends(customer_mutation)]
 def _settings(request: Request) -> Settings:
     s = getattr(request.app.state, "settings", None)
     return s if isinstance(s, Settings) else Settings()
+
+
+def checkout_customer(
+    expected: UUID = Header(alias="X-Expected-Customer-Id"),
+    customer: Customer = Depends(require_customer),
+) -> Customer:
+    """The header is a precondition. Only the cookie determines the actual owner."""
+    if expected != customer.id:
+        raise HTTPException(
+            409,
+            {"code": "CUSTOMER_CHANGED", "message": "Tài khoản đặt hàng đã thay đổi."},
+        )
+    return customer
 
 
 def quote_directory(request: Request, payload: CheckoutQuoteRequest) -> list[Province]:
@@ -56,10 +71,13 @@ def quote_directory(request: Request, payload: CheckoutQuoteRequest) -> list[Pro
 )
 def checkout_quote(
     payload: CheckoutQuoteRequest,
+    request: Request,
+    customer: Customer = Depends(checkout_customer),
     directory: list[Province] = Depends(quote_directory),
-    customer: Customer = Depends(require_customer),
     db: Session = Depends(get_db),
 ) -> CheckoutQuoteResponse:
+    # Directory lookup can outlive the session that started this request.
+    customer = get_locked_customer(request, customer, db)
     return checkout.compute_quote(db, customer, payload, directory)
 
 
@@ -75,7 +93,7 @@ def create_order(
     idempotency_key: str = Header(
         alias="Idempotency-Key", min_length=1, max_length=128, pattern=r"^\S+$"
     ),
-    customer: Customer = Depends(require_customer),
+    customer: Customer = Depends(checkout_customer),
     db: Session = Depends(get_db),
 ) -> OrderDTO:
     return checkout.create_order(
@@ -84,22 +102,30 @@ def create_order(
         payload=payload,
         idempotency_key=idempotency_key,
         directory=lambda: get_locations(request),
+        lock_customer=lambda: get_locked_customer(request, customer, db),
     )
 
 
 @router.get("/api/v1/orders", response_model=OrderPageDTO)
 def list_my_orders(
     status: OrderStatus | None = Query(default=None),
+    status_group: OrderStatusGroup | None = Query(
+        default=None,
+        description="history gồm CANCELLED, EXPIRED, RETURNED. Dùng riêng với status.",
+    ),
     q: str = Query(default=""),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
     customer: Customer = Depends(get_current_customer),
     db: Session = Depends(get_db),
 ) -> OrderPageDTO:
+    if status is not None and status_group is not None:
+        raise HTTPException(422, "Chỉ chọn một trạng thái hoặc một nhóm trạng thái.")
     return repository.list_orders(
         db,
         customer_id=customer.id,
         status=status,
+        status_group=status_group,
         q=q,
         page=page,
         page_size=page_size,

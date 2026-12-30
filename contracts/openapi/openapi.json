@@ -2889,6 +2889,18 @@
       },
       "CheckoutQuoteResponse": {
         "properties": {
+          "address_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Phi\u00ean b\u1ea3n ng\u01b0\u1eddi nh\u1eadn v\u00e0 n\u01a1i giao c\u1ee7a address_id.",
+            "title": "Address Version"
+          },
           "currency": {
             "default": "VND",
             "title": "Currency",
@@ -3043,6 +3055,19 @@
               }
             ],
             "title": "Address Id"
+          },
+          "address_version": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "G\u1eedi nguy\u00ean phi\u00ean b\u1ea3n b\u00e1o gi\u00e1 khi d\u00f9ng address_id.",
+            "title": "Address Version"
           },
           "cart_version": {
             "anyOf": [
@@ -8245,6 +8270,7 @@
                 "type": "null"
               }
             ],
+            "description": "Ch\u1ec9 b\u1ed5 sung l\u1ea7n \u0111\u1ea7u. Kh\u00f4ng th\u1ec3 \u0111\u1ed5i ho\u1eb7c x\u00f3a email \u0111\u00e3 l\u01b0u.",
             "title": "Email"
           },
           "full_name": {
@@ -14062,6 +14088,16 @@
               ],
               "title": "X-Requested-With"
             }
+          },
+          {
+            "in": "header",
+            "name": "X-Expected-Customer-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Expected-Customer-Id",
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -16463,6 +16499,25 @@
             }
           },
           {
+            "description": "history g\u1ed3m CANCELLED, EXPIRED, RETURNED. D\u00f9ng ri\u00eang v\u1edbi status.",
+            "in": "query",
+            "name": "status_group",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "const": "history",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "history g\u1ed3m CANCELLED, EXPIRED, RETURNED. D\u00f9ng ri\u00eang v\u1edbi status.",
+              "title": "Status Group"
+            }
+          },
+          {
             "in": "query",
             "name": "q",
             "required": false,
@@ -16552,6 +16607,16 @@
                 }
               ],
               "title": "X-Requested-With"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Expected-Customer-Id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "X-Expected-Customer-Id",
+              "type": "string"
             }
           }
         ],

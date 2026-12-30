@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.customer_mutation import customer_mutation
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_current_customer
+from app.modules.auth.dependencies import get_current_customer, get_locked_customer
 from app.modules.cart.schemas import (
     AddItem,
     CartDTO,
@@ -24,7 +24,7 @@ def writable_cart(
     response: Response,
     version: Annotated[int, Header(alias="X-Cart-Version", ge=0)],
     _: None = Depends(customer_mutation),
-    customer: Customer = Depends(get_current_customer),
+    customer: Customer = Depends(get_locked_customer),
     db: Session = Depends(get_db),
 ) -> CustomerCart:
     response.headers["Cache-Control"] = "private, no-store"

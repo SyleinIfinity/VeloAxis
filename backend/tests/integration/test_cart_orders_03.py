@@ -12,16 +12,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.core.security import hash_token
 from app.db.session import database_engine, get_db
 from app.integrations.locations import parse_directory
 from app.integrations.stripe import client as stripe
 from app.jobs.order_expiry import expire_overdue_orders
 from app.main import create_app
 from app.modules.auth.dependencies import (
-    get_current_customer,
     require_admin,
     require_staff_or_admin,
 )
+from app.modules.auth.repository import create_customer_session
 from app.modules.cart.schemas import AddItem
 from app.modules.cart.service import CustomerCart
 from app.modules.catalog.models import Category, Product, ProductVariant
@@ -82,6 +83,13 @@ def ctx(engine):
         ) as db:
             db.info["environment"] = "test"
             owner = customer(db)
+            token = uuid4().hex
+            create_customer_session(
+                db,
+                token_hash=hash_token(token),
+                customer_id=owner.id,
+                expires=datetime.now(UTC) + timedelta(hours=1),
+            )
             admin = db.scalar(
                 select(InternalAccount).where(
                     InternalAccount.role_code == "ADMIN",
@@ -108,12 +116,13 @@ def ctx(engine):
             app.dependency_overrides.update(
                 {
                     get_db: database,
-                    get_current_customer: lambda: owner,
                     require_admin: lambda: admin,
                     require_staff_or_admin: lambda: staff,
                 }
             )
             with TestClient(app, headers=CSRF) as client:
+                client.cookies.set(SETTINGS.session_cookie_name, token)
+                client.headers["X-Expected-Customer-Id"] = str(owner.id)
                 yield client, db, owner, staff
         transaction.rollback()
 
@@ -198,8 +207,10 @@ def test_input_snapshot_and_catalog(ctx):
         "items": body()["items"],
         "address_id": str(saved.id),
     }
-    assert client.post(QUOTE, json=data).status_code == 200
-    result = order(client, data)
+    quote = client.post(QUOTE, json=data)
+    assert quote.status_code == 200
+    version = quote.json()["address_version"]
+    result = order(client, data | {"address_version": version})
     assert (
         result["email"] == owner.email
         and result["recipient"]["full_name"] == "Khách lưu"
@@ -289,7 +300,7 @@ def test_cart_merge_selection_and_checkout(ctx):
     edit("DELETE", "/items/" + SKU, 7)
     assert edit("DELETE", "", 8)["version"] == 9
     assert edit("DELETE", "", 9)["version"] == 9
-    client.app.dependency_overrides.pop(get_current_customer)
+    client.cookies.clear()
     assert client.get(CART).status_code == 401
 
 

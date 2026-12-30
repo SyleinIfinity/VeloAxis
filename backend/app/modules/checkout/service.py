@@ -92,6 +92,26 @@ def _delivery(
     return recipient, address
 
 
+def _address_version(
+    customer_id: UUID,
+    address_id: UUID | None,
+    recipient: RecipientInput | None,
+    address: ShippingAddressInput | None,
+) -> str | None:
+    if address_id is None:
+        return None
+    assert recipient and address
+    # Include profile fallbacks and resolved location names, not unrelated changes
+    # such as making another address the default.
+    snapshot = [
+        str(customer_id),
+        str(address_id),
+        recipient.model_dump(),
+        address.model_dump(),
+    ]
+    return hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+
+
 def _resolve(
     db: Session, customer: Customer, payload: CheckoutQuoteRequest, *, reserve: bool
 ) -> tuple[CustomerCart | None, dict[str, Sale], list[QuoteLineInput]]:
@@ -138,7 +158,7 @@ def compute_quote(
     payload: CheckoutQuoteRequest,
     directory: list[Province],
 ) -> CheckoutQuoteResponse:
-    _delivery(db, customer, payload, directory)
+    recipient, address = _delivery(db, customer, payload, directory)
     _, sales, voucher_lines = _resolve(db, customer, payload, reserve=False)
     quote_lines = []
     for line in voucher_lines:
@@ -186,6 +206,9 @@ def compute_quote(
 
     total = total_vnd(subtotal, discount_amount, shipping_fee)
     return CheckoutQuoteResponse(
+        address_version=_address_version(
+            customer.id, payload.address_id, recipient, address
+        ),
         lines=quote_lines,
         eligible_subtotal=eligible_subtotal,
         subtotal=subtotal,
@@ -206,9 +229,14 @@ def create_order(
     payload: CreateOrderRequest,
     directory: list[Province] | Callable[[], list[Province]],
     idempotency_key: str,
+    lock_customer: Callable[[], Customer] | None = None,
 ) -> OrderDTO:
+    # Keep old keys replayable when the precondition was absent.
+    submitted = payload.model_dump(mode="json")
+    if payload.address_version is None:
+        submitted.pop("address_version")
     req_hash = hashlib.sha256(
-        json.dumps(payload.model_dump(mode="json"), sort_keys=True).encode("utf-8")
+        json.dumps(submitted, sort_keys=True).encode("utf-8")
     ).hexdigest()
 
     customer_id = customer.id
@@ -236,8 +264,12 @@ def create_order(
         directory = directory()
 
     # Another request can finish during the lookup. Serialize writers and recheck.
-    active = db.get(Customer, customer_id, with_for_update=True, populate_existing=True)
-    if not active or active.status != "ACTIVE":
+    active = (
+        lock_customer()
+        if lock_customer is not None
+        else db.get(Customer, customer_id, with_for_update=True, populate_existing=True)
+    )
+    if not active or active.id != customer_id or active.status != "ACTIVE":
         raise HTTPException(403, "CUSTOMER_INACTIVE")
     if previous := replay():
         return previous
@@ -250,8 +282,18 @@ def create_order(
                 "message": "Vui lòng xác minh email trước khi đặt hàng.",
             },
         )
-    recipient, address = _delivery(db, active, payload, directory)
+    try:
+        recipient, address = _delivery(db, active, payload, directory)
+    except HTTPException as exc:
+        if payload.address_version and exc.status_code in (404, 422):
+            # A previously quoted address may have been deleted or invalidated.
+            raise conflict("ADDRESS_CHANGED") from exc
+        raise
     assert recipient and address
+    if payload.address_id and payload.address_version != _address_version(
+        customer_id, payload.address_id, recipient, address
+    ):
+        raise conflict("ADDRESS_CHANGED")
     cart, sales, voucher_lines = _resolve(db, active, payload, reserve=True)
     now = datetime.now(UTC)
     method = payload.payment_method.upper()

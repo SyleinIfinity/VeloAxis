@@ -100,6 +100,7 @@ const toAddressInput = (a: ShippingAddress) => ({
 function mapErrorCode({ code, message }: { code: string; message: string }): OrderErrorCode {
   const raw = `${code} ${message}`;
   const txt = typeof raw === "string" ? raw : "";
+  if (code === "CUSTOMER_CHANGED" || code === "ADDRESS_CHANGED") return code;
   if (txt.includes("CART_VERSION_CONFLICT") || txt.includes("CART_SELECTION_CHANGED"))
     return "CART_CHANGED";
   if (
@@ -140,6 +141,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
   return {
     quote: async (items, destination, voucherId, cartVersion) => {
       const { data, error, response } = await api.POST("/api/v1/checkout/quote", {
+        params: { header: { "X-Expected-Customer-Id": owner.id } },
         headers: mutationHeaders,
         body: {
           items: items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
@@ -158,6 +160,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
         );
       }
       return {
+        address_version: data.address_version ?? undefined,
         items: data.lines.map((l) => ({
           variant_id: l.variant_id,
           sku: l.sku,
@@ -185,7 +188,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
 
     createOrder: async (input, idempotencyKey) => {
       const { data, error, response } = await api.POST("/api/v1/orders", {
-        params: { header: { "Idempotency-Key": idempotencyKey } },
+        params: { header: { "Idempotency-Key": idempotencyKey, "X-Expected-Customer-Id": owner.id } },
         headers: { ...mutationHeaders, "Idempotency-Key": idempotencyKey },
         body: {
           items: input.items.map((i) => ({
@@ -194,7 +197,7 @@ export function getOrderRepository(owner: Owner, scenario?: string): OrderReposi
             expected_unit_price: i.expected_unit_price,
           })),
           ...(input.address_id
-            ? { address_id: input.address_id }
+            ? { address_id: input.address_id, address_version: input.address_version }
             : {
                 recipient: {
                   full_name: input.recipient.full_name,

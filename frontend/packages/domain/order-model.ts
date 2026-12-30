@@ -50,6 +50,7 @@ export interface ShippingAddress {
   note?: string;
 }
 export interface Quote {
+  address_version?: string;
   items: OrderLine[];
   eligible_subtotal?: number;
   subtotal: number;
@@ -100,6 +101,7 @@ export interface Destination {
 export interface CreateOrderInput {
   /** Có giá trị thì máy chủ lấy người nhận và nơi giao từ sổ địa chỉ. */
   address_id?: string;
+  address_version?: string;
   /** Chỉ gửi khi đặt từ giỏ máy chủ. */
   cart_version?: number;
   items: (CartLine & { expected_unit_price: number })[];
@@ -129,6 +131,8 @@ export type OrderErrorCode =
   | "NOT_FOUND"
   | "NOT_ELIGIBLE"
   | "CART_CHANGED"
+  | "CUSTOMER_CHANGED"
+  | "ADDRESS_CHANGED"
   | "ADDRESS_INVALID"
   | "REDIRECT_FAILED";
 
