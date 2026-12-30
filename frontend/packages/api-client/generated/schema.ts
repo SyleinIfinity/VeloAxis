@@ -3110,6 +3110,11 @@ export interface components {
         /** CheckoutQuoteResponse */
         CheckoutQuoteResponse: {
             /**
+             * Address Version
+             * @description Phiên bản người nhận và nơi giao của address_id.
+             */
+            address_version?: string | null;
+            /**
              * Currency
              * @default VND
              */
@@ -3161,6 +3166,11 @@ export interface components {
         CreateOrderRequest: {
             /** Address Id */
             address_id?: string | null;
+            /**
+             * Address Version
+             * @description Gửi nguyên phiên bản báo giá khi dùng address_id.
+             */
+            address_version?: string | null;
             /** Cart Version */
             cart_version?: number | null;
             /** Expected Discount Amount */
@@ -5017,7 +5027,10 @@ export interface components {
         };
         /** UpdateMeRequest */
         UpdateMeRequest: {
-            /** Email */
+            /**
+             * Email
+             * @description Chỉ bổ sung lần đầu. Không thể đổi hoặc xóa email đã lưu.
+             */
             email?: string | null;
             /** Full Name */
             full_name?: string | null;
@@ -7856,8 +7869,9 @@ export interface operations {
     checkout_quote_api_v1_checkout_quote_post: {
         parameters: {
             query?: never;
-            header?: {
+            header: {
                 "x-requested-with"?: string | null;
+                "X-Expected-Customer-Id": string;
             };
             path?: never;
             cookie?: never;
@@ -9315,6 +9329,8 @@ export interface operations {
         parameters: {
             query?: {
                 status?: ("PENDING_PAYMENT" | "CONFIRMED" | "PREPARING" | "SHIPPING" | "COMPLETED" | "RETURNED" | "CANCELLED" | "EXPIRED") | null;
+                /** @description history gồm CANCELLED, EXPIRED, RETURNED. Dùng riêng với status. */
+                status_group?: "history" | null;
                 q?: string;
                 page?: number;
                 page_size?: number;
@@ -9351,6 +9367,7 @@ export interface operations {
             header: {
                 "Idempotency-Key": string;
                 "x-requested-with"?: string | null;
+                "X-Expected-Customer-Id": string;
             };
             path?: never;
             cookie?: never;

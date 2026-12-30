@@ -368,7 +368,11 @@ def test_scenarios_1_to_6_and_8_and_15_dual_identity_isolation(
     assert client.get("/api/v1/me").status_code == 200
     r_ord = client.post(
         "/api/v1/orders",
-        headers={**CSRF, "Idempotency-Key": f"dual-order-{tag}"},
+        headers={
+            **CSRF,
+            "Idempotency-Key": f"dual-order-{tag}",
+            "X-Expected-Customer-Id": c_me["id"],
+        },
         json={
             "items": [{"variant_id": "ZFL-SP-BLK-650", "quantity": 1}],
             "recipient": {"full_name": "Dual Buyer", "phone": "0905999888"},
@@ -384,14 +388,19 @@ def test_scenarios_1_to_6_and_8_and_15_dual_identity_isolation(
     )
     assert r_ord.status_code == 201, r_ord.text
 
-    # Scenario 9: Updating customer email preserves customer_code!
+    # Scenario 9: Profile edits preserve the customer's code and verified email.
+    before = client.get("/api/v1/me").json()
     r_upd = client.patch(
         "/api/v1/me",
         headers=CSRF,
         json={"email": f"new-{tag}@veloaxis.local"},
     )
-    assert r_upd.status_code == 200
-    assert r_upd.json()["customer_code"] == cust_code
+    assert r_upd.status_code == 409 and r_upd.json()["code"] == "EMAIL_READ_ONLY"
+    updated = client.patch("/api/v1/me", headers=CSRF, json={"full_name": "Dual Buyer"})
+    assert updated.status_code == 200
+    assert updated.json()["customer_code"] == cust_code
+    assert updated.json()["email"] == before["email"]
+    assert updated.json()["email_verified"]
     _logout_all(client)
 
 
@@ -450,7 +459,7 @@ def test_scenarios_7_12_13_14_18_20_22_23_orders_vouchers_payments(
         conn.commit()
 
     _logout_all(client)
-    _login_customer(client, buyer_username, "BuyerPass@123")
+    buyer = _login_customer(client, buyer_username, "BuyerPass@123")
     promos = client.get("/api/v1/promotions").json()
     velo10 = next(p for p in promos if p["promo_code"] == "VELO10")
     r_claim = client.post(f"/api/v1/promotions/{velo10['id']}/claim", headers=CSRF)
@@ -459,7 +468,11 @@ def test_scenarios_7_12_13_14_18_20_22_23_orders_vouchers_payments(
 
     r_ord = client.post(
         "/api/v1/orders",
-        headers={**CSRF, "Idempotency-Key": f"v7-ord-{tag}"},
+        headers={
+            **CSRF,
+            "Idempotency-Key": f"v7-ord-{tag}",
+            "X-Expected-Customer-Id": buyer["id"],
+        },
         json={
             "items": [{"variant_id": "GNT-CTD3-BLK-M", "quantity": 1}],
             "voucher_id": voucher_id,
@@ -483,7 +496,11 @@ def test_scenarios_7_12_13_14_18_20_22_23_orders_vouchers_payments(
     # Scenario 18: Same voucher cannot be held by a second order
     r_ord2 = client.post(
         "/api/v1/orders",
-        headers={**CSRF, "Idempotency-Key": f"v7-ord2-{tag}"},
+        headers={
+            **CSRF,
+            "Idempotency-Key": f"v7-ord2-{tag}",
+            "X-Expected-Customer-Id": buyer["id"],
+        },
         json={
             "items": [{"variant_id": "GNT-CTD3-BLK-M", "quantity": 1}],
             "voucher_id": voucher_id,

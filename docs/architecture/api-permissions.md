@@ -186,7 +186,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/internal/auth/password/forgot` | Mở | Mở | Mở | Mở | [Luồng nội bộ](../../backend/app/modules/auth/router.py#L392) |
 | `POST /api/v1/internal/auth/password/reset` | Mở | Mở | Mở | Mở | [Luồng nội bộ · cần token](../../backend/app/modules/auth/router.py#L413) |
 | `GET /api/v1/me` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/users/router.py#L14) |
-| `PATCH /api/v1/me` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/users/router.py#L22) |
+| `PATCH /api/v1/me` | — | Riêng | — | — | [Tên, điện thoại và bổ sung email lần đầu](../../backend/app/modules/users/router.py#L41) |
 | `GET /api/v1/internal/me` | — | — | Riêng | Riêng | [Phiên nội bộ còn hiệu lực](../../backend/app/modules/users/router.py#L36) |
 | `DELETE /api/v1/me/social/{provider}` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/auth/security_router.py#L56) |
 | `POST /api/v1/me/password/send-otp` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/auth/security_router.py#L65) |
@@ -259,12 +259,12 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/admin/orders/{order_id}/delivery-failures` | — | — | — | ✓ | Vận hành đơn, thanh toán |
 | `POST /api/v1/admin/orders/{order_id}/return-inspection` | — | — | — | ✓ | Vận hành đơn, thanh toán |
 | `POST /api/v1/admin/payments/{payment_id}/refund` | — | — | — | ✓ | Vận hành đơn, thanh toán |
-| `POST /api/v1/checkout/quote` | — | Riêng | — | — | [Báo giá theo khách hiện tại](../../backend/app/modules/orders/customer_router.py#L42) |
-| `POST /api/v1/orders` | — | Riêng | — | — | [Tạo đơn của khách, bắt buộc Idempotency-Key](../../backend/app/modules/orders/customer_router.py#L55) |
-| `GET /api/v1/orders` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L75) |
-| `GET /api/v1/orders/{order_id}` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L94) |
-| `POST /api/v1/orders/{order_id}/checkout` | — | Riêng | — | — | [Khởi tạo phiên Stripe Checkout](../../backend/app/modules/orders/customer_router.py#L108) |
-| `POST /api/v1/orders/{order_id}/cancel` | — | Riêng | — | — | [Hủy đơn khi đủ điều kiện an toàn](../../backend/app/modules/orders/customer_router.py#L136) |
+| `POST /api/v1/checkout/quote` | — | Riêng | — | — | [Báo giá theo phiên, đối chiếu X-Expected-Customer-Id](../../backend/app/modules/orders/customer_router.py#L72) |
+| `POST /api/v1/orders` | — | Riêng | — | — | [Idempotency-Key, X-Expected-Customer-Id và phiên bản địa chỉ đã lưu](../../backend/app/modules/orders/customer_router.py#L90) |
+| `GET /api/v1/orders` | — | Riêng | — | — | [Đơn của khách, gồm bộ lọc status_group=history](../../backend/app/modules/orders/customer_router.py#L110) |
+| `GET /api/v1/orders/{order_id}` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L136) |
+| `POST /api/v1/orders/{order_id}/checkout` | — | Riêng | — | — | [Tạo hoặc tiếp tục phiên Stripe chưa có mâu thuẫn](../../backend/app/modules/orders/customer_router.py#L154) |
+| `POST /api/v1/orders/{order_id}/cancel` | — | Riêng | — | — | [Hủy đơn khi đủ điều kiện an toàn](../../backend/app/modules/orders/customer_router.py#L182) |
 | `GET /api/v1/staff/orders` | — | — | Giao | ✓ | [Theo người phụ trách với STAFF](../../backend/app/modules/orders/operations_router.py#L38) |
 | `GET /api/v1/staff/orders/{order_id}` | — | — | Giao | ✓ | [Theo người phụ trách với STAFF](../../backend/app/modules/orders/operations_router.py#L57) |
 | `POST /api/v1/staff/orders/{order_id}/transitions` | — | — | Giao | ✓ | [Theo trình tự giao hàng](../../backend/app/modules/orders/operations_router.py#L71) |

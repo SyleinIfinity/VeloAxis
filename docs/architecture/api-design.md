@@ -43,7 +43,7 @@ FastAPI (`app/main.py`) có **145 thao tác API**. Trong đó, **143 thao tác O
 | GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký, đăng nhập hoặc liên kết](integration-design.md#1-auth-googlefacebook). Liên kết thành công về `/account?linked={provider}`, danh tính đã thuộc tài khoản khác trả 409 |
 | POST /auth/logout | Session | revoke → 204 |
 | GET /me | Session | → UserMe |
-| PATCH /me | Session + CSRF | full_name, phone, email → UserMe. Staff không đổi email công việc tại đây. Đổi email hủy xác minh và các mã gắn với email cũ. |
+| PATCH /me | Session + CSRF | Chỉ gửi `full_name` và `phone` thay đổi. Nếu tài khoản chưa có email, được bổ sung một lần và xác minh bằng OTP. Đổi hoặc xóa email đã có trả `409 EMAIL_READ_ONLY`, kể cả email chưa xác minh. Client cũ gửi lại cùng email sau chuẩn hóa vẫn giữ xác minh. |
 | POST /me/email/verification | Session + CSRF | Gửi mã đến email hiện tại chưa xác minh. |
 | POST /me/email/verify | Session + CSRF | otp_code → UserMe đã xác minh email. |
 | DELETE /me/social/{provider} | Session + CSRF | → UserMe. Từ chối gỡ cách đăng nhập cuối cùng (400). |
@@ -206,9 +206,9 @@ ERD-v7 đã có I01–I02. Bảy thao tác dưới đây có trong OpenAPI của
 
 | Method + path | Quyền | Input/Output |
 |---|---|---|
-| POST /checkout/quote | Customer | items [{variant_id,quantity,expected_unit_price?}], cart_version?, shipping_address? hoặc address_id?, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được |
-| POST /orders | Customer | Idempotency-Key, items và expected_unit_price từng dòng, cart_version?, cặp recipient + shipping_address hoặc address_id, voucher_id?, expected_discount_amount?, expected_total?, payment_method=STRIPE hoặc COD → 201 OrderDTO |
-| GET /orders | Customer | Danh sách của mình |
+| POST /checkout/quote | Customer | `X-Expected-Customer-Id`, items [{variant_id,quantity,expected_unit_price?}], cart_version?, shipping_address? hoặc address_id?, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được và `address_version` nếu dùng sổ địa chỉ |
+| POST /orders | Customer | `X-Expected-Customer-Id`, `Idempotency-Key`, items và expected_unit_price từng dòng, cart_version?, cặp recipient + shipping_address hoặc cặp address_id + address_version, voucher_id?, expected_discount_amount?, expected_total?, payment_method=STRIPE hoặc COD → 201 OrderDTO |
+| GET /orders | Customer | Đơn của mình, `status` hoặc `status_group=history`, `q`, `page`, `page_size` → items, total, page, page_size |
 | GET /orders/{id} | Customer | Chi tiết và history |
 | POST /orders/{id}/checkout | Customer | Idempotency-Key → payment_id, status, checkout_url?, expires_at?, 409 khi cần đối soát, dùng lại phiên còn mở |
 | POST /orders/{id}/cancel | Customer | Body tùy chọn `{reason}` → trạng thái hiện hành, 409 nếu chưa đủ bằng chứng đóng phiên |
@@ -223,6 +223,13 @@ ERD-v7 đã có I01–I02. Bảy thao tác dưới đây có trong OpenAPI của
 | POST /admin/payments/{id}/refund | Admin | reason → RefundDTO của khoản thu Stripe TEST đã hoàn tất giao hoặc nhận lại hàng |
 
 Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lại, cùng khóa và nội dung trả lại đơn cũ, khác nội dung trả 409. Giá đổi, hết tồn, hàng ẩn, voucher không hợp lệ hoặc đang giữ trả 409 với mã PRICE_CHANGED, OUT_OF_STOCK, PRODUCT_UNAVAILABLE, VOUCHER_UNAVAILABLE hoặc VOUCHER_HELD. Khi có thay đổi, client yêu cầu báo giá mới và xác nhận lại trước khi tạo đơn. Tổng ngoài giới hạn thanh toán trả 422. Đơn lưu snapshot dòng, người nhận, địa chỉ, email, tiền hàng, giảm, phí, tổng, voucher, phương thức và hạn thanh toán. OrderDTO của khách trả số tiền giảm cùng lịch sử công khai và các thao tác còn hợp lệ. Không cho sửa sau khi đặt. UI đọc lại đơn theo chủ sau redirect.
+
+### Hồ sơ, báo giá và xác nhận đơn
+
+- Hai lệnh báo giá và tạo đơn cần header `X-Expected-Customer-Id` là UUID từ `GET /me` của người mở checkout. Thiếu hoặc sai định dạng trả 422. Cookie xác định danh tính, header chỉ để kiểm tra đúng người. Nếu cookie đã chuyển sang khách khác, trả `409 CUSTOMER_CHANGED`. Phiên hết hạn hoặc bị thu hồi trả 401. Đọc lại tài khoản và giỏ trước khi tiếp tục, không tự gửi lại đơn dưới phiên khác.
+- Với địa chỉ đã lưu, giữ nguyên `address_version` từ báo giá. Bản này bao gồm chủ sở hữu, địa chỉ, người nhận, số liên hệ và địa danh đã xác thực. Thiếu phiên bản khi tạo đơn mới hoặc dữ liệu thay đổi sau báo giá trả `409 ADDRESS_CHANGED`. Tải sổ, yêu cầu chọn lại và báo giá mới. Với địa chỉ nhập trực tiếp, gửi cả người nhận và nơi giao, bỏ `address_id` cùng `address_version`.
+- Khi mất phản hồi, gửi lại nguyên nội dung và khóa của lần trước. Nếu đơn đã ghi thành công, API trả đơn đó kể cả khi địa chỉ đã bị xóa. Khi khách xác nhận nội dung mới, dùng khóa mới.
+- Tab **Lịch sử** gọi `GET /api/v1/orders?status_group=history&page=1&page_size=5`. API lọc người mua, ba trạng thái `CANCELLED`, `EXPIRED`, `RETURNED` và từ khóa trước khi đếm và phân trang. Sắp theo `created_at DESC, id DESC`. Giữ nguyên trạng thái mỗi đơn. `COMPLETED` vẫn có tab riêng. Gửi đồng thời `status` và `status_group` hoặc một nhóm lạ trả 422.
 
 ### Quyền và sự kiện đơn hàng
 
@@ -265,9 +272,10 @@ ChatResponse = {session_id,reply,products[],stats?,sources[],queried_at,warning?
 | POST /v1/checkout/sessions | Backend → Checkout Function | CreateCheckout v1 |
 | POST /v1/checkout/session-status | Backend → Checkout Function | InspectCheckout v1 |
 | POST /v1/checkout/session-expire | Backend → Checkout Function | ExpireCheckout v1 |
+| POST /v1/checkout/refunds | Backend → Checkout Function | [RefundPayment v1](../../contracts/commands/refund-payment.v1.schema.json), hoàn toàn phần Stripe TEST hoặc tra cứu |
 | POST /v1/send-mail | Worker → Mail Function | SendMail v1 |
 
-Authenticated internal route ACK sau khi lưu event bền vững; worker đối soát và commit nghiệp vụ. Payload version và các trường cụ thể tại [integration-design.md](integration-design.md). Public POST Stripe webhook đặt riêng tại Webhook Function.
+Webhook Function nhận callback công khai của Stripe và gọi API nội bộ bằng danh tính dịch vụ. FastAPI lưu sự kiện và áp dụng kết quả trong cùng giao dịch trước khi xác nhận. Worker đối soát các lần thanh toán cần kiểm tra lại theo [quy tắc tích hợp](integration-design.md).
 
 ## 7. Contract checks
 

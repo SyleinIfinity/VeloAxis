@@ -275,6 +275,7 @@ def test_stripe_evidence(tx_engine, monkeypatch, case):
             return {
                 "session_id": "cs_" + tag,
                 "status": "open",
+                "payment_status": "unpaid",
                 "currency": "vnd",
                 "amount_total": order.total,
                 "checkout_url": "https://checkout.stripe.com/test",

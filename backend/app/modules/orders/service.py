@@ -21,6 +21,11 @@ from app.modules.orders.models import (
 from app.modules.orders.repository import build_order_dto
 from app.modules.orders.schemas import AdminOrderDTO, AdminOrderPageDTO
 from app.modules.orders.state_machine import NEXT_TRANSITIONS, is_safe_to_cancel
+from app.modules.payments.attempts import (
+    blocks_another_attempt,
+    lock_attempts,
+    needs_review,
+)
 from app.modules.payments.models import Payment
 from app.modules.payments.service import close_for_release
 from app.modules.users.models import Customer, InternalAccount
@@ -209,6 +214,12 @@ def transition_order(
         raise HTTPException(409, "VERSION_CONFLICT")
     if returning(db, order.id):
         raise HTTPException(409, "RETURN_PENDING")
+    if order.payment_method == "STRIPE":
+        attempts = lock_attempts(db, order_id)
+        if any(map(needs_review, attempts)) or blocks_another_attempt(
+            attempts, order.settled_payment_id
+        ):
+            raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED")
     allowed = NEXT_TRANSITIONS.get(order.status, set())
     if to_status not in allowed:
         raise HTTPException(

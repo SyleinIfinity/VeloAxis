@@ -2,7 +2,7 @@
 
 **Phạm vi** · Mạnh phụ trách **frontend Storefront và kiểm thử giao diện**. Làm lần lượt tài khoản, hai thay đổi ở Đơn hàng của tôi, khung điều hướng, rồi trang chủ và sản phẩm. Các yêu cầu mới về hồ sơ và đơn hàng nằm trong cùng Mission 03.
 
-**Phần Khánh phụ trách** · Phan Văn Khánh xử lý backend, quy tắc cập nhật email, lọc nhóm trạng thái trước khi phân trang, OpenAPI và client sinh từ hợp đồng. Mạnh dùng các API đã có và nối phần mới khi Khánh bàn giao. Không sửa FastAPI, DB, migration, hợp đồng hay mã sinh trong nhiệm vụ này.
+**Phần Khánh phụ trách** · [Khánh 06](06-phan-van-khanh.md) xử lý ràng buộc email, lọc nhóm trạng thái, OpenAPI và client sinh từ hợp đồng. Mạnh chỉ nối frontend và kiểm thử giao diện. Giữ nguyên FastAPI, DB, migration, hợp đồng và mã sinh.
 
 **Nhánh** · `feature/03-nguyen-thanh-manh-storefront` từ `origin/dev` mới nhất. Mốc đối chiếu ngày 30/12/2026 là `7326509`, sau khi ghép #37 của Bin và #38 của Dương. Tách thay đổi theo bốn bước dưới đây. Dùng `ChatWidget` hiện có nếu 02 chưa ghép. Không cần kéo nhánh riêng của thành viên khác.
 
@@ -94,7 +94,7 @@ Trong [AccountPage](../../../frontend/apps/storefront/src/pages/account/AccountP
 | Bấm **Hủy** | Bỏ bản nháp, khôi phục thông tin vừa lưu, quay về chế độ xem và trả tiêu điểm cho **Chỉnh sửa**. Không gọi `PATCH /me`. |
 | Bấm **Lưu thay đổi** | Chỉ gửi trường thay đổi trong `full_name`, `phone` qua [updateMeAccount](../../../frontend/apps/storefront/src/features/auth/api.ts). Không gửi khóa `email`, kể cả giá trị cũ, chuỗi rỗng hoặc `null`. Chặn gửi lặp. Thành công dùng phản hồi cập nhật hồ sơ và header rồi về chế độ xem. Khi lỗi giữ bản nháp, hiện lỗi tại trường và cho thử lại. |
 
-- **Email đã có** · Hiện địa chỉ và trạng thái xác minh một lần. Gỡ ô nhập email, kiểm tra định dạng và cảnh báo đổi email khỏi form sửa hồ sơ. Giữ nút xác minh cho địa chỉ chưa xác minh, không cho thay địa chỉ. Khánh xử lý ràng buộc phía API.
+- **Email đã có** · Hiện địa chỉ và trạng thái xác minh một lần. Gỡ ô nhập email, kiểm tra định dạng và cảnh báo đổi email khỏi form sửa hồ sơ. Giữ nút xác minh cho email chưa xác minh. Nếu phiên khác đã bổ sung email trước và API trả `409 EMAIL_READ_ONLY`, đọc lại `GET /me`, hiển thị email hiện tại và giữ phần tên, điện thoại chưa lưu.
 - **Tài khoản chưa có email** · Giữ lối bổ sung email lần đầu riêng cho tài khoản mạng xã hội đang thiếu email. Chỉ hiện khi máy chủ xác nhận chưa có địa chỉ. Dùng luồng hiện có, xác minh xong quay lại checkout đúng SKU và số lượng. Sau khi đã có email, ẩn lối bổ sung. Không mở lại quyền đổi email trong hồ sơ.
 - **Icon hiện và ẩn mật khẩu** · Sửa một lần ở [PasswordField](../../../frontend/packages/ui/PasswordField.tsx) và CSS liên quan. [storefront.css](../../../frontend/apps/storefront/src/storefront.css) ghi đè `display: grid` của `.eye-icon` trong [forms.css](../../../frontend/packages/design-tokens/forms.css). Gỡ xung đột, kiểm tra cả hình mắt và mắt gạch chéo. Từng ô bật tắt độc lập, giữ giá trị, nhãn **Hiện/Ẩn** và tiêu điểm. Thử đăng nhập, đăng ký, thiết lập, đổi, nhập lại và đặt lại mật khẩu bằng chuột, bàn phím và cảm ứng.
 
@@ -122,9 +122,9 @@ Trên `/account/orders`, hiển thị bảy tab theo thứ tự **Tất cả · 
 - Mỗi thẻ và trang chi tiết giữ đúng nhãn trạng thái của đơn. **Lịch sử** chỉ là tên bộ lọc trên giao diện. Không thêm trạng thái đơn mới, không suy ra đã hoàn tiền từ `RETURNED`.
 - Khi đổi tab hoặc từ khóa, về trang 1. Lưu bộ lọc, từ khóa và trang trên URL. Mở chi tiết rồi quay lại hoặc tải lại phải khôi phục đúng danh sách. Đường dẫn cũ lọc riêng một trong ba trạng thái đưa về **Lịch sử**. Sau khi đổi kích thước, xoay điện thoại hoặc tải phông, tab đang chọn phải nhìn thấy trọn vẹn.
 
-**Phối hợp với Khánh** · `GET /orders` hiện nhận một `status`. Khánh bổ sung lọc nhóm trước khi phân trang và trả tổng số đơn khớp. Khi có hợp đồng mới, Mạnh nối bộ lọc qua [accountApi.ts](../../../frontend/apps/storefront/src/features/orders/api/accountApi.ts) và [queries.ts](../../../frontend/apps/storefront/src/features/orders/api/queries.ts). Cache phải phân biệt khách, bộ lọc, từ khóa và trang. Giữ 5 đơn mỗi trang. Không lọc lại 5 đơn của **Tất cả**, ghép ba trang kết quả riêng hay tự gửi `status=HISTORY`.
+**Hợp đồng của Khánh** · Khi chọn **Lịch sử**, gọi `GET /api/v1/orders?status_group=history&page=1&page_size=5` và thêm `q` khi tìm kiếm. Dùng `total` API trả về. Với tab khác bỏ `status_group`, chỉ gửi `status` nếu có lọc riêng. Gửi cả hai trả 422. Nối qua [accountApi.ts](../../../frontend/apps/storefront/src/features/orders/api/accountApi.ts) và [queries.ts](../../../frontend/apps/storefront/src/features/orders/api/queries.ts). Tách cache theo khách, bộ lọc, từ khóa và trang. Tránh lọc lại 5 đơn của **Tất cả**, ghép ba danh sách hoặc gửi `status=HISTORY`.
 
-Trong lúc chờ, hoàn thiện giao diện và kiểm thử với phản hồi giả lập trong Playwright. Giữ dữ liệu thật trên ứng dụng. Nếu API nhóm chưa sẵn sàng, ghi **Chờ Khánh bàn giao API lọc nhóm** cùng ca cần kiểm tra lại, không báo danh sách trống hoặc xác nhận đã nối thành công.
+Trong Playwright, thử 7 đơn lịch sử xen kẽ, trang một có 5 đơn, trang hai có 2. Kiểm tra cả từ khóa ở trang hai và đổi khách. Nếu môi trường chưa chạy API mới, ghi rõ phiên bản được thử, tránh hiển thị nhầm toàn bộ đơn khi server cũ bỏ qua tham số. Chỉ dùng dữ liệu giả lập trong kiểm thử.
 
 ### Khi nào hiện Theo dõi đơn
 

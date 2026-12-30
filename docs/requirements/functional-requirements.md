@@ -8,7 +8,7 @@ Mức ưu tiên và chính sách theo [Project Scope](project-scope.md). Chức 
 |---|---|---|
 | FR-A01 | Đăng nhập username/password và đăng xuất; từ chối thông tin sai | P0 |
 | FR-A02 | Đăng nhập thực bằng cả Google và Facebook; nhận diện đúng tài khoản khi quay lại | P0 |
-| FR-A03 | Quản lý hồ sơ, tên, email, điện thoại, avatar; bổ sung email xác minh khi cần | P0 |
+| FR-A03 | Cập nhật tên, điện thoại và avatar. Email đã lưu chỉ đọc. Tài khoản thiếu email được bổ sung lần đầu và xác minh bằng OTP. | P0 |
 | FR-A04 | Phân quyền Customer/Staff/Admin, kiểm tra trạng thái tài khoản và quyền sở hữu | P0 |
 | FR-A05 | Đăng ký thường, đổi/reset mật khẩu và liên kết phương thức login sau xác thực | P1 |
 
