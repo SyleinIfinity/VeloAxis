@@ -118,11 +118,14 @@ def register(prefix: str, identity: Callable[..., svc.Actor]) -> None:
 
     @router.get(path)
     def listing(
-        status: str | None = None,
+        status: s.ConversationStatus | None = None,
+        page: int | None = Query(None, ge=1, le=2_147_483_647),
+        page_size: int | None = Query(None, ge=1, le=100),
         actor: svc.Actor = Depends(identity),
         db: Session = Depends(get_db),
-    ) -> list[s.Conversation]:
-        return svc.listing(db, actor, status)
+    ) -> s.ConversationPage | list[s.Conversation]:
+        """Supply page or page_size for counts and paging. Omit both for legacy clients."""
+        return svc.listing(db, actor, status, page=page, page_size=page_size)
 
     @router.get(path + "/{key}")
     def detail(

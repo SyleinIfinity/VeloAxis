@@ -56,7 +56,7 @@ function formatDefaultAddress(address: DefaultAddress): string {
 }
 
 function ProfileForm({ user }: { user: UserMe }) {
-  const { setUser } = useAuth();
+  const { setUser, refreshUser } = useAuth();
   const [fullName, setFullName] = useState(user.full_name ?? "");
   const [phone, setPhone] = useState(user.phone);
   const [editing, toggle] = useState(false);
@@ -73,6 +73,7 @@ function ProfileForm({ user }: { user: UserMe }) {
     event.preventDefault();
     if (user.email || saving) return;
     setSaving(true);
+    setEmailError("");
     try {
       setUser(
         await updateMeAccount({
@@ -80,6 +81,18 @@ function ProfileForm({ user }: { user: UserMe }) {
         }),
       );
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code === "EMAIL_READ_ONLY"
+      ) {
+        // Another tab may have added the first email. Keep unsaved name/phone edits.
+        await refreshUser();
+        setNotice(
+          "Email đã được bổ sung trước đó. Thông tin tài khoản đã được tải lại.",
+        );
+        return;
+      }
       setEmailError(
         err instanceof Error ? err.message : "Chưa lưu được email.",
       );
@@ -341,6 +354,7 @@ export function AccountPage() {
     queryFn: fetchMe,
     staleTime: 0,
     refetchOnMount: "always",
+    refetchOnWindowFocus: false,
   });
   const { state } = useLocation();
   const [searchParams] = useSearchParams();

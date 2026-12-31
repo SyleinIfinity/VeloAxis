@@ -1,5 +1,6 @@
 """Serialize turns per conversation, with a separate retry key for initial sends."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -8,7 +9,12 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.modules.chatbot.advice import advise, prohibited, report_question
+from app.modules.chatbot.advice import (
+    advise,
+    ambiguous_activity,
+    prohibited,
+    report_question,
+)
 from app.modules.chatbot.models import ChatMessage, ChatSession
 from app.modules.chatbot.schemas import (
     AdminChatRequest,
@@ -61,12 +67,12 @@ def archive(db: Session, session: ChatSession) -> None:
     db.commit()
 
 
-def resolve(
+def _existing_session(
     db: Session,
     payload: ChatRequest,
     actor: Customer | InternalAccount | None,
     guest: str | None,
-) -> ChatSession:
+) -> ChatSession | None:
     if payload.session_id:
         return owned(db, payload.session_id, actor, guest, lock=True)
     admin = isinstance(actor, InternalAccount)
@@ -95,8 +101,18 @@ def resolve(
         )
         if previous:
             return owned(db, previous, actor, guest, lock=True)
+    return None
+
+
+def _create_session(
+    db: Session,
+    payload: ChatRequest,
+    actor: Customer | InternalAccount | None,
+    guest: str | None,
+) -> ChatSession:
+    admin = isinstance(actor, InternalAccount)
     session = ChatSession(
-        scope=scope,
+        scope="ADMIN" if admin else "USER",
         internal_account_id=actor.id if admin else None,
         customer_id=actor.id if actor and not admin else None,
         guest_token_hash=None if actor else guest,
@@ -109,30 +125,16 @@ def resolve(
     return session
 
 
-def chat(
+def _check_turn(
     db: Session,
     payload: ChatRequest,
     actor: Customer | InternalAccount | None,
-    guest: str | None = None,
-    hint: str = "",
-) -> ChatResponse:
-    try:
-        return _respond(db, payload, actor, guest, hint)
-    except SQLAlchemyError:
-        db.rollback()
-        raise HTTPException(
-            503, "Chưa tra cứu được dữ liệu. Vui lòng thử lại."
-        ) from None
-
-
-def _respond(
-    db: Session,
-    payload: ChatRequest,
-    actor: Customer | InternalAccount | None,
-    guest: str | None = None,
-    hint: str = "",
-) -> ChatResponse:
-    session = resolve(db, payload, actor, guest)
+    guest: str | None,
+) -> tuple[ChatSession | None, ChatResponse | None]:
+    """Lock an existing conversation or the first request key before checking limits."""
+    session = _existing_session(db, payload, actor, guest)
+    if session is None:
+        return None, None
     request = payload.request_id
     filters = payload.model_dump(mode="json").get("report")
     if request:
@@ -155,7 +157,7 @@ def _respond(
                 or not answer
             ):
                 raise HTTPException(409, "Yêu cầu trùng mã hoặc chưa hoàn tất.")
-            return ChatResponse(
+            return session, ChatResponse(
                 session_id=session.id, reply=answer.content, **answer.references
             )
     recent = db.scalar(
@@ -169,6 +171,63 @@ def _respond(
     )
     if recent and recent >= 10:
         raise HTTPException(429, "Vui lòng đợi một phút rồi thử lại.")
+    return session, None
+
+
+def chat(
+    db: Session,
+    payload: ChatRequest,
+    actor: Customer | InternalAccount | None,
+    guest: str | None = None,
+    *,
+    classifier: Callable[[str], str] | None = None,
+    reauthenticate: Callable[[], Customer] | None = None,
+) -> ChatResponse:
+    try:
+        session, replay = _check_turn(db, payload, actor, guest)
+        if replay:
+            return replay
+
+        hint = ""
+        if (
+            classifier
+            and not isinstance(actor, InternalAccount)
+            and (activity := ambiguous_activity(payload.message))
+        ):
+            # Drop the read transaction, including row and advisory locks. A turn
+            # may finish, be archived, or exhaust the quota during inference.
+            owner_id = actor.id if actor else None
+            db.rollback()
+            hint = classifier(activity)
+            if owner_id:
+                if not reauthenticate:
+                    raise HTTPException(401, "Vui lòng đăng nhập lại.")
+                actor = reauthenticate()
+                if actor.id != owner_id:
+                    raise HTTPException(401, "Phiên đăng nhập đã thay đổi.")
+            session, replay = _check_turn(db, payload, actor, guest)
+            if replay:
+                return replay
+
+        if session is None:
+            session = _create_session(db, payload, actor, guest)
+        return _respond(db, session, payload, actor, hint)
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            503, "Chưa tra cứu được dữ liệu. Vui lòng thử lại."
+        ) from None
+
+
+def _respond(
+    db: Session,
+    session: ChatSession,
+    payload: ChatRequest,
+    actor: Customer | InternalAccount | None,
+    hint: str,
+) -> ChatResponse:
+    request = payload.request_id
+    filters = payload.model_dump(mode="json").get("report")
     now = datetime.now(UTC)
     if prohibited(payload.message) or (
         isinstance(actor, InternalAccount) and not report_question(payload.message)

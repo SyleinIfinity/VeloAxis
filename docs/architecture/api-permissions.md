@@ -283,21 +283,21 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 | Phương thức và đường dẫn | Khách | USER | STAFF | ADMIN | Phạm vi và mã nguồn |
 |---|:---:|:---:|:---:|:---:|---|
-| `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L156) |
-| `GET /api/v1/chat/sessions/{session_id}` | Mở | Mở | Mở | Mở | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L355) |
-| `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L383) |
-| `GET /api/v1/admin/support/conversations` | — | — | — | ✓ | Giám sát và phân công |
+| `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L59) |
+| `GET /api/v1/chat/sessions/{session_id}` | 👤 | 👤 | — | — | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L80) |
+| `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L104) |
+| `GET /api/v1/admin/support/conversations` | — | — | — | ✓ | [Mọi cuộc tư vấn, chỉ giám sát tin nhắn](api-design.md#8-tư-vấn-trực-tiếp), phân trang và tổng chưa đọc |
 | `GET /api/v1/admin/support/conversations/{key}` | — | — | — | ✓ | Giám sát và phân công |
 | `PATCH /api/v1/admin/support/conversations/{key}/assignment` | — | — | — | ✓ | Giám sát và phân công |
 | `GET /api/v1/admin/support/conversations/{key}/messages` | — | — | — | ✓ | Giám sát và phân công |
-| `GET /api/v1/staff/support/conversations` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `GET /api/v1/staff/support/conversations/{key}` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `POST /api/v1/staff/support/conversations/{key}/accept` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `POST /api/v1/staff/support/conversations/{key}/close` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `GET /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `POST /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `PATCH /api/v1/staff/support/conversations/{key}/read` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
-| `GET /api/v1/support/conversations` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `GET /api/v1/staff/support/conversations` | — | — | ✓ | — | [Hàng chờ chung và các cuộc đang phụ trách](api-design.md#8-tư-vấn-trực-tiếp), phân trang và tổng chưa đọc |
+| `GET /api/v1/staff/support/conversations/{key}` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `POST /api/v1/staff/support/conversations/{key}/accept` | — | — | ✓ | — | Chỉ nhận cuộc WAITING |
+| `POST /api/v1/staff/support/conversations/{key}/close` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `GET /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `POST /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `PATCH /api/v1/staff/support/conversations/{key}/read` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `GET /api/v1/support/conversations` | 👤 | 👤 | — | — | [Đúng tài khoản hoặc cookie tư vấn](api-design.md#8-tư-vấn-trực-tiếp), phân trang và tổng chưa đọc |
 | `POST /api/v1/support/conversations` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
 | `GET /api/v1/support/conversations/{key}` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
 | `POST /api/v1/support/conversations/{key}/close` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |

@@ -596,6 +596,24 @@ test.describe("link Stripe về sau khi khách rời màn hình", () => {
         expect(visits).toHaveLength(leave ? 0 : 1);
       });
 
+  test("URL đã đổi khi xác minh lại đơn nhưng màn hình kết quả chưa kịp đóng", async ({ page }) => {
+    const { visits, link, asked } = await watch(page);
+    await page.goto(shop + "/checkout/result/" + id);
+    await page.getByRole("button", { name: "Thanh toán lại", exact: true }).click();
+    await asked();
+    // BrowserRouter cập nhật history trước khi React gỡ màn hình cũ.
+    await page.route("**/api/v1/orders/" + id, async (route) => {
+      await page.evaluate(() => history.pushState({}, "", "/"));
+      await route.fallback();
+    }, { times: 1 });
+    const verified = page.waitForResponse("**/api/v1/orders/" + id);
+    link.open();
+    await (await verified).finished();
+    await page.waitForTimeout(800);
+    expect(visits).toEqual([]);
+    await expect(page).toHaveURL(shop + "/");
+  });
+
   test("đặt từ giỏ và còn ở lại thì vẫn mở Stripe một lần", async ({ page }) => {
     const { state, visits, link, asked } = await watch(page);
     state.carts["khach-a"] = { version: 1, items: [{ variant_id: "sku-1", quantity: 1, selected: true }] };

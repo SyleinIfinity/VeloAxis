@@ -699,7 +699,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listing */
+        /**
+         * Listing
+         * @description Supply page or page_size for counts and paging. Omit both for legacy clients.
+         */
         get: operations["listing_api_v1_admin_support_conversations_get"];
         put?: never;
         post?: never;
@@ -2233,7 +2236,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listing */
+        /**
+         * Listing
+         * @description Supply page or page_size for counts and paging. Omit both for legacy clients.
+         */
         get: operations["listing_api_v1_staff_support_conversations_get"];
         put?: never;
         post?: never;
@@ -2336,7 +2342,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Listing */
+        /**
+         * Listing
+         * @description Supply page or page_size for counts and paging. Omit both for legacy clients.
+         */
         get: operations["listing_api_v1_support_conversations_get"];
         put?: never;
         /** Start */
@@ -3510,6 +3519,19 @@ export interface components {
             unread: number;
             /** Version */
             version: number;
+        };
+        /** ConversationPage */
+        ConversationPage: {
+            /** Items */
+            items: components["schemas"]["Conversation"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+            /** Unread Total */
+            unread_total: number;
         };
         /** CreateOrderRequest */
         CreateOrderRequest: {
@@ -7364,7 +7386,9 @@ export interface operations {
     listing_api_v1_admin_support_conversations_get: {
         parameters: {
             query?: {
-                status?: string | null;
+                status?: ("WAITING" | "ACTIVE" | "CLOSED") | null;
+                page?: number | null;
+                page_size?: number | null;
             };
             header?: never;
             path?: never;
@@ -7378,7 +7402,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Conversation"][];
+                    "application/json": components["schemas"]["ConversationPage"] | components["schemas"]["Conversation"][];
                 };
             };
             /** @description Validation Error */
@@ -10683,7 +10707,9 @@ export interface operations {
     listing_api_v1_staff_support_conversations_get: {
         parameters: {
             query?: {
-                status?: string | null;
+                status?: ("WAITING" | "ACTIVE" | "CLOSED") | null;
+                page?: number | null;
+                page_size?: number | null;
             };
             header?: never;
             path?: never;
@@ -10697,7 +10723,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Conversation"][];
+                    "application/json": components["schemas"]["ConversationPage"] | components["schemas"]["Conversation"][];
                 };
             };
             /** @description Validation Error */
@@ -10924,7 +10950,9 @@ export interface operations {
     listing_api_v1_support_conversations_get: {
         parameters: {
             query?: {
-                status?: string | null;
+                status?: ("WAITING" | "ACTIVE" | "CLOSED") | null;
+                page?: number | null;
+                page_size?: number | null;
             };
             header?: never;
             path?: never;
@@ -10938,7 +10966,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Conversation"][];
+                    "application/json": components["schemas"]["ConversationPage"] | components["schemas"]["Conversation"][];
                 };
             };
             /** @description Validation Error */

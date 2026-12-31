@@ -8,7 +8,6 @@ from app.db.session import get_db
 from app.integrations.ollama.client import classify
 from app.modules.auth.dependencies import get_current_customer, require_admin
 from app.modules.chatbot import service
-from app.modules.chatbot.advice import prohibited
 from app.modules.chatbot.schemas import (
     AdminChatRequest,
     ChatHistoryMessage,
@@ -57,39 +56,24 @@ def prepare_guest(
         guest_hash(request, response)
 
 
-def intent(payload: ChatRequest, request: Request) -> str:
-    if prohibited(payload.message):
-        return ""
-    activity = next(
-        (
-            word
-            for word in (
-                "đi làm",
-                "địa hình",
-                "đạp xe",
-                "đi học",
-                "bảo vệ đầu",
-                "chở đồ",
-                "đường trường",
-            )
-            if word in payload.message.lower()
-        ),
-        "",
-    )
-    return classify(request.app.state.settings, activity)
-
-
 @router.post("/chat")
 def user_chat(
     payload: ChatRequest,
     request: Request,
     response: Response,
-    hint: str = Depends(intent),
     customer: Customer | None = Depends(customer_or_guest),
     db: Session = Depends(get_db),
 ) -> ChatResponse:
+    settings = request.app.state.settings
     return service.chat(
-        db, payload, customer, None if customer else guest_hash(request, response), hint
+        db,
+        payload,
+        customer,
+        None if customer else guest_hash(request, response),
+        classifier=(lambda activity: classify(settings, activity))
+        if settings.ollama_url
+        else None,
+        reauthenticate=lambda: get_current_customer(request, db),
     )
 
 

@@ -1,24 +1,23 @@
 """Only current public SKUs may produce a card, price or promotion link."""
 
 import re
-import unicodedata
 from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
 from app.modules.catalog.service import get_public_skus
+from app.modules.chatbot.criteria import (
+    brand_in,
+    budget,
+    category_matches,
+    color_in,
+    plain,
+    product_type,
+)
 from app.modules.chatbot.models import ChatSession
 from app.modules.chatbot.schemas import ChatProductCard, ChatResponse
 from app.modules.inventory.service import in_stock_by_variant
 from app.modules.vouchers.service import list_promotions, public_catalog_vouchers
-
-
-def plain(text: str) -> str:
-    return "".join(
-        c
-        for c in unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
-        if unicodedata.category(c) != "Mn"
-    )
 
 
 def report_question(text: str) -> bool:
@@ -39,6 +38,22 @@ def prohibited(text: str) -> bool:
     )
 
 
+def ambiguous_activity(message: str) -> str:
+    """The provider only sees an allowlisted phrase when local rules need help."""
+    query = plain(message)
+    if (
+        prohibited(message)
+        or product_type(query)[0]
+        or re.search(r"\b(don hang|voucher|uu dai|khuyen mai|giam gia|sale)\b", query)
+        or "ví" in message.lower()
+    ):
+        return ""
+    for activity in ("đi học", "chở đồ"):
+        if re.search(rf"\b{plain(activity)}\b", query):
+            return activity
+    return ""
+
+
 def advise(db: Session, session: ChatSession, message: str, hint: str) -> ChatResponse:
     q = plain(message)
     result = ChatResponse(
@@ -56,23 +71,23 @@ def advise(db: Session, session: ChatSession, message: str, hint: str) -> ChatRe
     more = bool(re.search(r"\b(them|khac|vai mau)\b", q))
     promo = bool(re.search("voucher|uu dai|khuyen mai|giam gia|sale", q))
     ordinal = re.search(r"(?:thu|chiec|mau) (nhat|mot|hai|ba|bon|[1-4])\b", q)
-    gear = re.search(r"\b(mu|non|khoa|tui|bom|binh|gang tay|den xe|phu kien)\b", q)
-    bike = re.search(r"\b(xe|road|mtb|dia hinh|di lam|touring|gravel)\b", q)
-    price = re.search(
-        r"(?:(duoi|tren|tu|toi da)\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:trieu|tr)?\s*(?:(?:[-–—]|den|toi)\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*)?(?:trieu|tr)\b",
-        q,
-    )
-    colors = re.search(
-        r"(?:mau\s+|\b)(den|do|xanh|trang|vang|xam|hong|tim)\b",
-        plain(message.lower().replace("tìm", "").replace("đến", "")),
-    )
+    kind, categories = product_type(q)
+    price = budget(q)
+    color = color_in(message)
     size = re.search(r"\b(xs|s|m|l|xl|xxl)\b", q)
+    skus = get_public_skus(db)
+    brand = brand_in(q, skus.values())
+    if not brand and ("hãng " in message.lower() or "thuong hieu " in q):
+        result.reply = (
+            "Bạn muốn tìm sản phẩm của thương hiệu nào đang bán tại cửa hàng?"
+        )
+        return result
     if not (
         hint
-        or bike
-        or gear
+        or kind
+        or brand
         or price
-        or colors
+        or color
         or size
         or promo
         or ordinal
@@ -80,35 +95,28 @@ def advise(db: Session, session: ChatSession, message: str, hint: str) -> ChatRe
         or "mua" in q
     ):
         return result
+
     previous = context.get("shown", [])
-    kind = "ACCESSORY" if gear else "BIKE" if bike else hint
-    if kind and kind != context.get("kind") and not ordinal:
+    explicit_product = bool(kind or brand)
+    kind = kind or hint
+    if kind and context.get("kind") not in (None, kind) and not ordinal:
         context = {"first_request": context.get("first_request"), "kind": kind}
         previous = []
-    if gear:
-        context["keyword"] = {"phu kien": "", "non": "mu"}.get(gear[1], gear[1])
-    if bike and not gear:
-        context["categories"] = {
-            "di lam": ["city", "folding"],
-            "dia hinh": ["mtb"],
-            "mtb": ["mtb"],
-            "road": ["road"],
-        }.get("di lam" if "di lam" in q else bike[1], [])
+    # Older conversations stored a Vietnamese keyword rather than a category.
+    keyword = context.pop("keyword", "")
+    if keyword:
+        context["categories"] = product_type(keyword)[1]
+    if kind and not ordinal:
+        context["kind"] = kind
+        context["categories"] = categories
+    if brand:
+        context["brand"] = brand
     if price:
-        first = int(float(price[2].replace(",", ".")) * 1_000_000)
-        context["min"] = first if price[3] or price[1] in ("tren", "tu") else 0
-        context["max"] = (
-            int(float(price[3].replace(",", ".")) * 1_000_000)
-            if price[3]
-            else None
-            if context["min"]
-            else first
-        )
-    if colors and (not gear or "mau" in q):
-        context["color"] = colors[1]
+        context["min"], context["max"] = price
+    if color:
+        context["color"] = color
     if size:
         context["size"] = size[1]
-    skus = get_public_skus(db)
     selected = None
     if ordinal:
         index = {"nhat": 1, "mot": 1, "hai": 2, "ba": 3, "bon": 4}.get(
@@ -122,7 +130,7 @@ def advise(db: Session, session: ChatSession, message: str, hint: str) -> ChatRe
         previous
         and not more
         and (promo or size or "mua" in q)
-        and not (bike or gear or price)
+        and not (explicit_product or price or color)
     ):
         selected = skus.get(previous[0])
         if not selected:
@@ -138,22 +146,24 @@ def advise(db: Session, session: ChatSession, message: str, hint: str) -> ChatRe
     ):
         if selected and (
             v.product_id != selected.product_id
-            or (not size and not colors and v.id != selected.id)
+            or (not size and not color and v.id != selected.id)
         ):
             continue
         if v.product_id in seen or context.get("kind", v.kind) != v.kind:
             continue
-        if context.get("categories") and v.category_id not in context["categories"]:
+        if not category_matches(v, context.get("categories", [])):
             continue
-        if context.get("keyword", "") not in plain(v.product_name):
+        if context.get("brand") and context["brand"] != plain(v.brand or ""):
             continue
         if v.list_price < context.get("min", 0) or (
             context.get("max") is not None and v.list_price > context["max"]
         ):
             continue
-        if context.get("color", "") not in plain(v.color) or context.get(
-            "size", plain(v.size)
-        ) != plain(v.size):
+        if context.get("color") and context["color"] not in re.findall(
+            r"\w+", plain(v.color)
+        ):
+            continue
+        if context.get("size", plain(v.size)) != plain(v.size):
             continue
         release = next(
             (promotions[r] for r in matches.get(v.id, []) if r in promotions), None
@@ -181,6 +191,9 @@ def advise(db: Session, session: ChatSession, message: str, hint: str) -> ChatRe
         seen.add(v.product_id)
         if not more or len(result.products) >= 3:
             break
+    if not ordinal and not more and explicit_product:
+        context["shown"] = []
+        context["seen"] = []
     if result.products:
         context["shown"] = [p.variant_id for p in result.products]
         context["seen"] = sorted(seen)

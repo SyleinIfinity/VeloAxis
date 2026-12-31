@@ -166,3 +166,13 @@ body:has(dialog[open], [aria-modal="true"]) .vx-chat {
     padding: 2px;
   }
 }
+.chat-human > button,
+.chat-human > .support-pages {
+  flex-shrink: 0;
+}
+.chat-human .support-pages {
+  gap: 10px;
+  padding: 4px 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
