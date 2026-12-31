@@ -22,6 +22,7 @@ const navItems = [
   { to: "/admin/vouchers", label: "Khuyến mãi Voucher", icon: "tag" },
   { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },
   { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
+  { to: "/admin/support", label: "Điều phối tư vấn", icon: "chat" },
 ];
 
 function AccessDenied() {

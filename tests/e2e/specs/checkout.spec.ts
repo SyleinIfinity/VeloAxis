@@ -26,7 +26,7 @@ test("server-verified email offers a way back to checkout; unsafe targets are ig
     from: "/checkout?variant_id=r1-green-m&quantity=2",
   });
   await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await page.getByRole("button", { name: "Bổ sung email" }).click();
   await expect(
     page.getByRole("link", { name: "Quay lại thanh toán" }),
   ).toHaveCount(0);
@@ -207,7 +207,7 @@ test("finished order cannot be paid again and is hidden from other accounts", as
   await expect(page).toHaveURL(/checkout\/result/);
   const resultUrl = new URL(page.url()).pathname;
   await page.locator(".header-account").click();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.locator(".quick-links").getByRole("button", { name: "Đăng xuất" }).click();
   await page
     .getByRole("button", { name: "Đăng nhập với Google", exact: true })
     .click();
@@ -379,7 +379,7 @@ for (const [provider, email] of [
         page.getByRole("link", { name: "Quay lại thanh toán" }),
       ).toHaveCount(0);
       await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+      await page.getByRole("button", { name: "Bổ sung email" }).click();
       checkoutAuth.verifyEmail(email);
       await page.reload();
     }
@@ -415,7 +415,7 @@ test("social accounts do not see each other's orders", async ({ page }) => {
   await page.getByRole("button", { name: "Thành công", exact: true }).click();
   const paid = new URL(page.url()).pathname;
   await page.locator(".header-account").click();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.locator(".quick-links").getByRole("button", { name: "Đăng xuất" }).click();
   await page.getByRole("link", { name: "Đăng ký" }).click();
   await page
     .getByRole("button", { name: "Đăng ký bằng Google", exact: true })
@@ -470,7 +470,7 @@ test("Buy Now through server email verification reaches checkout with the same S
     }),
   ).toBeVisible();
   await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await page.getByRole("button", { name: "Bổ sung email" }).click();
   await expect(
     page.getByRole("link", { name: "Quay lại thanh toán" }),
   ).toHaveCount(0);

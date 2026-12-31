@@ -257,6 +257,7 @@ class PublicVariant(BaseModel):
 
 
 class PublicSku(BaseModel):
+    product_code: str = ""
     id: str
     sku: str
     product_id: str

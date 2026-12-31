@@ -11,6 +11,7 @@ interface OtpFieldProps {
 }
 
 export function OtpField({ email, purpose, disabled, error }: OtpFieldProps) {
+  const [round, setRound] = useState(0);
   const [sending, setSending] = useState(false);
   const [remaining, setRemaining] = useState(0);
   const [notice, setNotice] = useState("");
@@ -37,6 +38,7 @@ export function OtpField({ email, purpose, disabled, error }: OtpFieldProps) {
     setFailure("");
     try {
       const result = await sendOtp(purpose, email);
+      setRound((value) => value + 1);
       setRemaining(60);
       setNotice(result.message);
     } catch (err) {
@@ -53,6 +55,7 @@ export function OtpField({ email, purpose, disabled, error }: OtpFieldProps) {
   return (
     <div className="otp-field">
       <FormField
+        key={round}
         label="Mã OTP (6 số)"
         name="otp_code"
         autoComplete="one-time-code"

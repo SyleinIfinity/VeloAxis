@@ -252,8 +252,12 @@ test.describe("P0 đúng người nhận", () => {
     await form.getByLabel("Tên người nhận").fill("Người nhận A");
     await form.getByLabel("Số điện thoại người nhận").fill("0911111111");
     await form.getByLabel("Số nhà, đường").fill("1 Bạch Đằng");
-    await form.getByLabel("Tỉnh/Thành phố", { exact: true }).selectOption("48");
-    await form.getByLabel("Phường/Xã", { exact: true }).selectOption("20200");
+    await form.getByLabel("Tỉnh/Thành phố", {exact:true}).fill("da nang");
+  await form.getByLabel("Tỉnh/Thành phố", {exact:true}).press("ArrowDown");
+  await form.getByLabel("Tỉnh/Thành phố", {exact:true}).press("Enter");
+    await form.getByLabel("Phường/Xã", {exact:true}).fill("hoa cuong");
+  await form.getByLabel("Phường/Xã", {exact:true}).press("ArrowDown");
+  await form.getByLabel("Phường/Xã", {exact:true}).press("Enter");
     await form.getByRole("button", { name: "Lưu địa chỉ" }).click();
     await expectRecipient(page, addressA);
     await place(page).click();

@@ -1,3 +1,4 @@
+import { canTrack } from "../../features/orders/tracking";
 import { useEffect } from "react";
 import { Link, useLocation, useOutletContext, useParams } from "react-router";
 import type { UserMe } from "../../features/auth/api";
@@ -82,13 +83,13 @@ export function OrderDetailPage() {
           </p>
         )}
         <OrderActions key={order.id} order={order} owner={owner} />
-        <Link
+        {canTrack(order.status) && (<Link
           className="order-link"
           to={`/account/orders/${order.id}/tracking`}
           state={{ search: state?.search }}
         >
           Theo dõi đơn hàng →
-        </Link>
+        </Link>)}
       </section>
       <div className="order-columns">
         <OrderSummary quote={order} showLineTotals />

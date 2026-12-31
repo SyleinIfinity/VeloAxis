@@ -105,13 +105,6 @@
 
 .search-icon,
 .account-icon,
-.eye-icon {
-  display: inline-block;
-  position: relative;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
 
 .search-icon::before,
 .account-icon::before {

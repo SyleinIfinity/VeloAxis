@@ -32,6 +32,7 @@ export function AddressForm({
         address?.id,
       ),
     onSuccess: async (result) => {
+      if(!dialog.current?.open)return;
       await saved(result);
       close();
     },
@@ -71,7 +72,7 @@ export function AddressForm({
         />
         <label htmlFor="recipient-phone">Số điện thoại người nhận</label>
         <input
-          id="recipient-phone"
+          type="tel" id="recipient-phone"
           maxLength={20}
           placeholder="0905xxxxxx"
           value={value.recipient_phone ?? ""}

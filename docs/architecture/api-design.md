@@ -244,6 +244,7 @@ Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lạ
 | Method + path | Quyền | Input/Output |
 |---|---|---|
 | POST /chat | Public/Customer | {session_id?,message,request_id} → ChatResponse |
+| POST /chat/guest | Public | Cấp cookie HttpOnly trước lần gửi đầu để thử lại với cùng request_id |
 | GET /chat/sessions/{id} | Owner/guest | Hội thoại USER |
 | DELETE /chat/sessions/{id} | Owner/guest | Archive |
 | POST /admin/chat | Admin | Cùng schema, scope ADMIN |
@@ -280,3 +281,17 @@ Webhook Function nhận callback công khai của Stripe và gọi API nội b�
 ## 7. Contract checks
 
 Backend export contracts/openapi/openapi.json. Frontend generate client; CI kiểm tra drift. Function schema ở contracts/commands và contracts/events; producer/consumer test cùng fixture, thay đổi tương thích trước deploy. DTO chi tiết và OpenAPI chính xác sinh khi implementation; bản này chưa là file OpenAPI thực thi.
+
+### Tư vấn trực tiếp
+
+Dưới `/api/v1`, khách tạo cuộc tư vấn bằng POST `/support/conversations`. Trường
+`chat_session_id` tùy chọn chỉ liên kết phiên AI của chủ hiện tại. Khách vãng lai
+dùng cookie HttpOnly riêng. Mã TV chỉ dùng tra cứu.
+
+Staff dùng `/staff/support/conversations`, Admin dùng `/admin/support/conversations`.
+GET danh sách nhận `status`. POST `/{key}/accept` và PATCH `/{key}/assignment`
+cần phiên bản hiện tại, xung đột trả 409. Admin gửi thêm staff_id và reason.
+GET `/{key}/messages?after=...` trả tối đa 50 tin theo ID tăng dần. Mỗi lần đọc
+kiểm tra lại quyền. Admin chỉ giám sát, có nhật ký. Khách và Staff gửi bằng POST
+với idempotency_key UUID, PATCH `/{key}/read` đến ID through và kết thúc bằng
+POST `/{key}/close` kèm version. Thay người hoặc khóa nhân viên giữ lịch sử.

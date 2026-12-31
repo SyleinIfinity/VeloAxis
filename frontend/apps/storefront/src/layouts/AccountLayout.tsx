@@ -7,7 +7,7 @@ import {
   useNavigate,
 } from "react-router";
 import { useAuth } from "../features/auth/AuthContext";
-import { Loading } from "../shared/ui/States";
+
 import "./account.css";
 
 export function AccountLayout() {
@@ -20,7 +20,7 @@ export function AccountLayout() {
     return (
       <div className="account-page">
         <div className="container account-layout">
-          <Loading />
+          <p role="status">Đang xác minh tài khoản…</p>
         </div>
       </div>
     );
