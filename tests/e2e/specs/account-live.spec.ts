@@ -61,7 +61,8 @@ test("real session and PostgreSQL: addresses, profile, favorite, cancellation, t
   await expect(
     page.getByRole("button", { name: "Hủy đơn", exact: true }),
   ).toHaveCount(0);
-  await page.getByRole("link", { name: "Theo dõi đơn hàng →" }).click();
+  await expect(page.getByRole("link", { name: "Theo dõi đơn hàng →" })).toHaveCount(0);
+  await page.goto(`/account/orders/${orderId}/tracking`);
   await expect(page.locator(".order-timeline strong")).toHaveText([
     "Đã hủy",
     "Chờ thanh toán",

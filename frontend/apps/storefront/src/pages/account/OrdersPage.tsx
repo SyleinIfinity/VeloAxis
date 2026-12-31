@@ -1,3 +1,4 @@
+import { canTrack } from "../../features/orders/tracking";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -24,19 +25,16 @@ import {
 } from "../../features/orders";
 import { ProductImage } from "../../shared/ui/ProductCard";
 
-const tabs: { value?: OrderStatus; label: string }[] = [
+const tabs: { value?: OrderStatus | "history"; label: string }[] = [
   { label: "Tất cả" },
   { value: "PENDING_PAYMENT", label: "Chờ thanh toán" },
   { value: "CONFIRMED", label: "Đã xác nhận" },
   { value: "PREPARING", label: "Đang chuẩn bị" },
   { value: "SHIPPING", label: "Đang giao" },
   { value: "COMPLETED", label: "Hoàn tất" },
-  { value: "CANCELLED", label: "Đã hủy" },
-  { value: "EXPIRED", label: "Hết hạn" },
-  { value: "RETURNED", label: "Đã trả hàng" },
+  { value: "history", label: "Lịch sử" },
 ];
 const orderId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const inProgress: OrderStatus[] = ["PENDING_PAYMENT", "CONFIRMED", "PREPARING", "SHIPPING"];
 function OrderCard({ order, search, owner }: { order: Order; search: string; owner: Owner }) {
   const first = order.items[0];
   const navigate = useNavigate();
@@ -47,7 +45,7 @@ function OrderCard({ order, search, owner }: { order: Order; search: string; own
   usePageRestore(() => setBusy(false));
   // Mỗi trạng thái chỉ có một hành động chính.
   const canPay = canResumePayment(order);
-  const tracking = !canPay && inProgress.includes(order.status);
+  const tracking = !canPay && canTrack(order.status);
   async function pay() {
     setBusy(true);
     setFailure("");
@@ -112,13 +110,13 @@ function OrderCard({ order, search, owner }: { order: Order; search: string; own
           >
             Xem chi tiết
           </Link>
-          <Link
+          {canTrack(order.status) && (<Link
             className={tracking ? "button primary" : "button subtle"}
             to={`/account/orders/${order.id}/tracking`}
             state={{ search }}
           >
             Theo dõi đơn
-          </Link>
+          </Link>)}
         </div>
       </footer>
     </article>
@@ -127,7 +125,8 @@ function OrderCard({ order, search, owner }: { order: Order; search: string; own
 export function OrdersPage() {
   const user = useOutletContext<UserMe>();
   const [params, setParams] = useSearchParams();
-  const status = tabs.find(
+  const raw=params.get("status")??"";
+  const status = ["CANCELLED","RETURNED","EXPIRED"].includes(raw) ? "history" : tabs.find(
     (t) => t.value && t.value === params.get("status"),
   )?.value;
   const q = params.get("q") ?? "";
@@ -136,7 +135,7 @@ export function OrdersPage() {
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const query = useOrders(
     { id: user.id, email: user.email ?? "" },
-    { status, q, page, page_size: 5 },
+    { ...(status==="history"?{status_group:status}:{status}), q, page, page_size: 5 },
   );
   const pages = Math.max(1, Math.ceil((query.data?.total ?? 0) / 5));
   useEffect(() => {
@@ -158,8 +157,10 @@ export function OrdersPage() {
     center();
     // Font web tải xong làm các tab rộng thêm: căn lại theo kích thước thật.
     void document.fonts.ready.then(center);
+    const observer=new ResizeObserver(center);
+    if(tabList.current)observer.observe(tabList.current);
     return () => {
-      current = false;
+      observer.disconnect();current = false;
     };
   }, [status]);
   function update(values: { status?: string; q?: string; page?: number }) {
@@ -256,6 +257,7 @@ export function OrdersPage() {
         </div>
       ) : (
         <div className="order-stack">
+          {status==="history"&&<p>{query.data.total} đơn trong lịch sử</p>}
           {query.data.items.map((order) => (
             <OrderCard
               key={order.id}

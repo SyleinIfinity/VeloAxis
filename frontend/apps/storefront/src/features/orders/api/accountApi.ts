@@ -11,6 +11,7 @@ import {
 
 export interface OrderFilters {
   status?: OrderStatus;
+  status_group?: "history";
   q: string;
   page: number;
   page_size: number;
