@@ -79,16 +79,19 @@ export class PaymentClosedError extends Error {
   }
 }
 
-/** `signal` hủy khi khách rời màn hình đã bấm thanh toán: khi đó bỏ cả link lẫn lỗi. */
+/** Bỏ cả liên kết lẫn lỗi nếu khách đã rời màn hình thanh toán. */
 export async function resumeAccountPayment(id: string, signal?: AbortSignal) {
+  // BrowserRouter có thể đổi URL trước khi React gỡ màn hình và hủy signal.
+  const path = window.location.pathname;
+  const stillHere = () => !signal?.aborted && window.location.pathname === path;
   try {
-    await openPayment(id, signal);
+    if (stillHere()) await openPayment(id, stillHere);
   } catch (error) {
-    if (!signal?.aborted) throw error;
+    if (stillHere()) throw error;
   }
 }
 
-async function openPayment(id: string, signal?: AbortSignal) {
+async function openPayment(id: string, stillHere: () => boolean) {
   const key =
     sessionKeys.get(id) ??
     (typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -104,6 +107,7 @@ async function openPayment(id: string, signal?: AbortSignal) {
     },
   );
   if (response.status < 500) sessionKeys.delete(id);
+  if (!stillHere()) return;
   if (response.status === 404 || response.status === 501)
     throw new Error(
       "Thanh toán tiếp đang chờ kết nối. Đơn hàng của bạn vẫn được giữ nguyên.",
@@ -138,9 +142,10 @@ async function openPayment(id: string, signal?: AbortSignal) {
   )
     throw new Error("Liên kết thanh toán chưa được xác minh.");
   // Phiên trả về muộn: đơn có thể đã hủy, hết hạn, đang xử lý hoặc cần đối soát.
+  if (!stillHere()) return;
   const order = await getAccountOrder(id);
+  if (!stillHere()) return;
   if (!canResumePayment(order) || paymentView(order) === "review")
     throw new PaymentClosedError();
-  if (signal?.aborted) return;
   window.location.assign(url.href);
 }
