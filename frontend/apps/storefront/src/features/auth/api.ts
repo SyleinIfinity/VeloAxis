@@ -12,7 +12,7 @@ export type OAuthProvider = "google" | "facebook";
 
 export async function fetchMe(): Promise<UserMe | null> {
   const { data, error, response } = await api.GET("/api/v1/me");
-  if (response.status === 401) return null;
+  if (response.status === 401 || response.status === 403) return null;
   if (!response.ok || !data) {
     throw extractApiError(
       error,
