@@ -20,10 +20,12 @@ test("real session and PostgreSQL: addresses, profile, favorite, cancellation, t
       .click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Số nhà, đường").fill(line);
-    await dialog
-      .getByLabel("Tỉnh/Thành phố", { exact: true })
-      .selectOption("01");
-    await dialog.getByLabel("Phường/Xã", { exact: true }).selectOption("00004");
+    await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).fill("ha noi");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).press("ArrowDown");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).press("Enter");
+    await dialog.getByLabel("Phường/Xã", {exact:true}).fill("ba dinh");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).press("ArrowDown");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).press("Enter");
     await dialog.getByRole("button", { name: "Lưu địa chỉ" }).click();
     await expect(dialog).toBeHidden();
   }

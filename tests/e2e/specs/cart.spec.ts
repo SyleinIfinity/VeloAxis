@@ -112,10 +112,12 @@ test("address can be changed or added for this order; cancel keeps it", async ({
   await picker.getByRole("button", { name: "Thêm địa chỉ" }).click();
   const form = page.getByRole("dialog", { name: "Thêm địa chỉ" });
   await form.getByLabel("Số nhà, đường").fill("25 Lê Duẩn");
-  await form.getByLabel("Tìm tỉnh/thành phố").fill("da nang");
-  await form.getByLabel("Tỉnh/Thành phố", { exact: true }).selectOption("48");
-  await form.getByLabel("Tìm phường/xã").fill("hoa cuong");
-  await form.getByLabel("Phường/Xã", { exact: true }).selectOption("20200");
+  await form.getByLabel("Tỉnh/Thành phố", {exact:true}).fill("da nang");
+  await form.getByLabel("Tỉnh/Thành phố", {exact:true}).press("ArrowDown");
+  await form.getByLabel("Tỉnh/Thành phố", {exact:true}).press("Enter");
+  await form.getByLabel("Phường/Xã", {exact:true}).fill("hoa cuong");
+  await form.getByLabel("Phường/Xã", {exact:true}).press("ArrowDown");
+  await form.getByLabel("Phường/Xã", {exact:true}).press("Enter");
   await form.getByRole("button", { name: "Lưu địa chỉ" }).click();
   await expect(delivery).toContainText("25 Lê Duẩn, Hòa Cường");
 

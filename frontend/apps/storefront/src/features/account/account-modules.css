@@ -168,3 +168,7 @@
     padding: 16px;
   }
 }
+.location-select [role=listbox]{max-height:25dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #cbd0d8;border-radius:8px}
+.location-select [role=option]{cursor:pointer;padding:12px;min-height:44px}
+.location-select [role=option]:is(:hover,[aria-selected=true]){color:white;background:#7c2d12}
+.address-dialog .account-actions{position:sticky;bottom:0;background:white;padding-block:8px}
