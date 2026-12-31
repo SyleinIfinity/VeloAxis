@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { liveCatalog } from "./live";
 import type { CatalogFilter, Product } from "@veloaxis/domain/catalog";
 import { parseFilter, queryProducts } from "@veloaxis/domain/catalog";
@@ -13,10 +14,10 @@ export interface CatalogRepository {
     ids: string[],
     signal: AbortSignal,
   ) => Promise<{ product: Product; variant: Product["variants"][number] }[]>;
-  facets: (signal: AbortSignal) => Promise<{
-    categories: { id: string; name: string; kind: string; image?: string }[];
-    brands: { id: string; name: string }[];
-  }>;
+  categories: (
+    signal: AbortSignal,
+  ) => Promise<{ id: string; name: string; kind: string; image?: string }[]>;
+  brands: (signal: AbortSignal) => Promise<{ id: string; name: string }[]>;
 }
 async function localData(signal: AbortSignal) {
   const data = await import("@veloaxis/domain/products");
@@ -43,45 +44,25 @@ const fixtureCatalog: CatalogRepository = {
         .filter((variant) => ids.includes(variant.id))
         .map((variant) => ({ product, variant })),
     ),
-  facets: async (signal) => {
-    const data = await localData(signal);
-    return {
-      categories: data.categories,
-      brands: [...new Set(data.products.map((p) => p.brand))].map((name) => ({
-        id: name,
-        name,
-      })),
-    };
-  },
+  categories: async () =>
+    (await import("@veloaxis/domain/categories")).categories,
+  brands: async (signal) =>
+    [...new Set((await localData(signal)).products.map((p) => p.brand))].map(
+      (name) => ({ id: name, name }),
+    ),
 };
 
 export const catalogRepository = isLocalCatalog ? fixtureCatalog : liveCatalog;
 
-export async function getHomeCollections(signal: AbortSignal) {
-  if (!isLocalCatalog) {
-    const [facets, products] = await Promise.all([
-      liveCatalog.facets(signal),
-      liveCatalog.list(parseFilter(new URLSearchParams()), signal),
-    ]);
-    return {
-      categories: facets.categories.map((category) => ({
-        ...category,
-        image: category.image ?? "",
-      })),
-      featured: products.items.slice(0, 3),
-    };
-  }
-  const { categories, products } = await localData(signal);
-  const categoryCards = categories.flatMap((category) => {
-    const product = products.find(
-      (item) => item.category === category.id && item.variants.length > 0,
-    );
-    return product ? [{ ...category, image: product.variants[0].image }] : [];
+export function useCategories() {
+  return useQuery({
+    queryKey: ["public-categories"],
+    queryFn: ({ signal }) => catalogRepository.categories(signal),
   });
-  const onSale = queryProducts(
-    products,
-    parseFilter(new URLSearchParams({ sale_only: "true" })),
-  ).items.slice(0, 3);
-
-  return { categories: categoryCards, featured: onSale };
+}
+export async function getFeatured(signal: AbortSignal) {
+  const filter = parseFilter(
+    new URLSearchParams(isLocalCatalog ? "sale_only=true" : ""),
+  );
+  return (await catalogRepository.list(filter, signal)).items.slice(0, 3);
 }

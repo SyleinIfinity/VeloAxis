@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useCategories } from "../features/catalog/api/repository";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../features/auth/AuthContext";
@@ -6,7 +6,7 @@ import { useCartOpen } from "../features/cart/cart";
 import { CartButton, CartDrawer } from "../features/cart/CartDrawer";
 import { ChatWidget } from "../features/chatbot/ChatWidget";
 import { NotificationButton } from "../features/notifications/NotificationButton";
-import { api } from "@veloaxis/api-client";
+
 import { BagIcon, ChevronIcon, SearchIcon, UserIcon } from "../shared/ui/icons";
 
 const shopLinks = [
@@ -29,17 +29,7 @@ export function StorefrontLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
-  const catsQuery = useQuery({
-    queryKey: ["public-categories", "BIKE"],
-    queryFn: async ({ signal }) =>
-      (
-        await api.GET("/api/v1/categories", {
-          params: { query: { kind: "BIKE" } },
-          signal,
-        })
-      ).data ?? [],
-  });
-
+  const catsQuery = useCategories();
   useEffect(() => {
     window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
@@ -145,14 +135,21 @@ export function StorefrontLayout() {
                   </button>
                   {layer === "bikes" && (
                     <div className="nav-dropdown">
-                      {(catsQuery.data ?? []).map((c) => (
-                        <Link
-                          key={c.id}
-                          to={`/products?kind=BIKE&category_id=${c.id}`}
-                        >
-                          {c.name}
-                        </Link>
-                      ))}
+                      {catsQuery.isError && (
+                        <button onClick={() => void catsQuery.refetch()}>
+                          Thử lại danh mục
+                        </button>
+                      )}
+                      {(catsQuery.data ?? [])
+                        .filter((c) => c.kind === "BIKE")
+                        .map((c) => (
+                          <Link
+                            key={c.id}
+                            to={`/products?kind=BIKE&category_id=${c.id}`}
+                          >
+                            {c.name}
+                          </Link>
+                        ))}
                     </div>
                   )}
                 </div>

@@ -1,14 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useAuth } from "../../features/auth/AuthContext";
+import { useEffect, useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import {
   catalogRepository,
+  useCategories,
   isLocalCatalog,
 } from "../../features/catalog/api/repository";
-import {
-  parseFilter,
-  type Product,
-} from "@veloaxis/domain/catalog";
+import { parseFilter, type Product } from "@veloaxis/domain/catalog";
 import { SearchIcon } from "../../shared/ui/icons";
 import { ProductCard } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
@@ -26,7 +25,7 @@ const priceRanges = [
   { label: "Mọi mức giá", min: "", max: "" },
   { label: "Dưới 1 triệu", min: "", max: "999999" },
   { label: "1 – 10 triệu", min: "1000000", max: "10000000" },
-  { label: "10 – 20 triệu", min: "10000001", max: "20000000" },
+  { label: "10 – 20 triệu", min: "10000000", max: "20000000" },
   { label: "Trên 20 triệu", min: "20000001", max: "" },
 ];
 
@@ -34,13 +33,21 @@ export function CatalogPage() {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const filter = parseFilter(params);
+  const { user, isLoading, isError } = useAuth();
+  const [expanded, expand] = useState(false);
   const data = useQuery({
-    queryKey: ["catalog", filter],
+    enabled: !filter.releaseId || !isLoading,
+    staleTime: filter.releaseId ? 0 : 30000,
+    gcTime: filter.releaseId ? 0 : 300000,
+    queryKey: filter.releaseId
+      ? ["release-catalog", user?.id ?? "guest", filter]
+      : ["catalog", filter],
     queryFn: ({ signal }) => catalogRepository.list(filter, signal),
   });
-  const facets = useQuery({
-    queryKey: ["catalog-facets"],
-    queryFn: ({ signal }) => catalogRepository.facets(signal),
+  const groups = useCategories();
+  const brands = useQuery({
+    queryKey: ["catalog-brands"],
+    queryFn: ({ signal }) => catalogRepository.brands(signal),
   });
   const title = filter.sale
     ? "Khuyến mãi"
@@ -69,14 +76,16 @@ export function CatalogPage() {
     }
     setParams(next);
   }
-  const categories = (facets.data?.categories ?? []).filter(
+  const categories = (groups.data ?? []).filter(
     (c) => !filter.kind || c.kind === filter.kind,
   );
   const min = filter.min === undefined ? "" : String(filter.min);
   const max = filter.max === undefined ? "" : String(filter.max);
   const range = priceRanges.findIndex((r) => r.min === min && r.max === max);
   const filtered = Boolean(
-    filter.kind ||
+    filter.color ||
+      filter.size ||
+      filter.releaseId ||
       filter.q ||
       filter.category ||
       filter.brand ||
@@ -85,7 +94,26 @@ export function CatalogPage() {
       filter.sale ||
       filter.stock,
   );
-  const reset = () => setParams({});
+  const reset = () => setParams(filter.kind ? { kind: filter.kind } : {});
+  const variants = data.data?.items.flatMap((p) => p.variants) ?? [];
+  const chips: [string, string | undefined][] = [
+    ["q", filter.q],
+    [
+      "brand_id",
+      brands.data?.find((b) => b.id === filter.brand)?.name ?? filter.brand,
+    ],
+    [
+      "category_id",
+      categories.find((c) => c.id === filter.category)?.name ?? filter.category,
+    ],
+    ["price_min", min && "Từ " + min + " ₫"],
+    ["price_max", max && "Đến " + max + " ₫"],
+    ["color", filter.color],
+    ["size", filter.size && "Cỡ " + filter.size],
+    ["release_id", filter.releaseId && "Đợt ưu đãi"],
+    ["in_stock", filter.stock ? "Còn hàng" : ""],
+    [isLocalCatalog ? "sale_only" : "has_voucher", filter.sale ? "Ưu đãi" : ""],
+  ];
   const allLabel =
     filter.kind === "BIKE"
       ? "Tất cả xe đạp"
@@ -96,7 +124,55 @@ export function CatalogPage() {
   return (
     <div className="container catalog-page">
       <h1>{title}</h1>
-      <div className="filter-bar" role="group" aria-label="Bộ lọc sản phẩm">
+      <div className="catalog-tools">
+        {" "}
+        <h2 aria-live="polite">
+          {data.data ? `${data.data.total} sản phẩm` : "Sản phẩm"}
+        </h2>
+        <button
+          className="button subtle"
+          aria-expanded={expanded}
+          onClick={() => expand(!expanded)}
+        >
+          Lọc
+        </button>{" "}
+        <select
+          aria-label="Sắp xếp"
+          value={filter.sort}
+          onChange={(e) => update({ sort: e.target.value })}
+        >
+          <option value="featured">Nổi bật</option>
+          <option value="price_asc">Giá tăng dần</option>
+          <option value="price_desc">Giá giảm dần</option>
+          <option value="name">Tên A–Z</option>
+        </select>
+      </div>
+      <div className="filter-chips">
+        {chips.map(([key, label]) =>
+          label ? (
+            <button key={key} onClick={() => update({ [key]: "" })}>
+              Gỡ {label} ×
+            </button>
+          ) : null,
+        )}
+      </div>
+      {groups.isError && (
+        <ErrorState
+          title="Chưa tải được danh mục"
+          retry={() => void groups.refetch()}
+        />
+      )}
+      {brands.isError && !data.isError && (
+        <ErrorState
+          title="Chưa tải được thương hiệu"
+          retry={() => void brands.refetch()}
+        />
+      )}
+      <div
+        className={"filter-bar" + (expanded ? " expanded" : "")}
+        role="group"
+        aria-label="Bộ lọc sản phẩm"
+      >
         <form
           className="catalog-search"
           role="search"
@@ -137,7 +213,7 @@ export function CatalogPage() {
           onChange={(e) => update({ brand_id: e.target.value })}
         >
           <option value="">Mọi thương hiệu</option>
-          {facets.data?.brands.map((brand) => (
+          {brands.data?.map((brand) => (
             <option key={brand.id} value={brand.id}>
               {brand.name}
             </option>
@@ -158,21 +234,37 @@ export function CatalogPage() {
             </option>
           ))}
         </select>
-        <select
-          aria-label="Sắp xếp"
-          value={filter.sort}
-          onChange={(e) => update({ sort: e.target.value })}
-        >
-          <option value="featured">Nổi bật</option>
-          <option value="price_asc">Giá tăng dần</option>
-          <option value="price_desc">Giá giảm dần</option>
-          <option value="name">Tên A–Z</option>
-        </select>
+        {(["color", "size"] as const).map((key) => (
+          <label key={key}>
+            {key === "color" ? "Màu" : "Cỡ"}
+            <input
+              key={filter[key]}
+              list={"options-" + key}
+              defaultValue={filter[key] ?? ""}
+              onChange={(e) => {
+                if (variants.some((v) => v[key] === e.target.value))
+                  update({ [key]: e.target.value });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter")
+                  update({ [key]: e.currentTarget.value.trim() });
+              }}
+              onBlur={(e) => {
+                if (e.target.value !== (filter[key] ?? ""))
+                  update({ [key]: e.target.value.trim() });
+              }}
+            />
+            <datalist id={"options-" + key}>
+              {[...new Set(variants.map((v) => v[key]).filter(Boolean))].map(
+                (value) => (
+                  <option key={value} value={value} />
+                ),
+              )}
+            </datalist>
+          </label>
+        ))}
       </div>
       <div className="filter-toggles">
-        <h2 aria-live="polite">
-          {data.data ? `${data.data.total} sản phẩm` : "Sản phẩm"}
-        </h2>
         <label>
           <input
             type="checkbox"
@@ -196,19 +288,23 @@ export function CatalogPage() {
           />
           Còn hàng
         </label>
+        {filter.kind && (
+          <button className="clear-filters" onClick={() => setParams({})}>
+            Xem tất cả
+          </button>
+        )}
         {filtered && (
           <button type="button" className="clear-filters" onClick={reset}>
             Xóa bộ lọc
           </button>
         )}
       </div>
-      {data.isPending || facets.isPending ? (
+      {filter.releaseId && isError ? null : data.isPending ? (
         <Loading />
-      ) : data.isError || facets.isError ? (
+      ) : data.isError ? (
         <ErrorState
           retry={() => {
             void data.refetch();
-            void facets.refetch();
           }}
         />
       ) : data.data.total === 0 ? (
@@ -217,18 +313,23 @@ export function CatalogPage() {
             ⌕
           </span>
           <h2>Chưa có sản phẩm phù hợp</h2>
-          <p>Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc.</p>
+          <p>
+            {filter.releaseId
+              ? "Đợt ưu đãi đã kết thúc hoặc không có sản phẩm khớp."
+              : "Thử thay đổi từ khóa hoặc bỏ bớt bộ lọc."}
+          </p>
           <button className="button primary" onClick={() => setParams({})}>
             Xem tất cả sản phẩm
           </button>
         </div>
       ) : (
         <>
-          <div className="product-grid">
-            {data.data.items.map((p,index) => (
+          {data.isFetching && <p role="status">Đang cập nhật sản phẩm…</p>}
+          <div className="product-grid" inert={data.isFetching}>
+            {data.data.items.map((p, index) => (
               <ProductCard
                 key={p.id}
-                priority={index===0}
+                priority={index === 0}
                 product={p}
                 from={location.pathname + location.search}
                 categoryName={cardCategory(p)}

@@ -145,13 +145,14 @@ export const liveCatalog: CatalogRepository = {
     );
     return listings.flat();
   },
-  async facets(signal) {
-    const [categories, brands] = await Promise.all([
-      api.GET("/api/v1/categories", { signal }),
-      api.GET("/api/v1/brands", { signal }),
-    ]);
-    if (!categories.data || !brands.data)
-      throw new Error("Không tải được danh mục hoặc thương hiệu.");
-    return { categories: categories.data, brands: brands.data };
+  async categories(signal) {
+    const { data } = await api.GET("/api/v1/categories", { signal });
+    if (!data) throw Error("Không tải được danh mục.");
+    return data;
+  },
+  async brands(signal) {
+    const { data } = await api.GET("/api/v1/brands", { signal });
+    if (!data) throw Error("Không tải được thương hiệu.");
+    return data;
   },
 };
