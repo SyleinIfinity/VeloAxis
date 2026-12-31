@@ -9,48 +9,57 @@ type CatalogDetail = components["schemas"]["CatalogDetail"];
 function toProduct(dto: CatalogItem | CatalogDetail): Product {
   const detail = "images" in dto ? dto : undefined;
   const images = detail?.images ?? [];
-  const specs = Object.fromEntries(
-    Object.entries(detail?.specs ?? {}).map(([key, value]) => [
-      key,
-      String(value),
-    ]),
-  );
+  const fields = (values: unknown): Record<string, string> =>
+    values && typeof values === "object" && !Array.isArray(values)
+      ? Object.fromEntries(
+          Object.entries(values)
+            .filter(
+              ([, value]) =>
+                value != null &&
+                typeof value !== "object" &&
+                String(value).trim(),
+            )
+            .map(([name, value]) => [name, String(value)]),
+        )
+      : {};
+  const specs = fields(detail?.specs);
   if (detail?.warranty_months != null) {
     specs["Bảo hành"] = `${detail.warranty_months} tháng`;
   }
-  const variants = dto.variants.map((variant) => {
-    const optVals =
-      variant.option_values &&
-      typeof variant.option_values === "object" &&
-      !Array.isArray(variant.option_values)
-        ? Object.values(variant.option_values)
-            .filter((v) => v !== null && v !== undefined && String(v).trim())
-            .map((v) => String(v))
-            .join(" · ")
-        : "";
-    return {
-      id: variant.id,
-      color: variant.color,
-      size: variant.size || optVals,
-      price: variant.list_price,
-      listPrice: variant.list_price,
-      inStock: variant.in_stock,
-      image: variant.image,
-      images: [
-        ...new Set(
-          [
-            variant.image,
-            ...images
-              .filter(
-                (image) => !image.variant_id || image.variant_id === variant.id,
-              )
-              .map((image) => image.url),
-          ].filter(Boolean),
-        ),
-      ],
-    };
-  });
+  const shared = images.filter((i) => !i.variant_id).map((i) => i.url);
+  const variants = dto.variants
+    .filter(
+      (v) =>
+        detail ||
+        !dto.matched_variant_ids ||
+        dto.matched_variant_ids.includes(v.id),
+    )
+    .map((variant) => {
+      const own = images
+        .filter((i) => i.variant_id === variant.id)
+        .map((i) => i.url);
+      const gallery = [
+        ...new Set([...own, variant.image, ...shared].filter(Boolean)),
+      ];
+      return {
+        id: variant.id,
+        sku: variant.sku,
+        options: fields(variant.option_values),
+        specs: fields(variant.specs),
+        releases: variant.public_release_ids ?? [],
+        color: variant.color ?? "",
+        size: variant.size ?? "",
+        price: variant.list_price,
+        listPrice: variant.list_price,
+        inStock: variant.in_stock,
+        image: gallery[0] ?? "",
+        images: gallery,
+      };
+    });
   return {
+    productCode: dto.product_code,
+    matchedIds: dto.matched_variant_ids,
+    hasVoucher: dto.has_voucher,
     id: dto.id,
     slug: dto.slug,
     name: dto.name,

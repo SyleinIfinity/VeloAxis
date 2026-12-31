@@ -20,14 +20,14 @@ export function ProductCard({
   product,
   from,
   variantId,
-  priority=false,
+  priority = false,
   categoryName,
 }: {
   categoryName?: string;
   product: Product;
   from?: string;
   variantId?: string;
-  priority?:boolean;
+  priority?: boolean;
 }) {
   const variant =
     product.variants.find((item) => item.id === variantId) ??
@@ -36,6 +36,7 @@ export function ProductCard({
   const lowest = lowestPricedVariant(offers);
   if (!lowest) return null;
 
+  const quick = offers.filter((v) => v.inStock);
   const lowestOnSale = lowest.price < lowest.listPrice;
   const target = {
     pathname: `/products/${product.slug}`,
@@ -52,7 +53,7 @@ export function ProductCard({
         className="product-picture"
         aria-label={`Xem ảnh và chi tiết ${product.name}`}
       >
-        <ProductImage thumbnail priority={priority} src={(variant ?? offers[0]).image} alt="" />
+        <ProductImage thumbnail priority={priority} src={lowest.image} alt="" />
         {lowestOnSale && (
           <span className="sale-tag">
             −{Math.round((1 - lowest.price / lowest.listPrice) * 100)}%
@@ -62,6 +63,9 @@ export function ProductCard({
       <div className="card-body">
         <div className="card-meta">
           <span>{categoryName ?? product.brand}</span>
+          {product.hasVoucher && offers.some((v) => v.releases?.length) && (
+            <span>Có voucher</span>
+          )}
           {!offers.some((v) => v.inStock) && <StockBadge inStock={false} />}
         </div>
         <h3>
@@ -71,6 +75,7 @@ export function ProductCard({
         </h3>
         <div className="card-pricing">
           <div className={`price ${lowestOnSale ? "on-sale" : ""}`}>
+            {offers.some((v) => v.price !== lowest.price) && "Từ "}
             {money(lowest.price)}
           </div>
           {lowestOnSale && (
@@ -78,13 +83,18 @@ export function ProductCard({
           )}
         </div>
       </div>
-      {product.kind === "ACCESSORY" && variant?.inStock && (
+      {quick.length > 1 && (
+        <Link className="card-config" to={target} state={navigationState}>
+          Chọn cấu hình
+        </Link>
+      )}
+      {quick.length === 1 && (
         <button
           type="button"
           className="quick-add"
           aria-label={`Thêm ${product.name} vào giỏ`}
           onClick={() => {
-            addToCart(variant.id, 1);
+            addToCart(quick[0].id, 1);
             setCartOpen(true);
           }}
         >

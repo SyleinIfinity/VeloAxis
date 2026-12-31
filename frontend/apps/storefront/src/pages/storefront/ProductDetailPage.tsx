@@ -21,6 +21,7 @@ export function ProductDetailPage() {
   const variantId = params.get("variant_id");
   const result = useQuery({
     queryKey: ["product", slug],
+    staleTime: 0,
     queryFn: ({ signal }) => catalogRepository.detail(slug, signal),
   });
   if (result.isPending)
@@ -73,11 +74,17 @@ function ProductDetail({
     Boolean,
   );
   const [defaultConfirmed, setDefaultConfirmed] = useState(Boolean(initial));
-  const selected = product.variants.find(
+  const candidates = product.variants.filter(
     (v) =>
       v.color === color &&
       v.size === size &&
       (Boolean(color || size) || defaultConfirmed),
+  );
+  const selected =
+    requested ??
+    (variantId === null && candidates.length === 1 ? candidates[0] : undefined);
+  const configurations = product.variants.filter(
+    (v) => v.color === color && v.size === size,
   );
   const quantityValid =
     /^\d+$/.test(quantity) &&
@@ -89,7 +96,9 @@ function ProductDetail({
   const categoryName =
     product.kind === "ACCESSORY"
       ? "Phụ kiện"
-      : (product.categoryName ?? "").toLocaleLowerCase("vi-VN").startsWith("xe đạp")
+      : (product.categoryName ?? "")
+            .toLocaleLowerCase("vi-VN")
+            .startsWith("xe đạp")
         ? (product.categoryName ?? "Xe đạp")
         : `Xe đạp ${product.categoryName?.toLowerCase() ?? ""}`;
   const categoryLink =
@@ -100,7 +109,7 @@ function ProductDetail({
             ? { kind: product.kind }
             : { kind: product.kind, category_id: product.category },
         )}`;
-  const image = galleryImage ?? selected?.image ?? product.images[0];
+  const image = galleryImage ?? selected?.image ?? product.images[0] ?? "";
   const gallery = selected?.images ?? product.images;
   useEffect(() => {
     document.title = `${product.name} | VeloAxis`;
@@ -138,8 +147,10 @@ function ProductDetail({
     if (candidates.length === 1) {
       setSize(candidates[0].size);
       setVariantOnUrl(candidates[0].id);
-    } else
-      setVariantOnUrl(candidates.find((variant) => variant.size === size)?.id);
+    } else {
+      const exact = candidates.filter((v) => v.size === size);
+      setVariantOnUrl(exact.length === 1 ? exact[0].id : undefined);
+    }
   }
   return (
     <div className="container detail-page">
@@ -233,11 +244,11 @@ function ProductDetail({
                     }
                     onClick={() => {
                       setSize(s);
+                      const exact = product.variants.filter(
+                        (v) => v.color === color && v.size === s && v.inStock,
+                      );
                       setVariantOnUrl(
-                        product.variants.find(
-                          (variant) =>
-                            variant.color === color && variant.size === s,
-                        )?.id,
+                        exact.length === 1 ? exact[0].id : undefined,
                       );
                       setGalleryImage(undefined);
                     }}
@@ -262,17 +273,45 @@ function ProductDetail({
               </div>
             </fieldset>
           )}
-          {colors.length === 0 && sizes.length === 0 && !selected && (
-            <button
-              className="button subtle"
-              onClick={() => {
-                setDefaultConfirmed(true);
-                setVariantOnUrl(product.variants[0]?.id);
-              }}
-            >
-              Chọn phiên bản tiêu chuẩn
-            </button>
+          {configurations.length > 1 && (
+            <fieldset className="variant-group">
+              <legend>Cấu hình</legend>
+              <div className="option-list">
+                {configurations.map((v) => (
+                  <button
+                    key={v.id}
+                    disabled={!v.inStock}
+                    aria-pressed={selected?.id === v.id}
+                    onClick={() => {
+                      setGalleryImage(undefined);
+                      setVariantOnUrl(v.id);
+                    }}
+                  >
+                    {[
+                      v.sku ?? v.id,
+                      ...Object.entries(v.options ?? {}).map(
+                        ([key, value]) => key + " · " + value,
+                      ),
+                    ].join(" · ")}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
           )}
+          {colors.length === 0 &&
+            sizes.length === 0 &&
+            product.variants.length === 1 &&
+            !selected && (
+              <button
+                className="button subtle"
+                onClick={() => {
+                  setDefaultConfirmed(true);
+                  setVariantOnUrl(product.variants[0]?.id);
+                }}
+              >
+                Chọn phiên bản tiêu chuẩn
+              </button>
+            )}
           <div className="quantity-row">
             <label className="visually-hidden" htmlFor="quantity">
               Số lượng
@@ -344,9 +383,10 @@ function ProductDetail({
           <div className="detail-meta">
             <p className="selection-hint" aria-live="polite">
               {selected
-                ? `SKU · ${selected.id}`
+                ? `SKU · ${selected.sku ?? selected.id}`
                 : "Chọn màu sắc và kích cỡ để xem đúng phiên bản."}
             </p>
+            {!!selected?.releases?.length && <span>Có voucher</span>}
             <FavoriteButton variantId={selected?.id} />
           </div>
           <details className="detail-specs" open>
@@ -354,7 +394,11 @@ function ProductDetail({
               <h2>Thông số kỹ thuật</h2>
             </summary>
             <dl>
-              {Object.entries(product.specs).map(([label, value]) => (
+              {Object.entries({
+                ...product.specs,
+                ...selected?.specs,
+                ...selected?.options,
+              }).map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd>{value}</dd>
