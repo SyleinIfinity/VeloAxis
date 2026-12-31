@@ -38,10 +38,21 @@ class Message(BaseModel):
     read_at: datetime | None
 
 
+ConversationStatus = Literal["WAITING", "ACTIVE", "CLOSED"]
+
+
 class Conversation(BaseModel):
     id: UUID
     conversation_code: str
     version: int
-    status: Literal["WAITING", "ACTIVE", "CLOSED"]
+    status: ConversationStatus
     staff_name: str | None
     unread: int
+
+
+class ConversationPage(BaseModel):
+    items: list[Conversation]
+    page: int
+    page_size: int
+    total: int
+    unread_total: int

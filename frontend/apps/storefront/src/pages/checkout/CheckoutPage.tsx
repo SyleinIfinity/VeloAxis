@@ -206,14 +206,7 @@ function CheckoutForm({
     setUser(me);
     return null;
   }
-  useEffect(() => {
-    const recheck = () => {
-      // Lỗi ở đây bỏ qua: lúc bấm đặt còn kiểm tra lại.
-      if (document.visibilityState === "visible") void confirmOwner().catch(() => {});
-    };
-    window.addEventListener("visibilitychange", recheck);
-    return () => window.removeEventListener("visibilitychange", recheck);
-  }, [profile.id]);
+  // AuthProvider handles tab changes. Still recheck immediately before placing an order.
   const repository = getOrderRepository(
     { id: profile.id, email: profile.email ?? "" },
     scenario,

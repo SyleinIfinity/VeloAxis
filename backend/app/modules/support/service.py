@@ -3,11 +3,12 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import func, select, update
+from sqlalchemy import Select, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.codes import next_conversation_code
 from app.modules.audit.models import record_audit
+from app.modules.support import repository
 from app.modules.support import schemas as s
 from app.modules.support.models import SupportAssignment as Assignment
 from app.modules.support.models import SupportConversation as Conversation
@@ -85,7 +86,7 @@ def start(db: Session, actor: Actor, body: s.Start) -> s.Conversation:
     return finish(db, c, actor)
 
 
-def visible(actor: Actor):
+def visible(actor: Actor) -> Select[tuple[Conversation]]:
     query = select(Conversation)
     if actor.role == "STAFF":
         mine = select(Assignment.conversation_id).where(
@@ -103,12 +104,28 @@ def visible(actor: Actor):
     return query.where(Conversation.guest_token_hash == actor.guest)
 
 
-def listing(db: Session, actor: Actor, status: str | None) -> list[s.Conversation]:
+def listing(
+    db: Session,
+    actor: Actor,
+    status: s.ConversationStatus | None,
+    *,
+    page: int | None = None,
+    page_size: int | None = None,
+) -> s.ConversationPage | list[s.Conversation]:
     query = visible(actor)
     if status:
         query = query.where(Conversation.status == status)
-    rows = db.scalars(query.order_by(Conversation.queued_at.desc()).limit(100))
-    return [view(db, c, actor) for c in rows]
+    legacy = page is None and page_size is None
+    result = repository.conversation_page(
+        db,
+        query,
+        actor.role,
+        page=page or 1,
+        page_size=page_size or (100 if legacy else 20),
+        waiting=status == "WAITING",
+        legacy=legacy,
+    )
+    return result.items if legacy else result
 
 
 def accessible(db: Session, actor: Actor, key: UUID) -> Conversation:

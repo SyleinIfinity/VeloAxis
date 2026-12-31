@@ -1,7 +1,12 @@
 import { useRef, useState, useLayoutEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, mutationHeaders } from "@veloaxis/api-client";
+import { api, ApiError, mutationHeaders } from "@veloaxis/api-client";
 import { SupportThread, type Conversation } from "@veloaxis/ui/SupportThread";
+import {
+  fetchSupportQueue,
+  lastSupportPage,
+} from "@veloaxis/api-client/support";
+import { SupportPager } from "@veloaxis/ui/SupportPager";
 import { useInternalAuth } from "../auth/InternalAuthContext";
 import "./support.css";
 
@@ -18,7 +23,8 @@ export function SupportDesk() {
 }
 
 function Desk({ owner, admin }: { owner: string; admin: boolean }) {
-  const [status, filter] = useState("");
+  const [status, filter] = useState<Conversation["status"] | "">("");
+  const [page, setPage] = useState(1);
   const [selected, select] = useState("");
   const [error, fail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,19 +34,33 @@ function Desk({ owner, admin }: { owner: string; admin: boolean }) {
     ? "/api/v1/admin/support/conversations"
     : "/api/v1/staff/support/conversations";
   const list = useQuery({
-    queryKey: ["support", owner, status],
+    queryKey: ["support", owner, status, page, selected],
     gcTime: 0,
     retry: false,
     refetchInterval: 3500,
-    queryFn: async ({ signal }) => {
-      const { data } = await api.GET(channel, {
+    queryFn: ({ signal }) =>
+      fetchSupportQueue(
+        channel,
         signal,
-        params: { query: { status: status || undefined } },
-      });
-      if (!data) throw Error();
-      return data;
-    },
+        page,
+        10,
+        selected,
+        status || undefined,
+      ),
   });
+  const queue = list.data?.queue;
+  const current = list.data?.current;
+  const denied =
+    list.error instanceof ApiError && [401, 403].includes(list.error.status);
+  useLayoutEffect(() => {
+    if (selected && (denied || (list.isSuccess && !current))) select("");
+    if (queue && page > lastSupportPage(queue)) setPage(lastSupportPage(queue));
+  }, [page, queue, selected, denied, list.isSuccess, current]);
+  function changePage(next: number) {
+    select("");
+    setPage(next);
+    fail("");
+  }
   const agents = useQuery({
     queryKey: ["support-agents", owner],
     enabled: admin,
@@ -54,7 +74,6 @@ function Desk({ owner, admin }: { owner: string; admin: boolean }) {
       return data.items;
     },
   });
-  const current = list.data?.find((c) => c.id === selected);
   async function assign(c: Conversation, form?: FormData) {
     if (busy) return;
     setBusy(true);
@@ -83,15 +102,22 @@ function Desk({ owner, admin }: { owner: string; admin: boolean }) {
             ...options,
             body: { version: c.version },
           });
+      if (controller.signal.aborted) return;
       if (!data) throw Error();
-      select(data.id);
-    } catch {
-      fail("Chưa thể nhận hoặc chuyển tư vấn. Kiểm tra lại danh sách.");
-    } finally {
-      if (!controller.signal.aborted) {
-        setBusy(false);
+      if (status === "WAITING") {
+        filter("ACTIVE");
+        setPage(1);
+      } else if (selected === data.id) {
         void list.refetch();
       }
+      select(data.id);
+    } catch {
+      if (!controller.signal.aborted) {
+        fail("Chưa thể nhận hoặc chuyển tư vấn. Kiểm tra lại danh sách.");
+        void list.refetch();
+      }
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
   return (
@@ -100,7 +126,11 @@ function Desk({ owner, admin }: { owner: string; admin: boolean }) {
       <select
         aria-label="Lọc tư vấn"
         value={status}
-        onChange={(e) => filter(e.target.value)}
+        disabled={busy}
+        onChange={(e) => {
+          filter(e.target.value as typeof status);
+          changePage(1);
+        }}
       >
         <option value="">Tất cả</option>
         <option value="WAITING">Hàng chờ</option>
@@ -108,32 +138,38 @@ function Desk({ owner, admin }: { owner: string; admin: boolean }) {
         {admin && <option value="CLOSED">Đã kết thúc</option>}
       </select>
       {error && <p role="alert">{error}</p>}
-      {list.isError ? (
-        <p role="alert">Không thể tải tư vấn.</p>
-      ) : list.isPending ? (
-        <p>Đang tải…</p>
-      ) : (
+      {list.isError && <p role="alert">Không thể tải tư vấn.</p>}
+      {list.isPending && <p>Đang tải…</p>}
+      {queue && !denied && (
         <>
-          {!list.data.length && <p>Chưa có cuộc tư vấn.</p>}
-          {list.data.map((c) => (
-            <div key={c.id}>
-              <button
-                disabled={busy}
-                aria-pressed={c.id === selected}
-                onClick={() =>
-                  !admin && c.status === "WAITING"
-                    ? void assign(c)
-                    : select(c.id)
-                }
-              >
-                {c.conversation_code} ·{" "}
-                {c.status === "CLOSED"
-                  ? "Đã đóng"
-                  : (c.staff_name ?? (admin ? "Đang chờ" : "Nhận tư vấn"))}{" "}
-                · {c.unread} chưa đọc
-              </button>
-            </div>
-          ))}
+          <p className="support-count">
+            {queue.total === 0
+              ? "Chưa có cuộc tư vấn."
+              : `${queue.total} cuộc tư vấn · ${queue.unread_total} tin chưa đọc`}
+          </p>
+          <div className="support-list">
+            {queue.items.map((c) => (
+              <div key={c.id}>
+                <button
+                  disabled={busy}
+                  aria-pressed={c.id === selected}
+                  onClick={() =>
+                    !admin && c.status === "WAITING"
+                      ? void assign(c)
+                      : select(c.id)
+                  }
+                >
+                  {c.conversation_code} ·{" "}
+                  {c.status === "CLOSED"
+                    ? "Đã đóng"
+                    : (c.staff_name ??
+                      (admin ? "Đang chờ" : "Nhận tư vấn"))}{" "}
+                  · {c.unread} chưa đọc
+                </button>
+              </div>
+            ))}
+          </div>
+          <SupportPager queue={queue} onChange={changePage} disabled={busy} />
           {current && (
             <>
               {admin && current.status !== "CLOSED" && (

@@ -43,3 +43,26 @@
   padding: 12px;
   background: #f4f7fa;
 }
+:is(.admin-support, .staff-support) .support-count {
+  color: #475569;
+  margin: 10px 0;
+}
+:is(.admin-support, .staff-support) .support-list {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+:is(.admin-support, .staff-support) .support-list button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(.admin-support, .staff-support) .support-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}

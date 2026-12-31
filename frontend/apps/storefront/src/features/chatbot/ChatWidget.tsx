@@ -32,18 +32,13 @@ export function ChatWidget() {
   );
   const [away, setAway] = useState(document.hidden);
   useLayoutEffect(() => {
-    let resume: number;
     function visibilityChanged() {
-      window.clearTimeout(resume);
-      setAway(true);
-      // React Query starts the focus refetch after resuming paused mutations.
-      if (!document.hidden) resume = window.setTimeout(() => setAway(false), 0);
+      // AuthProvider starts verification in the capture phase.
+      setAway(document.hidden);
     }
     document.addEventListener("visibilitychange", visibilityChanged);
-    return () => {
+    return () =>
       document.removeEventListener("visibilitychange", visibilityChanged);
-      window.clearTimeout(resume);
-    };
   }, []);
   if (auth?.data === undefined) return null;
   const paused =
@@ -52,12 +47,12 @@ export function ChatWidget() {
     <OwnerChat
       key={auth.data?.id ?? "guest"}
       paused={paused}
-      guest={!auth.data}
+      owner={auth.data?.id}
     />
   );
 }
 
-function OwnerChat({ paused, guest }: { paused: boolean; guest: boolean }) {
+function OwnerChat({ paused, owner }: { paused: boolean; owner?: string }) {
   const { pathname } = useLocation();
   const [open, toggle] = useState(false);
   const [human, switchMode] = useState(false);
@@ -187,7 +182,7 @@ function OwnerChat({ paused, guest }: { paused: boolean; guest: boolean }) {
         </nav>
         <AI
           paused={paused}
-          guest={guest}
+          guest={!owner}
           hidden={human}
           visible={open && !hidden && !human}
           session={session}
@@ -197,6 +192,7 @@ function OwnerChat({ paused, guest }: { paused: boolean; guest: boolean }) {
         {visited && (
           <HumanSupport
             paused={paused}
+            owner={owner}
             hidden={!human}
             visible={open && !hidden && human}
             session={session}

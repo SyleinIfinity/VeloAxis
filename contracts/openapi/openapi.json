@@ -3251,6 +3251,42 @@
         "title": "Conversation",
         "type": "object"
       },
+      "ConversationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Conversation"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unread_total": {
+            "title": "Unread Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total",
+          "unread_total"
+        ],
+        "title": "ConversationPage",
+        "type": "object"
+      },
       "CreateOrderRequest": {
         "additionalProperties": false,
         "properties": {
@@ -12794,6 +12830,7 @@
     },
     "/api/v1/admin/support/conversations": {
       "get": {
+        "description": "Supply page or page_size for counts and paging. Omit both for legacy clients.",
         "operationId": "listing_api_v1_admin_support_conversations_get",
         "parameters": [
           {
@@ -12803,6 +12840,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "WAITING",
+                    "ACTIVE",
+                    "CLOSED"
+                  ],
                   "type": "string"
                 },
                 {
@@ -12811,6 +12853,42 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Size"
+            }
           }
         ],
         "responses": {
@@ -12818,11 +12896,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Conversation"
-                  },
-                  "title": "Response Listing Api V1 Admin Support Conversations Get",
-                  "type": "array"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConversationPage"
+                    },
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/Conversation"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "title": "Response Listing Api V1 Admin Support Conversations Get"
                 }
               }
             },
@@ -18742,6 +18827,7 @@
     },
     "/api/v1/staff/support/conversations": {
       "get": {
+        "description": "Supply page or page_size for counts and paging. Omit both for legacy clients.",
         "operationId": "listing_api_v1_staff_support_conversations_get",
         "parameters": [
           {
@@ -18751,6 +18837,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "WAITING",
+                    "ACTIVE",
+                    "CLOSED"
+                  ],
                   "type": "string"
                 },
                 {
@@ -18759,6 +18850,42 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Size"
+            }
           }
         ],
         "responses": {
@@ -18766,11 +18893,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Conversation"
-                  },
-                  "title": "Response Listing Api V1 Staff Support Conversations Get",
-                  "type": "array"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConversationPage"
+                    },
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/Conversation"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "title": "Response Listing Api V1 Staff Support Conversations Get"
                 }
               }
             },
@@ -19163,6 +19297,7 @@
     },
     "/api/v1/support/conversations": {
       "get": {
+        "description": "Supply page or page_size for counts and paging. Omit both for legacy clients.",
         "operationId": "listing_api_v1_support_conversations_get",
         "parameters": [
           {
@@ -19172,6 +19307,11 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "WAITING",
+                    "ACTIVE",
+                    "CLOSED"
+                  ],
                   "type": "string"
                 },
                 {
@@ -19180,6 +19320,42 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 100,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Page Size"
+            }
           }
         ],
         "responses": {
@@ -19187,11 +19363,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/Conversation"
-                  },
-                  "title": "Response Listing Api V1 Support Conversations Get",
-                  "type": "array"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ConversationPage"
+                    },
+                    {
+                      "items": {
+                        "$ref": "#/components/schemas/Conversation"
+                      },
+                      "type": "array"
+                    }
+                  ],
+                  "title": "Response Listing Api V1 Support Conversations Get"
                 }
               }
             },

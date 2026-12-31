@@ -31,9 +31,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: fetchMe,
     retry: false,
     staleTime: 30_000,
-    refetchOnWindowFocus: () =>
-      window.location.pathname === "/checkout" ? false : "always",
+    refetchOnWindowFocus: false,
   });
+  const { refetch } = query;
+  useLayoutEffect(() => {
+    // Mark the shared /me query as fetching before any chat resumes. The check
+    // must outlive the current screen, including when leaving checkout.
+    function verifyOwner() {
+      if (document.hidden) return;
+      if (queryClient.getQueryData(AUTH_ME_QUERY_KEY) === undefined) {
+        // An in-flight first load would otherwise be reused after a tab switch.
+        void queryClient.cancelQueries({ queryKey: AUTH_ME_QUERY_KEY });
+      }
+      void refetch({ cancelRefetch: true });
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) verifyOwner();
+    }
+    window.addEventListener("visibilitychange", verifyOwner, true);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("visibilitychange", verifyOwner, true);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [queryClient, refetch]);
 
   const owner = query.data?.id;
   const previous = useRef(owner);
@@ -63,11 +84,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [owner, queryClient, lifetime]);
 
   function setUser(next: UserMe | null) {
+    const auth = queryClient.getQueryState<UserMe | null>(AUTH_ME_QUERY_KEY);
+    if (active.current !== lifetime || auth?.data?.id !== owner) return;
+    // A late profile mutation is not proof of who owns the current cookie.
     if (
-      active.current !== lifetime ||
-      queryClient.getQueryData<UserMe | null>(AUTH_ME_QUERY_KEY)?.id !== owner
-    )
+      next &&
+      next.id === owner &&
+      (auth?.fetchStatus !== "idle" || auth.status !== "success")
+    ) {
+      void refreshUser();
       return;
+    }
     void queryClient.cancelQueries({ queryKey: AUTH_ME_QUERY_KEY });
     queryClient.setQueryData(AUTH_ME_QUERY_KEY, next);
   }
