@@ -5,7 +5,9 @@ for (const next of ["B", "A", "reset"]) {
   test("chat isolates late requests on " + next, async ({ page }) => {
     const shop = await mockShop(page, "A");
     let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     shop.intercept = async (method, path, body) => {
       if (path === "/auth/login") {
         shop.user = customer(next);
@@ -17,9 +19,23 @@ for (const next of ["B", "A", "reset"]) {
         await pending;
         if (next === "A") return { status: 503, json: {} };
       }
-      return { json: { session_id: body?.message === "new" ? "fresh" : "old",
-        reply: "reply " + body?.message, products: body?.message === "new" ? [] :
-          [{ slug: "bike", name: "Private bike", list_price: 1000, in_stock: true }] } };
+      return {
+        json: {
+          session_id: body?.message === "new" ? "fresh" : "old",
+          reply: "reply " + body?.message,
+          products:
+            body?.message === "new"
+              ? []
+              : [
+                  {
+                    slug: "bike",
+                    name: "Private bike",
+                    list_price: 1000,
+                    in_stock: true,
+                  },
+                ],
+        },
+      };
     };
     await page.goto("/account/address");
     const open = page.getByRole("button", { name: /Chat với VeloAxis/ });
@@ -47,7 +63,7 @@ for (const next of ["B", "A", "reset"]) {
       await page.locator(".account-menu").getByText("Đăng xuất").click();
       await page.locator('[name="username"]').fill(next);
       await page.locator('[name="password"]').fill("password123");
-      await page.locator('.auth-card button.primary').click();
+      await page.locator(".auth-card button.primary").click();
       await expect(page).toHaveURL(/\/account(\/address)?$/);
       await open.click();
     }
