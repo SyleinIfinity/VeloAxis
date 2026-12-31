@@ -70,16 +70,12 @@
   top: 100%;
   left: -12px;
   z-index: 30;
-  display: none;
+  display: grid;
   min-width: 180px;
   padding: 6px 12px;
   border: 1px solid var(--shop-border);
   border-radius: 8px;
   background: #fff;
-}
-.nav-menu:hover .nav-dropdown,
-.nav-menu:focus-within .nav-dropdown {
-  display: grid;
 }
 .header-actions {
   display: flex;
@@ -118,7 +114,7 @@
   min-width: 18px;
   padding-inline: 4px;
   border-radius: 9px;
-  background: var(--shop-accent);
+  background: #a4370e;
   color: #fff;
   font-size: 11px;
   font-weight: 700;
@@ -853,8 +849,7 @@
   border-radius: 8px;
   object-fit: cover;
 }
-.cart-line-info,
-.cart-line-end {
+.cart-line-info {
   display: grid;
   justify-items: start;
   gap: 4px;
@@ -863,10 +858,6 @@
 }
 .cart-line-info span {
   color: var(--shop-muted);
-}
-.cart-line-end {
-  justify-items: end;
-  padding-top: 12px;
 }
 .cart-remove .shop-icon {
   width: 18px;
@@ -946,12 +937,7 @@
   .site-header .shop-nav a {
     font-size: 13px;
   }
-  .nav-chevron,
-  .nav-dropdown,
-  .nav-menu:hover .nav-dropdown,
-  .nav-menu:focus-within .nav-dropdown {
-    display: none;
-  }
+  .nav-menu { gap: 0; }
   .shop-footer {
     grid-template-columns: 1fr 1fr;
     row-gap: 24px;
@@ -1093,3 +1079,12 @@
   color: var(--shop-muted);
   font-size: 14px;
 }
+
+.quick-account {position:relative}
+.quick-links {display:grid;position:absolute;right:0;top:100%;width:205px;background:white;border:1px solid #d6dce5;border-radius:12px;box-shadow:0 14px 32px #15243a22;padding:8px;z-index:35}
+.quick-links :is(a,button),.nav-chevron{display:flex;align-items:center;min-height:44px;padding:0 12px;font:inherit;border:0;background:white;color:#182334;cursor:pointer}
+.quick-links :is(a,button):hover{color:#832f0b;background:#fff3e9}
+.nav-chevron{justify-content:center;padding:0;width:36px}
+.avatar-initial{object-fit:cover}
+.header-search-panel input::placeholder{color:#535d6b}
+@media(max-width:380px){.site-header .shop-nav{gap:4px}.nav-chevron{width:26px}.site-header .shop-nav a{font-size:12px}}

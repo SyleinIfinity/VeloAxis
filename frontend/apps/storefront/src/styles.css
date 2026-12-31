@@ -1,3 +1,5 @@
+:root { --color-brand-hover: #7c2d12; }
+textarea {font: inherit;}
 @import "@veloaxis/design-tokens/base.css";
 @source "./";
 @source "../../../packages/ui";

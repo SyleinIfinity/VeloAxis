@@ -207,7 +207,7 @@ test("finished order cannot be paid again and is hidden from other accounts", as
   await expect(page).toHaveURL(/checkout\/result/);
   const resultUrl = new URL(page.url()).pathname;
   await page.locator(".header-account").click();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.locator(".quick-links").getByRole("button", { name: "Đăng xuất" }).click();
   await page
     .getByRole("button", { name: "Đăng nhập với Google", exact: true })
     .click();
@@ -415,7 +415,7 @@ test("social accounts do not see each other's orders", async ({ page }) => {
   await page.getByRole("button", { name: "Thành công", exact: true }).click();
   const paid = new URL(page.url()).pathname;
   await page.locator(".header-account").click();
-  await page.getByRole("button", { name: "Đăng xuất" }).click();
+  await page.locator(".quick-links").getByRole("button", { name: "Đăng xuất" }).click();
   await page.getByRole("link", { name: "Đăng ký" }).click();
   await page
     .getByRole("button", { name: "Đăng ký bằng Google", exact: true })
