@@ -24,7 +24,7 @@ function StoreLogo() {
 }
 
 export function StorefrontLayout() {
-  const { user } = useAuth();
+  const { user,isError,refreshUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
@@ -152,7 +152,8 @@ export function StorefrontLayout() {
         )}
       </header>
       <main id="main-content" ref={main} tabIndex={-1}>
-        <Outlet />
+        {isError&&<div className="container form-alert" role="alert">Chưa xác minh được phiên. <button className="button subtle" onClick={()=>void refreshUser()}>Thử lại</button></div>}
+        {!(isError&&/^\/(account|checkout)(\/|$)/.test(location.pathname))&&<Outlet />}
       </main>
       <CartDrawer />
       <ChatWidget />
