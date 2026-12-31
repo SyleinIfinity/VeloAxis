@@ -60,7 +60,7 @@ test("bad deep link page is normalized", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "2 sản phẩm" })).toBeVisible();
 });
 test("image failure has a readable fallback", async ({ page }) => {
-  await page.route("**/catalog/photos/r1-black.png", (r) => r.abort());
+  await page.route("**/catalog/photos/r1-black*", (r) => r.abort());
   await page.goto("/products?kind=BIKE");
   await expect(
     page.locator(".product-card .image-placeholder").first(),

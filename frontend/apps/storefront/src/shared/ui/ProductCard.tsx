@@ -20,12 +20,14 @@ export function ProductCard({
   product,
   from,
   variantId,
+  priority=false,
   categoryName,
 }: {
   categoryName?: string;
   product: Product;
   from?: string;
   variantId?: string;
+  priority?:boolean;
 }) {
   const variant =
     product.variants.find((item) => item.id === variantId) ??
@@ -50,7 +52,7 @@ export function ProductCard({
         className="product-picture"
         aria-label={`Xem ảnh và chi tiết ${product.name}`}
       >
-        <ProductImage src={(variant ?? offers[0]).image} alt="" />
+        <ProductImage thumbnail priority={priority} src={(variant ?? offers[0]).image} alt="" />
         {lowestOnSale && (
           <span className="sale-tag">
             −{Math.round((1 - lowest.price / lowest.listPrice) * 100)}%

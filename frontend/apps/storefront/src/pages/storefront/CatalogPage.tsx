@@ -225,9 +225,10 @@ export function CatalogPage() {
       ) : (
         <>
           <div className="product-grid">
-            {data.data.items.map((p) => (
+            {data.data.items.map((p,index) => (
               <ProductCard
                 key={p.id}
+                priority={index===0}
                 product={p}
                 from={location.pathname + location.search}
                 categoryName={cardCategory(p)}

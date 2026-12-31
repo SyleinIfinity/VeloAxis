@@ -153,6 +153,7 @@ function ProductDetail({
           <div className="detail-image">
             <ProductImage
               src={image}
+              priority
               alt={`${product.name}${selected?.color ? ` — ${selected.color}` : ""}`}
             />
           </div>
