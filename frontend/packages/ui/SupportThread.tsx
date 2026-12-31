@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { components } from "@veloaxis/api-client/schema";
 import { api, mutationHeaders } from "@veloaxis/api-client";
 
@@ -15,11 +15,13 @@ export function SupportThread({
   conversation,
   refresh,
   visible = true,
+  paused = false,
 }: {
   channel: Channel;
   conversation: Conversation;
   refresh: () => void;
   visible?: boolean;
+  paused?: boolean;
 }) {
   const monitor = channel === "/api/v1/admin/support/conversations";
   const [messages, setMessages] = useState<Message[]>([]);
@@ -38,7 +40,8 @@ export function SupportThread({
   const end = useRef(true);
   const [more, setMore] = useState(false);
   useLayoutEffect(() => () => pending.current?.abort(), []);
-  useEffect(() => {
+  useLayoutEffect(() => {
+    if (paused) return;
     const controller = new AbortController();
     const signal = controller.signal;
     let timer: number;
@@ -96,14 +99,15 @@ export function SupportThread({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [channel, key, tick, visible, conversation.status]);
+  }, [channel, key, tick, visible, conversation.status, paused]);
   useLayoutEffect(() => {
     if (end.current && history.current)
       history.current.scrollTop = history.current.scrollHeight;
   }, [messages, visible]);
 
   async function mutate(close = false) {
-    if (busy || channel === "/api/v1/admin/support/conversations") return;
+    if (paused || busy || channel === "/api/v1/admin/support/conversations")
+      return;
     const content = text.trim();
     if (!close && !content) return;
     setBusy(true);

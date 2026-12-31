@@ -6,11 +6,13 @@ import { SupportThread, type Conversation } from "@veloaxis/ui/SupportThread";
 
 const channel = "/api/v1/support/conversations";
 export function HumanSupport({
+  paused,
   hidden,
   visible,
   session,
   badge,
 }: {
+  paused: boolean;
   hidden: boolean;
   visible: boolean;
   session: string | null;
@@ -26,6 +28,7 @@ export function HumanSupport({
   const pending = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => pending.current?.abort(), []);
   useLayoutEffect(() => {
+    if (paused) return;
     const controller = new AbortController();
     let timer: number;
     async function poll() {
@@ -59,9 +62,9 @@ export function HumanSupport({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [tick, badge, client, owner]);
+  }, [tick, badge, client, owner, paused]);
   async function start() {
-    if (busy) return;
+    if (paused || busy) return;
     wait(true);
     const controller = new AbortController();
     pending.current = controller;
@@ -90,6 +93,7 @@ export function HumanSupport({
           <button onClick={() => select("")}>Danh sách tư vấn</button>
           <SupportThread
             key={current.id}
+            paused={paused}
             visible={visible}
             conversation={current}
             channel={channel}

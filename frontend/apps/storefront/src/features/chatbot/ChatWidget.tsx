@@ -1,10 +1,17 @@
-import { useLayoutEffect, useState, useRef, useEffect } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  useRef,
+  useEffect,
+  useSyncExternalStore,
+} from "react";
 import { Link, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, mutationHeaders } from "@veloaxis/api-client";
 import type { components } from "@veloaxis/api-client/schema";
 import { money } from "@veloaxis/domain/catalog";
 import { AUTH_ME_QUERY_KEY, useAuth } from "../auth/AuthContext";
+import type { UserMe } from "../auth/api";
 import { HumanSupport } from "./HumanSupport";
 import "./chat.css";
 
@@ -17,13 +24,40 @@ const suggestions = [
 ];
 
 export function ChatWidget() {
-  const { user, isLoading } = useAuth();
-  const auth = useQueryClient().getQueryState(AUTH_ME_QUERY_KEY);
-  if (isLoading || auth?.status !== "success") return null;
-  return <OwnerChat key={user?.id ?? "guest"} />;
+  const client = useQueryClient();
+  // A background /me request keeps the last successful data. Keep its subtree
+  // mounted for drafts, but never treat cached data alone as proof of ownership.
+  const auth = useSyncExternalStore(client.getQueryCache().subscribe, () =>
+    client.getQueryState<UserMe | null>(AUTH_ME_QUERY_KEY),
+  );
+  const [away, setAway] = useState(document.hidden);
+  useLayoutEffect(() => {
+    let resume: number;
+    function visibilityChanged() {
+      window.clearTimeout(resume);
+      setAway(true);
+      // React Query starts the focus refetch after resuming paused mutations.
+      if (!document.hidden) resume = window.setTimeout(() => setAway(false), 0);
+    }
+    document.addEventListener("visibilitychange", visibilityChanged);
+    return () => {
+      document.removeEventListener("visibilitychange", visibilityChanged);
+      window.clearTimeout(resume);
+    };
+  }, []);
+  if (auth?.data === undefined) return null;
+  const paused =
+    away || auth.status !== "success" || auth.fetchStatus !== "idle";
+  return (
+    <OwnerChat
+      key={auth.data?.id ?? "guest"}
+      paused={paused}
+      guest={!auth.data}
+    />
+  );
 }
 
-function OwnerChat() {
+function OwnerChat({ paused, guest }: { paused: boolean; guest: boolean }) {
   const { pathname } = useLocation();
   const [open, toggle] = useState(false);
   const [human, switchMode] = useState(false);
@@ -33,6 +67,7 @@ function OwnerChat() {
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const hidden =
+    paused ||
     /^\/(login|register|forgot-password|reset-password|checkout)(\/|$)/.test(
       pathname,
     );
@@ -112,6 +147,7 @@ function OwnerChat() {
       className="vx-chat"
       ref={panel}
       hidden={hidden}
+      inert={paused}
       aria-label="Chat VeloAxis"
     >
       {!open && (
@@ -150,6 +186,8 @@ function OwnerChat() {
           </button>
         </nav>
         <AI
+          paused={paused}
+          guest={guest}
           hidden={human}
           visible={open && !hidden && !human}
           session={session}
@@ -158,6 +196,7 @@ function OwnerChat() {
         />
         {visited && (
           <HumanSupport
+            paused={paused}
             hidden={!human}
             visible={open && !hidden && human}
             session={session}
@@ -170,19 +209,24 @@ function OwnerChat() {
 }
 
 function AI({
+  paused,
+  guest,
   hidden,
   visible,
   session,
   setSession,
   collapse,
 }: {
+  paused: boolean;
+  guest: boolean;
   hidden: boolean;
   visible: boolean;
   session: string | null;
   setSession: (id: string | null) => void;
   collapse: () => void;
 }) {
-  const { user, refreshUser } = useAuth();
+  const { refreshUser } = useAuth();
+  const client = useQueryClient();
   const [input, edit] = useState("");
   const [messages, change] = useState<Entry[]>([]);
   const [busy, wait] = useState(false);
@@ -199,7 +243,7 @@ function AI({
     else notify(true);
   }, [messages, visible, busy]);
   async function send(body: Turn) {
-    if (busy || !body.message) return;
+    if (paused || busy || !body.message) return;
     const controller = new AbortController();
     pending.current = controller;
     const options = { signal: controller.signal, headers: mutationHeaders };
@@ -209,9 +253,17 @@ function AI({
     alert("");
     retry(null);
     try {
-      if (!user && !session) {
+      if (guest && !session) {
         const prepared = await api.POST("/api/v1/chat/guest", options);
-        if (!prepared.response.ok) throw Error();
+        const auth = client.getQueryState<UserMe | null>(AUTH_ME_QUERY_KEY);
+        if (
+          !prepared.response.ok ||
+          auth?.data !== null ||
+          auth.status !== "success" ||
+          auth.fetchStatus !== "idle" ||
+          document.hidden
+        )
+          throw Error();
       }
       const { data, response } = await api.POST("/api/v1/chat", {
         ...options,
@@ -242,6 +294,7 @@ function AI({
     });
   }
   async function reset() {
+    if (paused) return;
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
