@@ -1,27 +1,16 @@
-import { useAuth, AUTH_ME_QUERY_KEY } from "../auth/AuthContext";
+import { useLayoutEffect, useState, useRef, useEffect } from "react";
+import { Link, useLocation } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, mutationHeaders } from "@veloaxis/api-client";
-import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router";
+import type { components } from "@veloaxis/api-client/schema";
 import { money } from "@veloaxis/domain/catalog";
+import { AUTH_ME_QUERY_KEY, useAuth } from "../auth/AuthContext";
+import { HumanSupport } from "./HumanSupport";
+import "./chat.css";
 
-interface ChatCard {
-  product_code: string;
-  slug: string;
-  name: string;
-  list_price: number;
-  in_stock: boolean | null;
-  image?: string | null;
-  voucher_label?: string | null;
-}
-
-interface ChatEntry {
-  role: "USER" | "ASSISTANT";
-  text: string;
-  products?: ChatCard[];
-}
-
-const SUGGESTIONS = [
+type Entry = { text: string; answer?: components["schemas"]["ChatResponse"] };
+type Turn = components["schemas"]["ChatRequest"];
+const suggestions = [
   "Xe từ 10–20 triệu",
   "Sản phẩm đang giảm giá",
   "Tư vấn xe đi làm",
@@ -35,305 +24,371 @@ export function ChatWidget() {
 }
 
 function OwnerChat() {
-  const [generation, restart] = useState(0);
-  return <Conversation key={generation} initiallyOpen={generation > 0}
-    restart={() => restart((value) => value + 1)} />;
-}
-
-function Conversation({ initiallyOpen, restart }: { initiallyOpen: boolean; restart: () => void }) {
-  const pending = useRef<AbortController | null>(null);
-  useLayoutEffect(() => () => pending.current?.abort(), []);
-  const [open, setOpen] = useState(initiallyOpen);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [input, setInput] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [messages, setMessages] = useState<ChatEntry[]>([
-    {
-      role: "ASSISTANT",
-      text: "Xin chào! Tôi là trợ lý VeloAxis. Bạn cần tìm xe đạp, phụ kiện hay ưu đãi voucher nào?",
-    },
-  ]);
-
-  async function send(text: string) {
-    const trimmed = text.trim();
-    if (!trimmed || busy) return;
-    setMessages((prev) => [...prev, { role: "USER", text: trimmed }]);
-    setInput("");
-    setBusy(true);
-    const controller = new AbortController();
-    pending.current = controller;
-    try {
-      const { data } = await api.POST("/api/v1/chat", {
-        signal: controller.signal,
-        headers: mutationHeaders,
-        body: { session_id: sessionId, message: trimmed, request_id: crypto.randomUUID() },
-      });
-      if (controller.signal.aborted) return;
-      if (!data) throw new Error("API error");
-      setSessionId(data.session_id);
-      setMessages((prev) => [
-        ...prev,
-        { role: "ASSISTANT", text: data.reply, products: data.products ?? [] },
-      ]);
-    } catch {
-      if (controller.signal.aborted) return;
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "ASSISTANT",
-          text: "Chưa kết nối được trợ lý tư vấn. Vui lòng thử lại sau.",
-        },
-      ]);
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
+  const { pathname } = useLocation();
+  const [open, toggle] = useState(false);
+  const [human, switchMode] = useState(false);
+  const [visited, visit] = useState(false);
+  const [unread, badge] = useState(0);
+  const [session, setSession] = useState<string | null>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const hidden =
+    /^\/(login|register|forgot-password|reset-password|checkout)(\/|$)/.test(
+      pathname,
+    );
+  useLayoutEffect(() => {
+    if (hidden) return;
+    const viewport = window.visualViewport;
+    function position() {
+      const node = panel.current;
+      if (!node) return;
+      node.style.setProperty(
+        "--height",
+        (viewport?.height ?? innerHeight) + "px",
+      );
+      node.style.setProperty(
+        "--offset",
+        window.innerHeight -
+          (viewport?.height ?? innerHeight) -
+          (viewport?.offsetTop ?? 0) +
+          "px",
+      );
+      if (!trigger.current) return;
+      const x = window.innerWidth - 38;
+      let bottom = 14;
+      const buttons = document.querySelectorAll<HTMLElement>(
+        "main button,main a,main input,footer a",
+      );
+      for (const el of Array.from(buttons).reverse()) {
+        const r = el.getBoundingClientRect();
+        if (
+          r.right > x - 26 &&
+          r.left < x + 26 &&
+          r.bottom > innerHeight - bottom - 52 &&
+          r.top < innerHeight - bottom &&
+          r.height < 100
+        )
+          bottom = innerHeight - r.top + 6;
+      }
+      node.style.bottom = Math.min(bottom, innerHeight - 100) + "px";
     }
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(document.body);
+    window.addEventListener("scroll", position, { passive: true });
+    viewport?.addEventListener("resize", position);
+    viewport?.addEventListener("scroll", position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", position);
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+    };
+  }, [pathname, open, hidden]);
+  function collapse() {
+    toggle(false);
+    requestAnimationFrame(() =>
+      trigger.current?.focus({ preventScroll: true }),
+    );
   }
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    void send(input);
-  }
-
+  useEffect(() => {
+    if (!open || hidden) return;
+    panel.current
+      ?.querySelector<HTMLElement>(":not([hidden]) > form input")
+      ?.focus({ preventScroll: true });
+    function escape(e: KeyboardEvent) {
+      if (
+        e.key === "Escape" &&
+        !e.defaultPrevented &&
+        !document.querySelector("dialog[open],[aria-modal=true]")
+      )
+        collapse();
+    }
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [open, hidden, human]);
   return (
-    <div
-      style={{
-        position: "fixed",
-        right: "20px",
-        bottom: "20px",
-        zIndex: 60,
-        fontFamily: "inherit",
-      }}
+    <aside
+      className="vx-chat"
+      ref={panel}
+      hidden={hidden}
+      aria-label="Chat VeloAxis"
     >
-      {open ? (
-        <section
-          aria-label="Trợ lý tư vấn VeloAxis"
-          style={{
-            width: "360px",
-            maxWidth: "calc(100vw - 32px)",
-            height: "500px",
-            maxHeight: "calc(100vh - 100px)",
-            background: "#fff",
-            borderRadius: "16px",
-            boxShadow: "0 20px 50px rgba(0,0,0,0.22)",
-            border: "1px solid #e5e7eb",
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
-          }}
-        >
-          <header
-            style={{
-              background: "#111827",
-              color: "#fff",
-              padding: "12px 16px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <div>
-              <strong style={{ display: "block", fontSize: "0.95rem" }}>
-                Trợ lý VeloAxis
-              </strong>
-              <small style={{ color: "#9ca3af", fontSize: "0.75rem" }}>
-                Tra cứu giá niêm yết, tồn kho &amp; voucher thực
-              </small>
-            </div>
-            <button type="button" onClick={restart}>Bắt đầu lại</button>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Thu gọn chatbot"
-              style={{
-                background: "transparent",
-                color: "#fff",
-                border: "none",
-                fontSize: "1.2rem",
-                cursor: "pointer",
-              }}
-            >
-              ×
-            </button>
-          </header>
-
-          <div
-            style={{
-              flex: 1,
-              overflowY: "auto",
-              padding: "12px",
-              display: "flex",
-              flexDirection: "column",
-              gap: "10px",
-              background: "#f9fafb",
-            }}
-          >
-            {messages.map((m, idx) => (
-              <div
-                key={idx}
-                style={{
-                  alignSelf: m.role === "USER" ? "flex-end" : "flex-start",
-                  maxWidth: "90%",
-                }}
-              >
-                <div
-                  style={{
-                    padding: "9px 12px",
-                    borderRadius: "12px",
-                    fontSize: "0.88rem",
-                    background: m.role === "USER" ? "#ea580c" : "#fff",
-                    color: m.role === "USER" ? "#fff" : "#111827",
-                    border: m.role === "USER" ? "none" : "1px solid #e5e7eb",
-                  }}
-                >
-                  {m.text}
-                </div>
-                {m.products && m.products.length > 0 && (
-                  <div
-                    style={{
-                      display: "grid",
-                      gap: "6px",
-                      marginTop: "6px",
-                    }}
-                  >
-                    {m.products.map((p) => (
-                      <Link
-                        key={p.slug}
-                        to={`/products/${p.slug}`}
-                        onClick={() => setOpen(false)}
-                        style={{
-                          display: "flex",
-                          gap: "8px",
-                          alignItems: "center",
-                          padding: "8px",
-                          background: "#fff",
-                          borderRadius: "10px",
-                          border: "1px solid #e5e7eb",
-                          textDecoration: "none",
-                          color: "#111827",
-                          fontSize: "0.82rem",
-                        }}
-                      >
-                        {p.image && (
-                          <img
-                            src={p.image}
-                            alt={p.name}
-                            style={{
-                              width: "44px",
-                              height: "44px",
-                              objectFit: "cover",
-                              borderRadius: "6px",
-                            }}
-                          />
-                        )}
-                        <div style={{ minWidth: 0 }}>
-                          <strong style={{ display: "block" }}>{p.name}</strong>
-                          <span style={{ color: "#ea580c", fontWeight: 700 }}>
-                            {money(p.list_price)}
-                          </span>{" "}
-                          <span style={{ color: p.in_stock ? "#059669" : "#dc2626" }}>
-                            · {p.in_stock ? "Còn hàng" : "Hết hàng"}
-                          </span>
-                          {p.voucher_label && (
-                            <div style={{ color: "#7c3aed", fontSize: "0.74rem" }}>
-                              🎟 {p.voucher_label}
-                            </div>
-                          )}
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
-            {busy && (
-              <div style={{ fontSize: "0.82rem", color: "#6b7280" }}>
-                Đang tra cứu dữ liệu...
-              </div>
-            )}
-          </div>
-
-          <div
-            style={{
-              padding: "6px 10px",
-              display: "flex",
-              gap: "6px",
-              flexWrap: "wrap",
-              borderTop: "1px solid #f3f4f6",
-              background: "#fff",
-            }}
-          >
-            {SUGGESTIONS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                disabled={busy}
-                onClick={() => void send(s)}
-                style={{
-                  fontSize: "0.75rem",
-                  padding: "4px 8px",
-                  borderRadius: "999px",
-                  border: "1px solid #fed7aa",
-                  background: "#fff7ed",
-                  color: "#c2410c",
-                  cursor: "pointer",
-                }}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-
-          <form
-            onSubmit={onSubmit}
-            style={{
-              display: "flex",
-              gap: "6px",
-              padding: "10px",
-              borderTop: "1px solid #e5e7eb",
-              background: "#fff",
-            }}
-          >
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Hỏi về xe đạp, giá, khuyến mãi..."
-              disabled={busy}
-              style={{
-                flex: 1,
-                padding: "8px 10px",
-                borderRadius: "8px",
-                border: "1px solid #d1d5db",
-                fontSize: "0.88rem",
-              }}
-            />
-            <button
-              type="submit"
-              className="button primary"
-              disabled={busy || !input.trim()}
-              style={{ padding: "8px 14px" }}
-            >
-              Gửi
-            </button>
-          </form>
-        </section>
-      ) : (
+      {!open && (
         <button
-          type="button"
-          onClick={() => setOpen(true)}
-          style={{
-            background: "#ea580c",
-            color: "#fff",
-            border: "none",
-            borderRadius: "999px",
-            padding: "12px 18px",
-            fontWeight: 700,
-            boxShadow: "0 10px 25px rgba(234,88,12,0.35)",
-            cursor: "pointer",
-          }}
+          className="chat-trigger"
+          ref={trigger}
+          aria-label={`Chat với VeloAxis${unread ? " · " + unread + " chưa đọc" : ""}`}
+          onClick={() => toggle(true)}
         >
-          💬 Chat với VeloAxis
+          💬{unread || ""}
         </button>
       )}
+      <section
+        hidden={!open}
+        className="chat-window"
+        aria-label="Trợ lý tư vấn VeloAxis"
+      >
+        <header>
+          <strong>Trợ lý VeloAxis</strong>
+          <button onClick={collapse} aria-label="Thu gọn chatbot">
+            ×
+          </button>
+        </header>
+        <nav>
+          <button aria-pressed={!human} onClick={() => switchMode(false)}>
+            Hỏi AI
+          </button>
+          <button
+            aria-pressed={human}
+            onClick={() => {
+              visit(true);
+              switchMode(true);
+            }}
+          >
+            Gặp nhân viên {unread || ""}
+          </button>
+        </nav>
+        <AI
+          hidden={human}
+          visible={open && !hidden && !human}
+          session={session}
+          setSession={setSession}
+          collapse={() => toggle(false)}
+        />
+        {visited && (
+          <HumanSupport
+            hidden={!human}
+            visible={open && !hidden && human}
+            session={session}
+            badge={badge}
+          />
+        )}
+      </section>
+    </aside>
+  );
+}
+
+function AI({
+  hidden,
+  visible,
+  session,
+  setSession,
+  collapse,
+}: {
+  hidden: boolean;
+  visible: boolean;
+  session: string | null;
+  setSession: (id: string | null) => void;
+  collapse: () => void;
+}) {
+  const { user, refreshUser } = useAuth();
+  const [input, edit] = useState("");
+  const [messages, change] = useState<Entry[]>([]);
+  const [busy, wait] = useState(false);
+  const [failed, retry] = useState<Turn | null>(null);
+  const [error, alert] = useState("");
+  const pending = useRef<AbortController | null>(null);
+  const history = useRef<HTMLDivElement>(null);
+  const end = useRef(true);
+  const [more, notify] = useState(false);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!visible || !history.current) return;
+    if (end.current) history.current.scrollTop = history.current.scrollHeight;
+    else notify(true);
+  }, [messages, visible, busy]);
+  async function send(body: Turn) {
+    if (busy || !body.message) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const options = { signal: controller.signal, headers: mutationHeaders };
+    if (!failed) change((old) => [...old, { text: body.message }]);
+    edit("");
+    wait(true);
+    alert("");
+    retry(null);
+    try {
+      if (!user && !session) {
+        const prepared = await api.POST("/api/v1/chat/guest", options);
+        if (!prepared.response.ok) throw Error();
+      }
+      const { data, response } = await api.POST("/api/v1/chat", {
+        ...options,
+        body,
+      });
+      if (controller.signal.aborted) return;
+      if ([401, 403].includes(response.status)) {
+        await refreshUser();
+        return;
+      }
+      if (!data) throw Error();
+      setSession(data.session_id);
+      change((old) => [...old, { text: data.reply, answer: data }]);
+    } catch {
+      if (!controller.signal.aborted) {
+        retry(body);
+        alert("Chưa tra cứu được. Vui lòng thử lại.");
+      }
+    } finally {
+      if (!controller.signal.aborted) wait(false);
+    }
+  }
+  function ask(text: string) {
+    void send({
+      message: text.trim(),
+      session_id: session,
+      request_id: crypto.randomUUID(),
+    });
+  }
+  async function reset() {
+    pending.current?.abort();
+    const controller = new AbortController();
+    pending.current = controller;
+    wait(true);
+    try {
+      if (session) {
+        const { response } = await api.DELETE(
+          "/api/v1/chat/sessions/{session_id}",
+          {
+            signal: controller.signal,
+            headers: mutationHeaders,
+            params: { path: { session_id: session } },
+          },
+        );
+        if (!response.ok && response.status !== 404) throw Error();
+      }
+      change([]);
+      edit("");
+      setSession(null);
+      retry(null);
+      notify(false);
+      alert("");
+      end.current = true;
+    } catch {
+      alert("Chưa lưu trữ được cuộc trò chuyện.");
+    } finally {
+      if (!controller.signal.aborted) wait(false);
+    }
+  }
+  return (
+    <div className="chat-ai" hidden={hidden}>
+      <div
+        role="log"
+        ref={history}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          end.current = el.scrollTop + el.clientHeight >= el.scrollHeight - 25;
+          if (end.current) notify(false);
+        }}
+      >
+        <p>Xin chào! Bạn cần tìm xe đạp, phụ kiện hay ưu đãi nào?</p>
+        {messages.map(({ text, answer }, i) => (
+          <div key={i}>
+            <p className={answer ? "answer" : "question"}>{text}</p>
+            {answer?.products?.map((card) => (
+              <article key={card.variant_id ?? card.slug}>
+                <Link
+                  onClick={collapse}
+                  to={
+                    "/products/" +
+                    encodeURIComponent(card.slug) +
+                    (card.variant_id
+                      ? "?variant_id=" + encodeURIComponent(card.variant_id)
+                      : "")
+                  }
+                >
+                  {card.image && (
+                    <img
+                      src={card.image}
+                      alt=""
+                      width="54"
+                      height="54"
+                      loading="lazy"
+                    />
+                  )}
+                  <strong>{card.name}</strong>{" "}
+                  {[card.color, card.size].filter(Boolean).join(" · ")}
+                  <br />
+                  {money(card.list_price)} ·{" "}
+                  {card.in_stock == null
+                    ? "Chưa rõ tồn"
+                    : card.in_stock
+                      ? "Còn hàng"
+                      : "Hết hàng"}
+                </Link>
+                {card.voucher_label && <p>{card.voucher_label}</p>}
+                {card.release_id && (
+                  <>
+                    <Link
+                      onClick={collapse}
+                      to={"/promotions?focus=" + card.release_id}
+                    >
+                      Nhận ưu đãi
+                    </Link>{" "}
+                    ·{" "}
+                    <Link
+                      onClick={collapse}
+                      to={"/products?release_id=" + card.release_id}
+                    >
+                      Mẫu áp dụng
+                    </Link>
+                  </>
+                )}
+              </article>
+            ))}
+            {answer?.destination && (
+              <Link onClick={collapse} to={answer.destination}>
+                Xem chi tiết
+              </Link>
+            )}
+          </div>
+        ))}
+        {busy && (
+          <span role="status">
+            Đang tra cứu dữ liệu<span className="dots">•••</span>
+          </span>
+        )}
+      </div>
+      {more && (
+        <button
+          onClick={() =>
+            history.current?.scrollTo(0, history.current.scrollHeight)
+          }
+        >
+          Tin mới
+        </button>
+      )}
+      {error && (
+        <div role="alert">
+          {error}{" "}
+          {failed && <button onClick={() => void send(failed)}>Thử lại</button>}
+        </div>
+      )}
+      <div className="chat-options">
+        <button onClick={() => void reset()}>Bắt đầu lại</button>
+        {suggestions.map((s) => (
+          <button key={s} disabled={busy || !!failed} onClick={() => ask(s)}>
+            {s}
+          </button>
+        ))}
+      </div>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask(input);
+        }}
+      >
+        <input
+          aria-label="Câu hỏi cho AI"
+          placeholder="Hỏi về xe đạp, giá, khuyến mãi..."
+          maxLength={1000}
+          disabled={busy || !!failed}
+          value={input}
+          onChange={(e) => edit(e.target.value)}
+        />
+        <button disabled={!input.trim() || busy || !!failed}>Gửi</button>
+      </form>
     </div>
   );
 }

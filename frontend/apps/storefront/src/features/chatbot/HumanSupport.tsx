@@ -1,0 +1,114 @@
+import { useLayoutEffect, useRef, useState } from "react";
+import { api, mutationHeaders } from "@veloaxis/api-client";
+import { SupportThread, type Conversation } from "@veloaxis/ui/SupportThread";
+
+const channel = "/api/v1/support/conversations";
+export function HumanSupport({
+  hidden,
+  visible,
+  session,
+  badge,
+}: {
+  hidden: boolean;
+  visible: boolean;
+  session: string | null;
+  badge: (n: number) => void;
+}) {
+  const [list, setList] = useState<Conversation[]>([]);
+  const [selected, select] = useState("");
+  const [tick, refresh] = useState(0);
+  const [error, fail] = useState("");
+  const [busy, wait] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    let timer: number;
+    async function poll() {
+      try {
+        const { data, response } = await api.GET(channel, {
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        if (!data) {
+          if ([401, 403].includes(response.status)) {
+            setList([]);
+            badge(0);
+          }
+          throw Error();
+        }
+        setList(data);
+        badge(data.reduce((n, c) => n + c.unread, 0));
+        fail("");
+      } catch {
+        if (controller.signal.aborted) return;
+        fail("Mất kết nối. Đang thử lại…");
+      }
+      timer = window.setTimeout(poll, 4000);
+    }
+    void poll();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [tick, badge]);
+  async function start() {
+    if (busy) return;
+    wait(true);
+    const controller = new AbortController();
+    pending.current = controller;
+    try {
+      const { data } = await api.POST(channel, {
+        body: { chat_session_id: session },
+        headers: mutationHeaders,
+        signal: controller.signal,
+      });
+      if (!data) throw Error();
+      select(data.id);
+      setList((old) => [data, ...old]);
+      refresh((t) => t + 1);
+    } catch {
+      fail("Chưa mở được cuộc tư vấn.");
+    } finally {
+      wait(false);
+    }
+  }
+  const current = list.find((c) => c.id === selected);
+  return (
+    <div hidden={hidden} className="chat-human">
+      {error && <p role="alert">{error}</p>}
+      {current ? (
+        <>
+          <button onClick={() => select("")}>Danh sách tư vấn</button>
+          <SupportThread
+            key={current.id}
+            visible={visible}
+            conversation={current}
+            channel={channel}
+            refresh={() => refresh((t) => t + 1)}
+          />
+        </>
+      ) : (
+        <>
+          <p>
+            {session
+              ? "Liên kết phiên AI hiện tại với yêu cầu tư vấn? Lịch sử AI sẽ không được gửi."
+              : "Gửi yêu cầu gặp nhân viên?"}
+          </p>
+          <button disabled={busy} onClick={() => void start()}>
+            Yêu cầu tư vấn
+          </button>
+          {list.map((c) => (
+            <button key={c.id} onClick={() => select(c.id)}>
+              {c.conversation_code} ·{" "}
+              {c.status === "CLOSED"
+                ? "Đã kết thúc"
+                : (c.staff_name ?? "Đang chờ")}{" "}
+              · {c.unread} chưa đọc
+            </button>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
