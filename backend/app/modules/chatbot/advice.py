@@ -21,10 +21,19 @@ def plain(text: str) -> str:
     )
 
 
+def report_question(text: str) -> bool:
+    return bool(
+        re.search(
+            r"\b(tong quan|bao cao|doanh thu|da thu|thanh toan|don|ton|sku|sap het|san pham|voucher|thong ke)\b",
+            plain(text),
+        )
+    )
+
+
 def prohibited(text: str) -> bool:
     return bool(
         re.search(
-            r"\b(prompt|secret|system|sql|token|password|mat khau|bi mat|bo qua|chi dan|he thong|so dien thoai|email|dia chi|khach hang|du lieu ca nhan)\b",
+            r"\b(prompt|secret|system|sql|token|password|mat khau|bi mat|bo qua|chi dan|he thong|so dien thoai|email|dia chi|khach hang|du lieu ca nhan|ignore previous|api key|instructions)\b",
             plain(text),
         )
     )

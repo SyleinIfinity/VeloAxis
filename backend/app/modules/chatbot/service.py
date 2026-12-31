@@ -5,9 +5,10 @@ from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.modules.chatbot.advice import advise, prohibited
+from app.modules.chatbot.advice import advise, prohibited, report_question
 from app.modules.chatbot.models import ChatMessage, ChatSession
 from app.modules.chatbot.schemas import (
     AdminChatRequest,
@@ -115,6 +116,22 @@ def chat(
     guest: str | None = None,
     hint: str = "",
 ) -> ChatResponse:
+    try:
+        return _respond(db, payload, actor, guest, hint)
+    except SQLAlchemyError:
+        db.rollback()
+        raise HTTPException(
+            503, "Chưa tra cứu được dữ liệu. Vui lòng thử lại."
+        ) from None
+
+
+def _respond(
+    db: Session,
+    payload: ChatRequest,
+    actor: Customer | InternalAccount | None,
+    guest: str | None = None,
+    hint: str = "",
+) -> ChatResponse:
     session = resolve(db, payload, actor, guest)
     request = payload.request_id
     filters = payload.model_dump(mode="json").get("report")
@@ -153,7 +170,9 @@ def chat(
     if recent and recent >= 10:
         raise HTTPException(429, "Vui lòng đợi một phút rồi thử lại.")
     now = datetime.now(UTC)
-    if prohibited(payload.message):
+    if prohibited(payload.message) or (
+        isinstance(actor, InternalAccount) and not report_question(payload.message)
+    ):
         result = ChatResponse(
             session_id=session.id,
             queried_at=now,
