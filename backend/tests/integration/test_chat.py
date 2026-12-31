@@ -99,6 +99,7 @@ def test_admin_report_and_scope(client):
 
 def test_chat_database_failure_rolls_back_and_retry_succeeds(client, monkeypatch):
     from sqlalchemy.exc import SQLAlchemyError
+
     from app.modules.chatbot import advice
 
     def unavailable(db):
