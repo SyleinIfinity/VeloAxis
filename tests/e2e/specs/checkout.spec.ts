@@ -26,7 +26,7 @@ test("server-verified email offers a way back to checkout; unsafe targets are ig
     from: "/checkout?variant_id=r1-green-m&quantity=2",
   });
   await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await page.getByRole("button", { name: "Bổ sung email" }).click();
   await expect(
     page.getByRole("link", { name: "Quay lại thanh toán" }),
   ).toHaveCount(0);
@@ -379,7 +379,7 @@ for (const [provider, email] of [
         page.getByRole("link", { name: "Quay lại thanh toán" }),
       ).toHaveCount(0);
       await page.getByLabel("Email", { exact: true }).fill(email);
-      await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+      await page.getByRole("button", { name: "Bổ sung email" }).click();
       checkoutAuth.verifyEmail(email);
       await page.reload();
     }
@@ -470,7 +470,7 @@ test("Buy Now through server email verification reaches checkout with the same S
     }),
   ).toBeVisible();
   await page.getByLabel("Email", { exact: true }).fill("fb@example.com");
-  await page.getByRole("button", { name: "Lưu thay đổi" }).click();
+  await page.getByRole("button", { name: "Bổ sung email" }).click();
   await expect(
     page.getByRole("link", { name: "Quay lại thanh toán" }),
   ).toHaveCount(0);

@@ -42,7 +42,7 @@ async function mockAuthApi(
         });
       }
       const body = route.request().postDataJSON() as Record<string, string>;
-      const nextEmail = body.email?.trim().toLowerCase() || null;
+      const nextEmail = body.email?.trim().toLowerCase() ?? currentUser.email;
       const emailChanged = nextEmail !== (currentUser.email ?? null);
       currentUser = {
         ...currentUser,
@@ -296,7 +296,7 @@ test("register validates fields, handles duplicate 409, and opens redesigned acc
   );
 });
 
-test("login, profile update, email verification reset, and logout work end-to-end", async ({
+test("login, profile update, email preserved, and logout work end-to-end", async ({
   page,
 }) => {
   await mockAuthApi(page);
@@ -320,15 +320,26 @@ test("login, profile update, email verification reset, and logout work end-to-en
   await expect(page.getByLabel("Họ và tên")).toHaveValue("Nguyễn An");
   await expect(page.getByText("Đã xác minh")).toBeVisible();
 
+  const patches:unknown[]=[];
+  page.on("request",r=>{if(r.method()==="PATCH"&&r.url().endsWith("/me"))patches.push(r.postDataJSON())});
+  const edit=page.getByRole("button",{name:/Chỉnh sửa/});
+  await expect(page.getByLabel("Họ và tên")).not.toBeEditable();
+  await edit.click();
+  await page.getByLabel("Họ và tên").fill("Nháp");
+  await page.getByRole("button",{name:"Hủy",exact:true}).click();
+  await expect(edit).toBeFocused();
+  expect(patches).toHaveLength(0);
+  await edit.click();
   await page.getByLabel("Họ và tên").fill("Nguyễn Minh An");
   await page.getByLabel("Số điện thoại").fill("0988777666");
-  await page.getByLabel("Email", { exact: true }).fill("new@example.test");
+  await expect(page.getByLabel("Email", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Lưu thay đổi" }).click();
 
   await expect(
     page.getByText("Đã lưu thay đổi thông tin tài khoản."),
   ).toBeVisible();
-  await expect(page.getByText("Chưa xác minh")).toBeVisible();
+  expect(patches).toEqual([{full_name:"Nguyễn Minh An",phone:"0988777666"}]);
+  await expect(page.getByText("Đã xác minh")).toBeVisible();
 
   await page.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/login$/);
