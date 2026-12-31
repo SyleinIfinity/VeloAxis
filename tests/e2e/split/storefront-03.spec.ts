@@ -141,3 +141,63 @@ test("delayed auth queues one addition, header focus and same-owner chat survive
   await expect(input).toHaveValue("Giữ bản nháp");
   expect(state.called("POST", "/me/cart/items")).toHaveLength(1);
 });
+
+test("avatar preview, upload failure, replacement and removal stay in sync", async ({
+  page,
+}) => {
+  const state = await mockShop(page, "A");
+  const changes: unknown[] = [];
+  let uploads = 0;
+  state.intercept = (method, path, body) => {
+    if (method !== "PATCH" || path !== "/me/avatar") return;
+    changes.push(body);
+    return {
+      json: {
+        ...customer("A"),
+        avatar_url: body?.asset_id ? "/test-avatar.png" : null,
+      },
+    };
+  };
+  await page.route("**/api/v1/media", async (route) => {
+    expect(route.request().postDataBuffer()?.toString()).toContain("AVATAR");
+    await route.fulfill(
+      ++uploads === 1 ? { status: 503, json: {} } : { json: { id: "photo" } },
+    );
+  });
+  await page.goto(shop + "/account");
+  const file = page.locator(".avatar-editor input");
+  const header = page.locator(".header-account img");
+  await expect(
+    page.getByRole("button", { name: "Đổi ảnh đại diện" }),
+  ).toBeVisible();
+  await file.setInputFiles({
+    name: "large.png",
+    mimeType: "image/png",
+    buffer: Buffer.alloc(5 * 1024 * 1024 + 1),
+  });
+  await expect(page.getByText(/tối đa 5 MiB/)).toBeVisible();
+  for (const ext of ["jpeg", "webp", "png"]) {
+    const mimeType = "image/" + ext;
+    const data = await page.evaluate(
+      (type) => document.createElement("canvas").toDataURL(type),
+      mimeType,
+    );
+    await file.setInputFiles({
+      name: "test." + ext,
+      mimeType,
+      buffer: Buffer.from(data.split(",")[1], "base64"),
+    });
+    await expect(page.getByAltText("Xem trước ảnh đại diện")).toBeVisible();
+    if (ext !== "png") await page.getByText("Hủy ảnh").click();
+  }
+  expect(uploads).toBe(0);
+  const confirm = page.getByText("Xác nhận thay ảnh");
+  await confirm.click();
+  await expect(page.getByText("Tải ảnh thất bại.")).toBeVisible();
+  await expect(header).toHaveCount(0);
+  await confirm.click();
+  await expect(header).toHaveAttribute("src", "/test-avatar.png");
+  await page.getByText("Gỡ ảnh").click();
+  await expect(header).toHaveCount(0);
+  expect(changes).toEqual([{ asset_id: "photo" }, { asset_id: null }]);
+});
