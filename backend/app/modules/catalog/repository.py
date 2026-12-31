@@ -188,7 +188,7 @@ def public_skus(db: Session, variant_ids: list[str] | None) -> list[Row]:
     return query(
         db,
         f"""{PUBLIC_CATEGORIES}
-        SELECT v.id, v.sku, p.id AS product_id, p.name AS product_name, p.slug,
+        SELECT v.id, v.sku, p.product_code, p.id AS product_id, p.name AS product_name, p.slug,
                p.category_id, p.kind, v.list_price, {AVAILABLE} AS available,
                coalesce(v.color,'') AS color, coalesce(v.size,'') AS size
         {PUBLIC_VARIANT_FROM}

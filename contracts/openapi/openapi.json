@@ -177,6 +177,56 @@
         "title": "AddressInput",
         "type": "object"
       },
+      "AdminChatRequest": {
+        "properties": {
+          "message": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportQuery"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "title": "AdminChatRequest",
+        "type": "object"
+      },
       "AdminCustomerDTO": {
         "description": "Ch\u1ec9 d\u1eef li\u1ec7u ph\u1ee5c v\u1ee5 qu\u1ea3n l\u00fd, kh\u00f4ng c\u00f3 th\u00f4ng tin x\u00e1c th\u1ef1c.",
         "properties": {
@@ -2628,6 +2678,19 @@
             "type": "integer"
           },
           "references": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "References"
           },
           "role": {
@@ -2646,6 +2709,17 @@
       },
       "ChatProductCard": {
         "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
           "image": {
             "anyOf": [
               {
@@ -2658,8 +2732,15 @@
             "title": "Image"
           },
           "in_stock": {
-            "title": "In Stock",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Stock"
           },
           "list_price": {
             "title": "List Price",
@@ -2673,9 +2754,43 @@
             "title": "Product Code",
             "type": "string"
           },
+          "release_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Release Id"
+          },
+          "size": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size"
+          },
           "slug": {
             "title": "Slug",
             "type": "string"
+          },
+          "variant_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant Id"
           },
           "voucher_label": {
             "anyOf": [
@@ -2712,6 +2827,7 @@
             "anyOf": [
               {
                 "maxLength": 100,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -2741,6 +2857,22 @@
       },
       "ChatResponse": {
         "properties": {
+          "destination": {
+            "anyOf": [
+              {
+                "enum": [
+                  "/account/orders",
+                  "/account/vouchers",
+                  "/promotions"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
           "products": {
             "items": {
               "$ref": "#/components/schemas/ChatProductCard"
@@ -9441,7 +9573,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ChatRequest"
+                "$ref": "#/components/schemas/AdminChatRequest"
               }
             }
           },
@@ -9470,6 +9602,87 @@
           }
         },
         "summary": "Admin Chat",
+        "tags": [
+          "chatbot"
+        ]
+      }
+    },
+    "/api/v1/admin/chat/sessions/{session_id}": {
+      "delete": {
+        "operationId": "archive_admin_api_v1_admin_chat_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Admin",
+        "tags": [
+          "chatbot"
+        ]
+      },
+      "get": {
+        "operationId": "admin_history_api_v1_admin_chat_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatHistoryMessage"
+                  },
+                  "title": "Response Admin History Api V1 Admin Chat Sessions  Session Id  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin History",
         "tags": [
           "chatbot"
         ]
@@ -14022,9 +14235,57 @@
         ]
       }
     },
+    "/api/v1/chat/guest": {
+      "post": {
+        "operationId": "prepare_guest_api_v1_chat_guest_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Prepare Guest",
+        "tags": [
+          "chatbot"
+        ]
+      }
+    },
     "/api/v1/chat/sessions/{session_id}": {
+      "delete": {
+        "operationId": "archive_user_api_v1_chat_sessions__session_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive User",
+        "tags": [
+          "chatbot"
+        ]
+      },
       "get": {
-        "operationId": "get_user_chat_history_api_v1_chat_sessions__session_id__get",
+        "operationId": "user_history_api_v1_chat_sessions__session_id__get",
         "parameters": [
           {
             "in": "path",
@@ -14045,7 +14306,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ChatHistoryMessage"
                   },
-                  "title": "Response Get User Chat History Api V1 Chat Sessions  Session Id  Get",
+                  "title": "Response User History Api V1 Chat Sessions  Session Id  Get",
                   "type": "array"
                 }
               }
@@ -14063,7 +14324,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Get User Chat History",
+        "summary": "User History",
         "tags": [
           "chatbot"
         ]

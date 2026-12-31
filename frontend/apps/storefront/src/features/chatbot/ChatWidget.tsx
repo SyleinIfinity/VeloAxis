@@ -10,7 +10,7 @@ interface ChatCard {
   slug: string;
   name: string;
   list_price: number;
-  in_stock: boolean;
+  in_stock: boolean | null;
   image?: string | null;
   voucher_label?: string | null;
 }

@@ -105,6 +105,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/chat/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin History */
+        get: operations["admin_history_api_v1_admin_chat_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        /** Archive Admin */
+        delete: operations["archive_admin_api_v1_admin_chat_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/customers": {
         parameters: {
             query?: never;
@@ -1102,6 +1120,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/chat/guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Prepare Guest */
+        post: operations["prepare_guest_api_v1_chat_guest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/chat/sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -1109,11 +1144,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get User Chat History */
-        get: operations["get_user_chat_history_api_v1_chat_sessions__session_id__get"];
+        /** User History */
+        get: operations["user_history_api_v1_chat_sessions__session_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Archive User */
+        delete: operations["archive_user_api_v1_chat_sessions__session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2218,6 +2254,16 @@ export interface components {
             /** Ward Code */
             ward_code: string;
         };
+        /** AdminChatRequest */
+        AdminChatRequest: {
+            /** Message */
+            message: string;
+            report?: components["schemas"]["ReportQuery"] | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+        };
         /**
          * AdminCustomerDTO
          * @description Chỉ dữ liệu phục vụ quản lý, không có thông tin xác thực.
@@ -3033,24 +3079,34 @@ export interface components {
             /** Id */
             id: number;
             /** References */
-            references?: unknown;
+            references?: {
+                [key: string]: unknown;
+            } | unknown[] | null;
             /** Role */
             role: string;
         };
         /** ChatProductCard */
         ChatProductCard: {
+            /** Color */
+            color?: string | null;
             /** Image */
             image: string | null;
             /** In Stock */
-            in_stock: boolean;
+            in_stock: boolean | null;
             /** List Price */
             list_price: number;
             /** Name */
             name: string;
             /** Product Code */
             product_code: string;
+            /** Release Id */
+            release_id?: string | null;
+            /** Size */
+            size?: string | null;
             /** Slug */
             slug: string;
+            /** Variant Id */
+            variant_id?: string | null;
             /** Voucher Label */
             voucher_label?: string | null;
         };
@@ -3065,6 +3121,8 @@ export interface components {
         };
         /** ChatResponse */
         ChatResponse: {
+            /** Destination */
+            destination?: ("/account/orders" | "/account/vouchers" | "/promotions") | null;
             /** Products */
             products?: components["schemas"]["ChatProductCard"][];
             /**
@@ -5531,7 +5589,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ChatRequest"];
+                "application/json": components["schemas"]["AdminChatRequest"];
             };
         };
         responses: {
@@ -5543,6 +5601,66 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ChatResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    admin_history_api_v1_admin_chat_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatHistoryMessage"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_admin_api_v1_admin_chat_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -7835,7 +7953,25 @@ export interface operations {
             };
         };
     };
-    get_user_chat_history_api_v1_chat_sessions__session_id__get: {
+    prepare_guest_api_v1_chat_guest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_history_api_v1_chat_sessions__session_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -7854,6 +7990,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ChatHistoryMessage"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    archive_user_api_v1_chat_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

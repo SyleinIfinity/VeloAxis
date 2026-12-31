@@ -244,6 +244,7 @@ Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lạ
 | Method + path | Quyền | Input/Output |
 |---|---|---|
 | POST /chat | Public/Customer | {session_id?,message,request_id} → ChatResponse |
+| POST /chat/guest | Public | Cấp cookie HttpOnly trước lần gửi đầu để thử lại với cùng request_id |
 | GET /chat/sessions/{id} | Owner/guest | Hội thoại USER |
 | DELETE /chat/sessions/{id} | Owner/guest | Archive |
 | POST /admin/chat | Admin | Cùng schema, scope ADMIN |

@@ -286,6 +286,10 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L156) |
 | `GET /api/v1/chat/sessions/{session_id}` | Mở | Mở | Mở | Mở | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L355) |
 | `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L383) |
+| `POST /api/v1/chat/guest` | ✓ | ✓ | — | — | Cookie trước lần gửi đầu |
+| `DELETE /api/v1/chat/sessions/{session_id}` | 👤 | 👤 | — | — | Lưu trữ đúng chủ |
+| `GET /api/v1/admin/chat/sessions/{session_id}` | — | — | — | 👤 | Admin tạo phiên |
+| `DELETE /api/v1/admin/chat/sessions/{session_id}` | — | — | — | 👤 | Admin tạo phiên |
 | `GET /api/v1/admin/reports/summary` | — | — | — | ✓ | [Báo cáo theo kỳ và số liệu hiện tại](../../backend/app/modules/reporting/router.py#L23) |
 | `GET /api/v1/admin/reports/export` | — | — | — | ✓ | [Xuất CSV cùng bộ lọc và cách tính](../../backend/app/modules/reporting/router.py#L28) |
 | `GET /api/v1/admin/audit-logs` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/audit/router.py#L18) |

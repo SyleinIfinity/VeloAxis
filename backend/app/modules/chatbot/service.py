@@ -1,10 +1,5 @@
-"""Domain F (F02, F03) Customer/Guest & Admin Chatbot RAG business logic."""
+"""Serialize turns per conversation, with a separate retry key for initial sends."""
 
-from __future__ import annotations
-
-import re
-import time
-import unicodedata
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -12,413 +7,188 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_token
-from app.modules.catalog.models import Category, Product, ProductImage, ProductVariant
+from app.modules.chatbot.advice import advise, prohibited
 from app.modules.chatbot.models import ChatMessage, ChatSession
 from app.modules.chatbot.schemas import (
+    AdminChatRequest,
     ChatHistoryMessage,
-    ChatProductCard,
     ChatRequest,
     ChatResponse,
 )
-from app.modules.inventory.models import Inventory
-from app.modules.operations.models import OperationalIssue
-from app.modules.orders.models import Order
+from app.modules.reporting.service import get_admin_chat_stats
 from app.modules.users.models import Customer, InternalAccount
-from app.modules.vouchers import service as voucher_service
-from app.modules.vouchers.models import VoucherRelease
 
 
-def _plain(text: str) -> str:
-    return "".join(
-        c
-        for c in unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
-        if unicodedata.category(c) != "Mn"
-    )
-
-
-def _resolve_storefront_session(
+def owned(
     db: Session,
-    *,
-    session_id: UUID | None,
-    customer: Customer | None,
-    guest_hash: str | None,
-    title: str,
-) -> ChatSession:
-    now = datetime.now(UTC)
-    if session_id is not None:
-        s = db.get(ChatSession, session_id)
-        if s is not None and s.scope == "USER" and s.status == "ACTIVE":
-            if customer is not None and s.customer_id == customer.id:
-                return s
-            if customer is None and guest_hash and s.guest_token_hash == guest_hash:
-                return s
-    s = ChatSession(
-        customer_id=customer.id if customer else None,
-        internal_account_id=None,
-        guest_token_hash=None if customer else guest_hash,
-        scope="USER",
-        title=title[:200],
-        context={},
-        status="ACTIVE",
-        expires_at=now + timedelta(days=7),
-    )
-    db.add(s)
-    db.flush()
-    return s
-
-
-def _resolve_admin_session(
-    db: Session,
-    *,
-    session_id: UUID | None,
-    admin: InternalAccount,
-    title: str,
-) -> ChatSession:
-    now = datetime.now(UTC)
-    if session_id is not None:
-        s = db.get(ChatSession, session_id)
-        if (
-            s is not None
-            and s.scope == "ADMIN"
-            and s.status == "ACTIVE"
-            and s.internal_account_id == admin.id
-        ):
-            return s
-    s = ChatSession(
-        customer_id=None,
-        internal_account_id=admin.id,
-        guest_token_hash=None,
-        scope="ADMIN",
-        title=title[:200],
-        context={},
-        status="ACTIVE",
-        expires_at=now + timedelta(days=7),
-    )
-    db.add(s)
-    db.flush()
-    return s
-
-
-def _extract_price_range(q_plain: str) -> tuple[int | None, int | None]:
-    m = re.search(
-        r"(\d+(?:\.\d+)?)\s*(?:-|den|toi)\s*(\d+(?:\.\d+)?)\s*(?:tr|trieu)", q_plain
-    )
-    if m:
-        return int(float(m.group(1)) * 1_000_000), int(float(m.group(2)) * 1_000_000)
-    m_under = re.search(r"(?:duoi|<|toi da)\s*(\d+(?:\.\d+)?)\s*(?:tr|trieu)", q_plain)
-    if m_under:
-        return None, int(float(m_under.group(1)) * 1_000_000)
-    m_over = re.search(r"(?:tren|>|tu)\s*(\d+(?:\.\d+)?)\s*(?:tr|trieu)", q_plain)
-    if m_over:
-        return int(float(m_over.group(1)) * 1_000_000), None
-    return None, None
-
-
-def handle_user_chat(
-    db: Session,
-    *,
-    payload: ChatRequest,
-    customer: Customer | None,
-    guest_hash: str | None,
-) -> ChatResponse:
-    t0 = time.monotonic()
-    session = _resolve_storefront_session(
-        db,
-        session_id=payload.session_id,
-        customer=customer,
-        guest_hash=guest_hash,
-        title=payload.message.strip(),
-    )
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            role="USER",
-            content=payload.message.strip(),
-            request_id=payload.request_id,
-        )
-    )
-
-    q_plain = _plain(payload.message)
-    pmin, pmax = _extract_price_range(q_plain)
-    wants_promo = any(
-        kw in q_plain for kw in ("giam gia", "khuyen mai", "voucher", "uu dai", "sale")
-    )
-    wants_acc = any(
-        kw in q_plain
-        for kw in (
-            "phu kien",
-            "mu bao hiem",
-            "den xe",
-            "den pha",
-            "khoa xe",
-            "bom",
-            "binh nuoc",
-            "tui xe",
-            "gang tay",
-        )
-    )
-    wants_bike = any(
-        kw in q_plain
-        for kw in (
-            "xe dap",
-            "road",
-            "mtb",
-            "dia hinh",
-            "di lam",
-            "city",
-            "touring",
-            "gravel",
-            "gap",
-        )
-    )
-
-    active_rels = voucher_service.active_public_releases(db)
-    products = list(
-        db.scalars(
-            select(Product)
-            .where(Product.status == "ACTIVE")
-            .order_by(Product.name.asc())
-        )
-    )
-    invs = {i.variant_id: i for i in db.scalars(select(Inventory))}
-    cats = {c.id: c for c in db.scalars(select(Category))}
-    variants = list(
-        db.scalars(select(ProductVariant).where(ProductVariant.status == "ACTIVE"))
-    )
-    by_p: dict[str, list[ProductVariant]] = {}
-    for v in variants:
-        by_p.setdefault(v.product_id, []).append(v)
-
-    cards: list[ChatProductCard] = []
-    for p in products:
-        if wants_acc and not wants_bike and p.kind != "ACCESSORY":
-            continue
-        if wants_bike and not wants_acc and p.kind != "BIKE":
-            continue
-        if "di lam" in q_plain and p.category_id not in {"city", "folding"}:
-            continue
-        if ("dia hinh" in q_plain or "mtb" in q_plain) and p.category_id != "mtb":
-            continue
-        if ("road" in q_plain or "duong truong" in q_plain) and p.category_id != "road":
-            continue
-        p_vars = by_p.get(p.id, [])
-        if not p_vars:
-            continue
-        matched_v: ProductVariant | None = None
-        matched_rel: VoucherRelease | None = None
-        for v in sorted(p_vars, key=lambda x: x.list_price):
-            if pmin is not None and v.list_price < pmin:
-                continue
-            if pmax is not None and v.list_price > pmax:
-                continue
-            rels = [
-                r
-                for r in active_rels
-                if voucher_service.release_matches_variant(
-                    r.scope_snapshot,
-                    variant_id=v.id,
-                    product_id=p.id,
-                    category_id=p.category_id,
-                )
-            ]
-            if wants_promo and not rels:
-                continue
-            matched_v = v
-            matched_rel = rels[0] if rels else None
-            break
-        if matched_v is None:
-            continue
-        inv = invs.get(matched_v.id)
-        img = db.scalars(
-            select(ProductImage)
-            .where(ProductImage.product_id == p.id)
-            .order_by(ProductImage.is_primary.desc(), ProductImage.sort_order.asc())
-        ).first()
-        vlabel = None
-        if matched_rel is not None:
-            rule = matched_rel.rule_snapshot or {}
-            if rule.get("discount_type") == "PERCENT":
-                vlabel = f"{matched_rel.title} (-{rule.get('discount_value')}%, tối đa {int(rule.get('max_discount_amount') or 0):,} ₫)"
-            else:
-                vlabel = (
-                    f"{matched_rel.title} (-{int(rule.get('discount_value') or 0):,} ₫)"
-                )
-        cards.append(
-            ChatProductCard(
-                product_code=p.product_code,
-                slug=p.slug,
-                name=p.name,
-                list_price=matched_v.list_price,
-                in_stock=bool(inv and (inv.on_hand - inv.reserved) > 0),
-                image=f"/api/v1/media/{img.asset_id}/raw" if img else None,
-                voucher_label=vlabel,
-            )
-        )
-        if len(cards) >= 6:
-            break
-
-    if wants_promo:
-        if cards:
-            promo_note = (
-                f"Hiện có {len(active_rels)} đợt voucher công khai đang mở nhận tại mục Khuyến mãi (/promotions). "
-                "Lưu ý: giá hiển thị bên dưới là giá niêm yết (list_price); bạn cần bấm Thu thập voucher và áp dụng ở bước thanh toán."
-            )
-            reply = f"{promo_note} Dưới đây là {len(cards)} sản phẩm đủ điều kiện áp voucher:"
-        else:
-            reply = "Hiện chưa tìm thấy sản phẩm khớp bộ lọc có đợt voucher công khai đang mở."
-    elif cards:
-        cat_hint = (
-            f" ({len(cats)} danh mục)" if not wants_acc and not wants_bike else ""
-        )
-        reply = f"Tôi tìm thấy {len(cards)} sản phẩm phù hợp theo dữ liệu thực trên VeloAxis{cat_hint}:"
-    else:
-        reply = "Chưa tìm thấy sản phẩm khớp chính xác yêu cầu. Bạn có thể hỏi ví dụ: 'Xe từ 10–20 triệu', 'Sản phẩm đang giảm giá' hoặc 'Tư vấn xe đi làm'."
-
-    latency_ms = int((time.monotonic() - t0) * 1000)
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            role="ASSISTANT",
-            content=reply,
-            references={"products": [c.model_dump() for c in cards]},
-            model_name="veloaxis-rag-v5",
-            latency_ms=latency_ms,
-            request_id=f"reply:{payload.request_id}" if payload.request_id else None,
-        )
-    )
-    db.commit()
-    return ChatResponse(
-        session_id=session.id,
-        reply=reply,
-        products=cards,
-        sources=["products", "product_variants", "inventories", "voucher_releases"],
-        queried_at=datetime.now(UTC),
-    )
-
-
-def get_user_chat_history(
-    db: Session,
-    *,
     session_id: UUID,
-    customer: Customer | None,
-    raw_guest_token: str | None,
-) -> list[ChatHistoryMessage]:
-    s = db.get(ChatSession, session_id)
-    if s is None or s.scope != "USER":
-        raise HTTPException(404, "Không tìm thấy phiên hội thoại.")
-    if customer is not None:
-        if s.customer_id != customer.id:
-            raise HTTPException(404, "Không tìm thấy phiên hội thoại.")
-    elif not raw_guest_token or s.guest_token_hash != hash_token(raw_guest_token):
-        raise HTTPException(404, "Không tìm thấy phiên hội thoại.")
-
-    msgs = list(
-        db.scalars(
-            select(ChatMessage)
-            .where(ChatMessage.session_id == s.id)
-            .order_by(ChatMessage.created_at.asc(), ChatMessage.id.asc())
-        )
-    )
-    return [ChatHistoryMessage.model_validate(m, from_attributes=True) for m in msgs]
-
-
-def handle_admin_chat(
-    db: Session,
+    actor: Customer | InternalAccount | None,
+    guest: str | None = None,
     *,
-    payload: ChatRequest,
-    admin: InternalAccount,
-) -> ChatResponse:
-    t0 = time.monotonic()
-    session = _resolve_admin_session(
-        db,
-        session_id=payload.session_id,
-        admin=admin,
-        title=payload.message.strip(),
-    )
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            role="USER",
-            content=payload.message.strip(),
-            request_id=payload.request_id,
-        )
-    )
-    total_products = int(db.scalar(select(func.count(Product.id))) or 0)
-    active_products = int(
-        db.scalar(select(func.count(Product.id)).where(Product.status == "ACTIVE")) or 0
-    )
-    total_orders = int(db.scalar(select(func.count(Order.id))) or 0)
-    paid_revenue = int(
-        db.scalar(
-            select(func.coalesce(func.sum(Order.total_amount), 0)).where(
-                Order.paid_at.is_not(None)
-            )
-        )
-        or 0
-    )
-    low_stock = int(
-        db.scalar(
-            select(func.count(Inventory.variant_id)).where(
-                (Inventory.on_hand - Inventory.reserved) <= 3
-            )
-        )
-        or 0
-    )
-    open_issues = int(
-        db.scalar(
-            select(func.count(OperationalIssue.id)).where(
-                OperationalIssue.status.in_(["OPEN", "IN_REVIEW"])
-            )
-        )
-        or 0
-    )
-    active_vouchers = int(
-        db.scalar(
-            select(func.count(VoucherRelease.id)).where(
-                VoucherRelease.status == "ACTIVE"
-            )
-        )
-        or 0
-    )
+    lock: bool = False,
+) -> ChatSession:
+    session = db.get(ChatSession, session_id, with_for_update=lock or None)
+    if (
+        session
+        and session.status == "ACTIVE"
+        and session.expires_at > datetime.now(UTC)
+    ):
+        if isinstance(actor, InternalAccount):
+            if session.scope == "ADMIN" and session.internal_account_id == actor.id:
+                return session
+        elif session.scope == "USER":
+            if actor and session.customer_id == actor.id:
+                return session
+            if not actor and guest and session.guest_token_hash == guest:
+                return session
+    raise HTTPException(404, "Không tìm thấy phiên hội thoại.")
 
-    stats = {
-        "total_products": total_products,
-        "active_products": active_products,
-        "total_orders": total_orders,
-        "paid_revenue_vnd": paid_revenue,
-        "low_stock_skus": low_stock,
-        "active_voucher_releases": active_vouchers,
-        "open_operational_issues": open_issues,
-    }
-    reply = (
-        f"Báo cáo nhanh VeloAxis (ERD v7): {active_products}/{total_products} sản phẩm đang bán, "
-        f"{total_orders} đơn hàng (doanh thu đã thu: {paid_revenue:,} ₫), "
-        f"{low_stock} SKU sắp hết hàng (≤3), {active_vouchers} đợt voucher đang mở, "
-        f"{open_issues} yêu cầu xử lý đang mở."
+
+def history(db: Session, session: ChatSession) -> list[ChatHistoryMessage]:
+    rows = db.scalars(
+        select(ChatMessage)
+        .where(ChatMessage.session_id == session.id)
+        .order_by(ChatMessage.id)
     )
-    latency_ms = int((time.monotonic() - t0) * 1000)
-    db.add(
-        ChatMessage(
-            session_id=session.id,
-            role="ASSISTANT",
-            content=reply,
-            references=stats,
-            model_name="veloaxis-admin-rag-v5",
-            latency_ms=latency_ms,
+    return [
+        ChatHistoryMessage.model_validate(row, from_attributes=True) for row in rows
+    ]
+
+
+def archive(db: Session, session: ChatSession) -> None:
+    session.status = "ARCHIVED"
+    db.commit()
+
+
+def resolve(
+    db: Session,
+    payload: ChatRequest,
+    actor: Customer | InternalAccount | None,
+    guest: str | None,
+) -> ChatSession:
+    if payload.session_id:
+        return owned(db, payload.session_id, actor, guest, lock=True)
+    admin = isinstance(actor, InternalAccount)
+    scope = "ADMIN" if admin else "USER"
+    if not actor and not guest:
+        raise HTTPException(401, "Phiên không hợp lệ.")
+    if payload.request_id:
+        # No session ID yet. Lock only the owner's first-send key across workers.
+        key = f"{scope}:{actor.id if actor else guest}:{payload.request_id}"
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtextextended(key, 0))))
+        owner = (
+            ChatSession.internal_account_id == actor.id
+            if admin
+            else (
+                ChatSession.customer_id == actor.id
+                if actor
+                else ChatSession.guest_token_hash == guest
+            )
         )
+        previous = db.scalar(
+            select(ChatSession.id).where(
+                owner,
+                ChatSession.scope == scope,
+                ChatSession.context["first_request"].as_string() == payload.request_id,
+            )
+        )
+        if previous:
+            return owned(db, previous, actor, guest, lock=True)
+    session = ChatSession(
+        scope=scope,
+        internal_account_id=actor.id if admin else None,
+        customer_id=actor.id if actor and not admin else None,
+        guest_token_hash=None if actor else guest,
+        title=payload.message[:200],
+        context={"first_request": payload.request_id},
+        expires_at=datetime.now(UTC) + timedelta(days=30),
+    )
+    db.add(session)
+    db.flush()
+    return session
+
+
+def chat(
+    db: Session,
+    payload: ChatRequest,
+    actor: Customer | InternalAccount | None,
+    guest: str | None = None,
+    hint: str = "",
+) -> ChatResponse:
+    session = resolve(db, payload, actor, guest)
+    request = payload.request_id
+    filters = payload.model_dump(mode="json").get("report")
+    if request:
+        previous = {
+            m.role: m
+            for m in db.scalars(
+                select(ChatMessage).where(
+                    ChatMessage.session_id == session.id,
+                    ChatMessage.request_id == request,
+                )
+            )
+        }
+        if previous:
+            question = previous.get("USER")
+            answer = previous.get("ASSISTANT")
+            if (
+                not question
+                or question.content != payload.message
+                or (question.references or {}).get("report") != filters
+                or not answer
+            ):
+                raise HTTPException(409, "Yêu cầu trùng mã hoặc chưa hoàn tất.")
+            return ChatResponse(
+                session_id=session.id, reply=answer.content, **answer.references
+            )
+    recent = db.scalar(
+        select(func.count())
+        .select_from(ChatMessage)
+        .where(
+            ChatMessage.session_id == session.id,
+            ChatMessage.role == "USER",
+            ChatMessage.created_at >= datetime.now(UTC) - timedelta(minutes=1),
+        )
+    )
+    if recent and recent >= 10:
+        raise HTTPException(429, "Vui lòng đợi một phút rồi thử lại.")
+    now = datetime.now(UTC)
+    if prohibited(payload.message):
+        result = ChatResponse(
+            session_id=session.id,
+            queried_at=now,
+            reply="Tôi không thể cung cấp dữ liệu riêng hoặc thực hiện yêu cầu này.",
+        )
+    elif isinstance(actor, InternalAccount) and isinstance(payload, AdminChatRequest):
+        stats = get_admin_chat_stats(db, admin=actor, query=payload.report)
+        result = ChatResponse(
+            session_id=session.id,
+            queried_at=stats["as_of"],
+            stats=stats,
+            sources=["reporting.get_admin_summary"],
+            reply=f"{stats['total_orders']} đơn hàng, đã thu {stats['paid_revenue_vnd']:,} ₫, {stats['low_stock_skus']} SKU sắp hết.",
+        )
+    else:
+        result = advise(db, session, payload.message, hint)
+    db.add_all(
+        [
+            ChatMessage(
+                session_id=session.id,
+                role="USER",
+                content=payload.message,
+                request_id=request,
+                references={"report": filters} if filters else None,
+            ),
+            ChatMessage(
+                session_id=session.id,
+                role="ASSISTANT",
+                content=result.reply,
+                request_id=request,
+                references=result.model_dump(
+                    mode="json", exclude={"session_id", "reply"}
+                ),
+            ),
+        ]
     )
     db.commit()
-    return ChatResponse(
-        session_id=session.id,
-        reply=reply,
-        stats=stats,
-        sources=[
-            "products",
-            "inventories",
-            "orders",
-            "voucher_releases",
-            "operational_issues",
-        ],
-        queried_at=datetime.now(UTC),
-    )
+    return result
