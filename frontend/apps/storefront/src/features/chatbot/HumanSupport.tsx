@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AUTH_ME_QUERY_KEY, useAuth } from "../auth/AuthContext";
 import { api, mutationHeaders } from "@veloaxis/api-client";
 import { SupportThread, type Conversation } from "@veloaxis/ui/SupportThread";
 
@@ -14,6 +16,8 @@ export function HumanSupport({
   session: string | null;
   badge: (n: number) => void;
 }) {
+  const client = useQueryClient();
+  const owner = useAuth().user?.id;
   const [list, setList] = useState<Conversation[]>([]);
   const [selected, select] = useState("");
   const [tick, refresh] = useState(0);
@@ -34,6 +38,10 @@ export function HumanSupport({
           if ([401, 403].includes(response.status)) {
             setList([]);
             badge(0);
+            select("");
+            if (owner) {
+              await client.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY });
+            }
           }
           throw Error();
         }
@@ -44,14 +52,14 @@ export function HumanSupport({
         if (controller.signal.aborted) return;
         fail("Mất kết nối. Đang thử lại…");
       }
-      timer = window.setTimeout(poll, 4000);
+      if (!controller.signal.aborted) timer = window.setTimeout(poll, 4000);
     }
     void poll();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [tick, badge]);
+  }, [tick, badge, client, owner]);
   async function start() {
     if (busy) return;
     wait(true);

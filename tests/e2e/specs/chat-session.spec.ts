@@ -80,3 +80,49 @@ for (const next of ["B", "A", "reset"]) {
     await expect(page.getByText("Private bike")).toHaveCount(1);
   });
 }
+
+test("guest retry keeps the initial request key and one visible question", async ({
+  page,
+}) => {
+  const state = await mockShop(page, null);
+  let sent = 0;
+  state.intercept = (_, path) => {
+    if (path === "/chat/guest") return { status: 204 };
+    if (path === "/chat")
+      return ++sent === 1
+        ? { abort: true }
+        : { json: { session_id: "guest", reply: "Đã tìm thấy", products: [] } };
+  };
+  await page.goto("/products");
+  await page.locator(".chat-trigger").click();
+  const input = page.getByLabel("Câu hỏi cho AI");
+  await input.fill("Tìm xe mới");
+  await input.press("Enter");
+  await page.locator(".vx-chat").getByText("Thử lại").click();
+  await expect(page.getByText("Đã tìm thấy")).toBeVisible();
+  await expect(page.getByText("Tìm xe mới", { exact: true })).toHaveCount(1);
+  const requests = state.called("POST", "/chat");
+  expect(requests).toHaveLength(2);
+  expect(requests[0].body?.request_id).toBeTruthy();
+  expect(requests[1].body).toEqual(requests[0].body);
+});
+
+test("support rejection revalidates the owner and clears the AI draft", async ({
+  page,
+}) => {
+  const state = await mockShop(page);
+  state.intercept = (_, path) => {
+    if (path === "/support/conversations") {
+      state.user = null;
+      return { status: 401, json: {} };
+    }
+  };
+  await page.goto("/products");
+  await page.locator(".chat-trigger").click();
+  const input = page.getByLabel("Câu hỏi cho AI");
+  await input.fill("Bản nháp riêng");
+  await page.getByText("Gặp nhân viên").click();
+  await expect(page.locator(".chat-trigger")).toBeVisible();
+  await page.locator(".chat-trigger").click();
+  await expect(input).toHaveValue("");
+});
