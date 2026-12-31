@@ -33,9 +33,9 @@ export function ProductImage({
       className={className}
       src={src}
       alt={alt}
-      width={800}
-      height={600}
-      loading={priority ? "eager" : "lazy"}
+      width={thumbnail ? 800 : undefined}
+      height={thumbnail ? 600 : undefined}
+      loading={thumbnail && !priority ? "lazy" : "eager"}
       fetchPriority={priority ? "high" : "auto"}
       decoding="async"
       srcSet={

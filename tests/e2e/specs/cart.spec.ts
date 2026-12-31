@@ -119,6 +119,7 @@ test("address can be changed or added for this order; cancel keeps it", async ({
   await form.getByLabel("Phường/Xã", {exact:true}).press("ArrowDown");
   await form.getByLabel("Phường/Xã", {exact:true}).press("Enter");
   await form.getByRole("button", { name: "Lưu địa chỉ" }).click();
+  await expect(form).not.toBeVisible();
   await expect(delivery).toContainText("25 Lê Duẩn, Hòa Cường");
 
   await page.getByLabel("Số điện thoại").fill("0901234567");

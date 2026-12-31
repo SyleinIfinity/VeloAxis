@@ -273,7 +273,7 @@ test("register validates fields, handles duplicate 409, and opens redesigned acc
   await expect(
     page.getByRole("heading", { name: "Thông tin tài khoản" }),
   ).toBeVisible();
-  await expect(page.getByRole("link", { name: "minhdung" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "minhdung" })).toBeVisible();
   await expect(page.getByText("Đã xác minh")).toBeVisible();
   await expect(page.getByLabel("Họ và tên")).toHaveValue("");
   const menu = page.getByRole("navigation", { name: "Menu tài khoản" });
