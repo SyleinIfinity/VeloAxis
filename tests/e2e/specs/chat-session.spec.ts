@@ -126,3 +126,144 @@ test("support rejection revalidates the owner and clears the AI draft", async ({
   await page.locator(".chat-trigger").click();
   await expect(input).toHaveValue("");
 });
+
+for (const next of ["A", "B", "logout", "offline"]) {
+  test(
+    "chat waits for tab owner verification before resuming " + next,
+    async ({ page }) => {
+      const shop = await mockShop(page, "A");
+      let verify = false;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      shop.intercept = async (_, path, body) => {
+        if (path === "/me" && verify) {
+          await gate;
+          if (next === "offline") return { status: 503, json: {} };
+        }
+        if (path === "/chat")
+          return {
+            json: {
+              session_id: "session-" + shop.user?.id,
+              reply: "reply " + body?.message,
+              products: [],
+            },
+          };
+      };
+      await page.goto("/account/address");
+      const trigger = page.locator(".chat-trigger");
+      const input = page.getByLabel("Câu hỏi cho AI");
+      await trigger.click();
+      await input.fill("secret");
+      await input.press("Enter");
+      const answer = page.getByText("reply secret");
+      await expect(answer).toBeVisible();
+      await input.fill("draft A");
+      verify = true;
+      shop.user = next === "logout" ? null : customer(next === "B" ? "B" : "A");
+      await page.evaluate(() =>
+        window.dispatchEvent(new Event("visibilitychange")),
+      );
+      await expect.poll(() => shop.called("GET", "/me").length).toBe(2);
+      try {
+        await expect(answer).toBeHidden();
+        await expect(input).toBeHidden();
+        await page.keyboard.press("Enter");
+        await page
+          .locator(".chat-ai form")
+          .evaluate((form: HTMLFormElement) => form.requestSubmit());
+        expect(shop.called("POST", "/chat")).toHaveLength(1);
+      } finally {
+        release();
+      }
+      if (next === "logout") {
+        await expect(page).toHaveURL(/\/login/);
+        await expect(answer).toHaveCount(0);
+        return;
+      }
+      if (next === "offline") {
+        await expect(page.getByText(/Chưa xác minh được phiên/)).toBeVisible();
+        await expect(answer).toBeHidden();
+        verify = false;
+        await page.getByText("Thử lại", { exact: true }).click();
+      }
+      if (next === "B") {
+        await trigger.click();
+        await expect(answer).toHaveCount(0);
+        await expect(input).toHaveValue("");
+        await input.fill("hello B");
+      } else {
+        await expect(answer).toBeVisible();
+        await expect(input).toHaveValue("draft A");
+      }
+      await input.press("Enter");
+      await expect.poll(() => shop.called("POST", "/chat").length).toBe(2);
+      expect(shop.called("POST", "/chat")[1].body?.session_id).toBe(
+        next === "B" ? null : "session-A",
+      );
+    },
+  );
+}
+
+test("support polling and sends pause until the same owner returns", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const shop = await mockShop(page, "A");
+  const channel = "/support/conversations";
+  const thread = {
+    id: "thread-a",
+    conversation_code: "TV-01",
+    status: "ACTIVE",
+    staff_name: "An",
+    unread: 0,
+    version: 1,
+  };
+  let verify = false;
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  shop.intercept = async (method, path) => {
+    if (path === "/me" && verify) await gate;
+    if (path === channel) return { json: [thread] };
+    if (path.endsWith("/read")) return { status: 204 };
+    if (path.endsWith("/messages") && method === "GET")
+      return {
+        json: [{ id: 1, sender_type: "STAFF", content: "Chào riêng A" }],
+      };
+  };
+  await page.goto("/account/address");
+  await page.locator(".chat-trigger").click();
+  await page.getByText("Gặp nhân viên").click();
+  await page.getByRole("button", { name: /TV-01/ }).click();
+  const input = page.getByLabel("Tin nhắn tư vấn");
+  await expect(page.getByText(/Chào riêng A/)).toBeVisible();
+  await input.fill("draft support");
+  await expect
+    .poll(() => shop.called("PATCH", channel + "/thread-a/read").length)
+    .toBe(1);
+  const calls = () =>
+    shop.calls.filter((call) => call.path.startsWith(channel)).length;
+  const before = calls();
+  verify = true;
+  await page.evaluate(() =>
+    window.dispatchEvent(new Event("visibilitychange")),
+  );
+  try {
+    await expect.poll(() => shop.called("GET", "/me").length).toBe(2);
+    await expect(input).toBeHidden();
+    await expect(page.getByText(/Chào riêng A/)).toBeHidden();
+    await page
+      .locator(".support-thread form")
+      .evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await page.clock.fastForward(6000);
+    expect(calls()).toBe(before);
+  } finally {
+    release();
+  }
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue("draft support");
+  await expect.poll(calls).toBeGreaterThan(before);
+});
