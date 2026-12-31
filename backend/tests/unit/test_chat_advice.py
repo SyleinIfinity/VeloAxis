@@ -33,6 +33,8 @@ def test_followup_rechecks_sku_and_keeps_both_price_bounds(monkeypatch):
             slug=str(i),
             product_name="Xe",
             kind="BIKE",
+            brand=None,
+            category_id="road",
             color="Đen",
             size="M",
             image=None,
@@ -54,3 +56,42 @@ def test_followup_rechecks_sku_and_keeps_both_price_bounds(monkeypatch):
     assert ask("Chiếc thứ hai còn cỡ M không?") == ["3"]
     del skus["3"]
     assert ask("Mẫu thứ nhất còn không?") == []
+
+    session.context = {}
+    assert ask("Từ 10 đến 20 triệu") == ["1"]
+    assert ask("Xe road") == ["1"]
+    skus["1"].color = "Đồng"
+    skus["2"].color = "Đỏ đen"
+    assert ask("xe mau do") == ["2"]
+
+
+def test_vnd_ranges_and_color_ambiguities():
+    from app.modules.chatbot.criteria import budget, color_in, plain
+
+    for query, bounds in [
+        ("10–20 triệu", (10_000_000, 20_000_000)),
+        ("dưới 5.000.000đ", (0, 4_999_999)),
+        ("trên 1 triệu", (1_000_001, None)),
+        ("từ 350 nghìn", (350_000, None)),
+        ("500.000 đến 1 triệu", (500_000, 1_000_000)),
+        ("từ 8,5tr tới 10.5 triệu", (8_500_000, 10_500_000)),
+        ("tối đa 500k", (0, 500_000)),
+        ("5 000 000 VND", (0, 5_000_000)),
+        ("Trek Marlin 6 Gen 3", None),
+    ]:
+        assert budget(plain(query)) == bounds, query
+    for query in (
+        "đèn xe đạp",
+        "từ 10 đến 20 triệu",
+        "tim xe dap",
+        "chở đồ",
+        "10 den 20 trieu",
+        "den xe",
+        "xe đô thị",
+        "cho do",
+    ):
+        assert color_in(query) is None
+    assert color_in("tìm mũ tím") == "tim"
+    assert color_in("găng tay đen") == "den"
+    assert color_in("Xe màu đen 10–20 triệu") == "den"
+    assert color_in("gang tay do") == "do"

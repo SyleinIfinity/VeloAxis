@@ -264,6 +264,8 @@ class PublicSku(BaseModel):
     product_name: str
     slug: str
     category_id: str
+    category_name: str = ""
+    brand: str | None = None
     kind: Kind
     color: str
     size: str

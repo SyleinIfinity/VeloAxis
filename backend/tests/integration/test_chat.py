@@ -113,3 +113,117 @@ def test_chat_database_failure_rolls_back_and_retry_succeeds(client, monkeypatch
         assert failed.status_code == 503
         assert "private" not in failed.text
     assert client.post("/api/v1/chat", json=body).json()["products"]
+
+
+@pytest.mark.parametrize(
+    "message,expected",
+    [
+        ("xe road", "Contend"),
+        ("Tôi muốn tìm xe Trek", "Trek"),
+        ("xe đạp địa hình Giant", "Talon"),
+        ("gravel", "Revolt"),
+        ("tim xe dap", "TrinX"),
+        ("Giá mũ", "Agilis"),
+        ("Găng tay đen", "Gloves"),
+        ("bình nước Zefal", "Zéfal"),
+        ("Đèn xe đạp", "CatEye"),
+        ("xe touring", "Escape"),
+        ("xe đạp gấp", "Dahon"),
+    ],
+)
+def test_matches_current_brand_and_category_on_one_sku(client, message, expected):
+    response = client.post("/api/v1/chat", json={"message": message})
+    assert response.status_code == 200, response.text
+    (card,) = response.json()["products"]
+    assert expected in card["name"]
+    assert card["variant_id"]
+
+
+def test_budget_and_follow_up_never_widen_the_search(client):
+    def ask(message, **kwargs):
+        response = client.post("/api/v1/chat", json={"message": message, **kwargs})
+        assert response.status_code == 200
+        return response.json()
+
+    # Other integration tests can publish additional bikes in this database.
+    # Derive eligibility from the current catalog, including out-of-stock SKUs.
+    from app.modules.catalog.service import get_public_skus
+
+    with client.app.state.database_session() as db:
+        eligible = {
+            sku.id
+            for sku in get_public_skus(db).values()
+            if sku.kind == "BIKE" and sku.list_price < 5_000_000
+        }
+    cheap = ask("xe đạp dưới 5.000.000đ")["products"]
+    assert bool(cheap) == bool(eligible)
+    assert all(
+        card["variant_id"] in eligible and card["list_price"] < 5_000_000
+        for card in cheap
+    )
+    assert not ask("xe gravel 10–20 triệu")["products"]
+    assert not ask("xe hãng không tồn tại")["products"]
+    first = ask("xe road Trek")
+    assert first["products"][0]["name"].startswith("Trek Domane")
+    assert not ask("dưới 20 triệu", session_id=first["session_id"])["products"]
+    helmet = ask("Giá mũ")
+    follow = ask("Có voucher gì không?", session_id=helmet["session_id"])
+    if follow["products"]:
+        assert (
+            follow["products"][0]["variant_id"] == helmet["products"][0]["variant_id"]
+        )
+        assert follow["products"][0]["release_id"]
+    else:
+        assert follow["destination"] == "/promotions"
+
+
+def test_ollama_runs_after_guards_without_database_connection(client, monkeypatch):
+    from app.modules.chatbot import router
+
+    calls = []
+    pool = client.app.state.database_session.kw["bind"].pool
+
+    def classify(settings, activity):
+        assert pool.checkedout() == 0
+        calls.append(activity)
+        return "BIKE"
+
+    monkeypatch.setattr(client.app.state.settings, "ollama_url", "http://localhost")
+    monkeypatch.setattr(router, "classify", classify)
+    path = "/api/v1/chat"
+    body = {"request_id": str(uuid4()), "message": "Cần đi học, xin tư vấn"}
+    initial = client.post(path, json=body)
+    assert initial.status_code == 200 and initial.json()["products"]
+    assert client.post(path, json=body).json() == initial.json()
+    key = initial.json()["session_id"]
+    body["session_id"] = key
+    assert client.post(path, json=body).json() == initial.json()
+    assert client.post(path, json={**body, "message": "chở đồ"}).status_code == 409
+    cookies = dict(client.cookies)
+    client.cookies.clear()
+    assert client.post(path, json=body).status_code == 404
+    client.cookies.update(cookies)
+
+    # Local category rules and forbidden prompts must never call the provider.
+    for message in (
+        "đi làm",
+        "xe đi học",
+        "bảo vệ đầu",
+        "đường trường",
+        "email đi học",
+        "địa hình",
+        "giá mũ",
+        "đạp xe",
+        "đơn hàng",
+    ):
+        assert (
+            client.post(path, json={"message": message, "session_id": key}).status_code
+            == 200
+        )
+    assert (
+        client.post(path, json={"message": "chở đồ", "session_id": key}).status_code
+        == 429
+    )
+    assert client.post(path, json=body).json() == initial.json()
+    assert calls == ["đi học"]
+    assert len(client.get(path + "/sessions/" + key).json()) == 20
