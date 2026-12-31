@@ -1,4 +1,7 @@
-import { useState, type FormEvent } from "react";
+import { useAuth, AUTH_ME_QUERY_KEY } from "../auth/AuthContext";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, mutationHeaders } from "@veloaxis/api-client";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { money } from "@veloaxis/domain/catalog";
 
@@ -25,7 +28,22 @@ const SUGGESTIONS = [
 ];
 
 export function ChatWidget() {
-  const [open, setOpen] = useState(false);
+  const { user, isLoading } = useAuth();
+  const auth = useQueryClient().getQueryState(AUTH_ME_QUERY_KEY);
+  if (isLoading || auth?.status !== "success") return null;
+  return <OwnerChat key={user?.id ?? "guest"} />;
+}
+
+function OwnerChat() {
+  const [generation, restart] = useState(0);
+  return <Conversation key={generation} initiallyOpen={generation > 0}
+    restart={() => restart((value) => value + 1)} />;
+}
+
+function Conversation({ initiallyOpen, restart }: { initiallyOpen: boolean; restart: () => void }) {
+  const pending = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => pending.current?.abort(), []);
+  const [open, setOpen] = useState(initiallyOpen);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,25 +60,23 @@ export function ChatWidget() {
     setMessages((prev) => [...prev, { role: "USER", text: trimmed }]);
     setInput("");
     setBusy(true);
+    const controller = new AbortController();
+    pending.current = controller;
     try {
-      const res = await fetch("/api/v1/chat", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          session_id: sessionId,
-          message: trimmed,
-          request_id: `web-${Date.now()}`,
-        }),
+      const { data } = await api.POST("/api/v1/chat", {
+        signal: controller.signal,
+        headers: mutationHeaders,
+        body: { session_id: sessionId, message: trimmed, request_id: crypto.randomUUID() },
       });
-      if (!res.ok) throw new Error("API error");
-      const data = await res.json();
+      if (controller.signal.aborted) return;
+      if (!data) throw new Error("API error");
       setSessionId(data.session_id);
       setMessages((prev) => [
         ...prev,
         { role: "ASSISTANT", text: data.reply, products: data.products ?? [] },
       ]);
     } catch {
+      if (controller.signal.aborted) return;
       setMessages((prev) => [
         ...prev,
         {
@@ -69,7 +85,7 @@ export function ChatWidget() {
         },
       ]);
     } finally {
-      setBusy(false);
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
@@ -123,6 +139,7 @@ export function ChatWidget() {
                 Tra cứu giá niêm yết, tồn kho &amp; voucher thực
               </small>
             </div>
+            <button type="button" onClick={restart}>Bắt đầu lại</button>
             <button
               type="button"
               onClick={() => setOpen(false)}
