@@ -16,6 +16,7 @@ test("customer, staff and supervisor share one conversation without sharing AI h
   };
   const messages: { id: number; content: string; sender_type: string }[] = [];
   let started = false;
+  let replayed = 0;
   state.intercept = (method, path, body) => {
     if (path === "/chat")
       return {
@@ -41,7 +42,11 @@ test("customer, staff and supervisor share one conversation without sharing AI h
     }
     if (path === "/support/conversations")
       return { json: started ? [thread] : [] };
-    if (path.endsWith("/messages")) return { json: messages };
+    if (path.endsWith("/messages")) {
+      // Simulate an overlapping page when reconnecting.
+      if (messages.length) replayed++;
+      return { json: messages };
+    }
     if (path.endsWith("/read")) return { status: 204 };
   };
   await page.setViewportSize({ width: 390, height: 844 });
@@ -58,7 +63,7 @@ test("customer, staff and supervisor share one conversation without sharing AI h
     "/promotions?focus=promo",
   );
   await page.getByText("Gặp nhân viên").click();
-  await page.getByText("Yêu cầu tư vấn",{exact:true}).click();
+  await page.getByText("Yêu cầu tư vấn", { exact: true }).click();
   await expect(page.getByText(/Đang chờ nhân viên/)).toBeVisible();
   for (const role of ["STAFF", "ADMIN"]) {
     const desk = await context.newPage();
@@ -110,4 +115,6 @@ test("customer, staff and supervisor share one conversation without sharing AI h
     await expect(desk.getByText(/Xin chào bạn/)).toBeVisible();
   }
   await expect(page.getByText(/Xin chào bạn/)).toBeVisible();
+  await expect.poll(() => replayed).toBeGreaterThanOrEqual(2);
+  await expect(page.getByText(/Xin chào bạn/)).toHaveCount(1);
 });

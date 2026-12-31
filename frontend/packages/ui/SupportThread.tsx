@@ -55,9 +55,11 @@ export function SupportThread({
           return;
         }
         if (!data) throw Error();
-        if (data.length) {
-          cursor.current = data[data.length - 1].id;
-          setMessages((old) => [...old, ...data]);
+        // Reconnection can replay the last page. Never move the cursor backwards.
+        const incoming = data.filter((message) => message.id > cursor.current);
+        if (incoming.length) {
+          cursor.current = incoming[incoming.length - 1].id;
+          setMessages((old) => [...old, ...incoming]);
           if (!end.current) setMore(true);
         }
         if (
@@ -73,11 +75,12 @@ export function SupportThread({
             params: { path: { key } },
             body: { through },
           });
+          if (signal.aborted) return;
           if (!res.response.ok) throw Error();
           readThrough.current = through;
         }
         setOffline(false);
-        if (data.length === 50) {
+        if (data.length === 50 && incoming.length) {
           timer = window.setTimeout(poll, 0);
           return;
         }
