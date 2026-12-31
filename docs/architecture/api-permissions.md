@@ -286,6 +286,24 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L156) |
 | `GET /api/v1/chat/sessions/{session_id}` | Mở | Mở | Mở | Mở | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L355) |
 | `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L383) |
+| `GET /api/v1/admin/support/conversations` | — | — | — | ✓ | Giám sát và phân công |
+| `GET /api/v1/admin/support/conversations/{key}` | — | — | — | ✓ | Giám sát và phân công |
+| `PATCH /api/v1/admin/support/conversations/{key}/assignment` | — | — | — | ✓ | Giám sát và phân công |
+| `GET /api/v1/admin/support/conversations/{key}/messages` | — | — | — | ✓ | Giám sát và phân công |
+| `GET /api/v1/staff/support/conversations` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `GET /api/v1/staff/support/conversations/{key}` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `POST /api/v1/staff/support/conversations/{key}/accept` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `POST /api/v1/staff/support/conversations/{key}/close` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `GET /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `POST /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `PATCH /api/v1/staff/support/conversations/{key}/read` | — | — | ✓ | — | Hàng chờ và phiên đang phụ trách |
+| `GET /api/v1/support/conversations` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `POST /api/v1/support/conversations` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `GET /api/v1/support/conversations/{key}` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `POST /api/v1/support/conversations/{key}/close` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `GET /api/v1/support/conversations/{key}/messages` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `POST /api/v1/support/conversations/{key}/messages` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `PATCH /api/v1/support/conversations/{key}/read` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
 | `POST /api/v1/chat/guest` | ✓ | ✓ | — | — | Cookie trước lần gửi đầu |
 | `DELETE /api/v1/chat/sessions/{session_id}` | 👤 | 👤 | — | — | Lưu trữ đúng chủ |
 | `GET /api/v1/admin/chat/sessions/{session_id}` | — | — | — | 👤 | Admin tạo phiên |
