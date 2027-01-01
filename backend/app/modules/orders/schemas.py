@@ -16,6 +16,8 @@ OrderStatus = Literal[
     "CANCELLED",
     "EXPIRED",
 ]
+OrderStatusGroup = Literal["history"]
+
 PaymentStatus = Literal[
     "CREATING",
     "PENDING",

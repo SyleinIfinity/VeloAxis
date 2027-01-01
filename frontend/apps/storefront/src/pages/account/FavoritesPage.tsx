@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useOutletContext } from "react-router";
 import type { UserMe } from "../../features/auth/api";
@@ -29,9 +29,14 @@ export function FavoritesPage() {
   const available = new Map(
     catalog.data?.map((entry) => [entry.variant.id, entry]),
   );
+  const [removed, remember] = useState<string>();
   const mutation = useMutation({
-    mutationFn: (id: string) => changeFavorite(id, false),
-    onSuccess: () => client.invalidateQueries({ queryKey: key }),
+    mutationFn: ({ id, save }: { id: string; save: boolean }) =>
+      changeFavorite(id, save),
+    onSuccess: async (_, action) => {
+      remember(action.save ? undefined : action.id);
+      await client.invalidateQueries({ queryKey: key });
+    },
   });
   useEffect(() => {
     document.title = "Sản phẩm yêu thích | VeloAxis";
@@ -39,6 +44,18 @@ export function FavoritesPage() {
   return (
     <>
       <h1 className="account-heading">Sản phẩm yêu thích</h1>
+      {removed && (
+        <p role="status">
+          Đã bỏ lưu.{" "}
+          <button
+            className="button subtle"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate({ id: removed, save: true })}
+          >
+            Hoàn tác
+          </button>
+        </p>
+      )}
       {mutation.isError && (
         <p role="alert" className="form-alert">
           {mutation.error.message}
@@ -108,7 +125,9 @@ export function FavoritesPage() {
                   type="button"
                   className="button subtle"
                   disabled={mutation.isPending}
-                  onClick={() => mutation.mutate(favorite.variant_id)}
+                  onClick={() =>
+                    mutation.mutate({ id: favorite.variant_id, save: false })
+                  }
                 >
                   Bỏ yêu thích
                   <span className="sr-only"> {favorite.product_name}</span>

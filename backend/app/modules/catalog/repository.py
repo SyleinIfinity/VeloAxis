@@ -188,10 +188,12 @@ def public_skus(db: Session, variant_ids: list[str] | None) -> list[Row]:
     return query(
         db,
         f"""{PUBLIC_CATEGORIES}
-        SELECT v.id, v.sku, p.id AS product_id, p.name AS product_name, p.slug,
-               p.category_id, p.kind, v.list_price, {AVAILABLE} AS available,
+        SELECT v.id, v.sku, p.product_code, p.id AS product_id, p.name AS product_name, p.slug,
+               p.category_id, c.name AS category_name, b.name AS brand,
+               p.kind, v.list_price, {AVAILABLE} AS available,
                coalesce(v.color,'') AS color, coalesce(v.size,'') AS size
         {PUBLIC_VARIANT_FROM}
+        LEFT JOIN brands b ON b.id = p.brand_id AND b.is_active
         WHERE {PUBLIC_VISIBILITY}{criteria}
         ORDER BY v.id""",
         ids=variant_ids,

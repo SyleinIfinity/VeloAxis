@@ -150,6 +150,7 @@ export function LoginPage() {
         </button>
       </form>
 
+      {providersQuery.isError && <p role="alert">Chưa tải được đăng nhập mạng xã hội. <button type="button" onClick={()=>void providersQuery.refetch()}>Thử lại</button></p>}
       <SocialActions
         action="Đăng nhập với"
         providers={providers}

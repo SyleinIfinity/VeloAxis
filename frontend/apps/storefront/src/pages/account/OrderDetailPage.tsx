@@ -1,3 +1,4 @@
+import { canTrack } from "../../features/orders/tracking";
 import { useEffect } from "react";
 import { Link, useLocation, useOutletContext, useParams } from "react-router";
 import type { UserMe } from "../../features/auth/api";
@@ -7,28 +8,12 @@ import type { Order } from "@veloaxis/domain/order-model";
 import {
   OrderActions,
   OrderBadges,
-  orderLabels,
   OrderLoadError,
   OrderLoading,
   OrderTime,
+  OrderTimeline,
   useAccountOrder,
 } from "../../features/orders";
-
-function OrderTimeline({ history }: Pick<Order, "history">) {
-  return (
-    <section className="profile-card" aria-labelledby="timeline-title">
-      <h2 id="timeline-title">Tiến trình đơn hàng</h2>
-      <ol className="order-timeline">
-        {history.map(({ status, at }, index) => (
-          <li key={`${at}-${index}`} data-status={status}>
-            <strong>{orderLabels[status]}</strong>
-            <OrderTime at={at} />
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
 
 function Delivery({ order }: { order: Order }) {
   const { recipient, shipping_address: address, email } = order;
@@ -98,18 +83,21 @@ export function OrderDetailPage() {
           </p>
         )}
         <OrderActions key={order.id} order={order} owner={owner} />
-        <Link
+        {canTrack(order.status) && (<Link
           className="order-link"
           to={`/account/orders/${order.id}/tracking`}
           state={{ search: state?.search }}
         >
           Theo dõi đơn hàng →
-        </Link>
+        </Link>)}
       </section>
       <div className="order-columns">
         <OrderSummary quote={order} showLineTotals />
         <div className="order-stack">
-          <OrderTimeline history={order.history} />
+          <section className="profile-card" aria-labelledby="timeline-title">
+            <h2 id="timeline-title">Tiến trình đơn hàng</h2>
+            <OrderTimeline history={order.history} />
+          </section>
           <Delivery order={order} />
         </div>
       </div>

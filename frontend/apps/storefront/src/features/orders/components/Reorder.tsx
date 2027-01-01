@@ -33,7 +33,11 @@ function ProductLink({
   );
 }
 
-export function Reorder({ items: ordered }: Pick<Order, "items">) {
+export function Reorder({
+  items: ordered,
+  secondary = false,
+}: Pick<Order, "items"> & { secondary?: boolean }) {
+  const look = secondary ? "button subtle" : "button primary";
   const dialog = useRef<HTMLDialogElement>(null);
   const ids = ordered.map((line) => line.variant_id);
   const query = useQuery({
@@ -66,14 +70,16 @@ export function Reorder({ items: ordered }: Pick<Order, "items">) {
                 image: entry.variant.image,
                 color: entry.variant.color,
                 size: entry.variant.size,
+                in_stock: entry.variant.inStock,
               },
             ]
           : [];
       });
   if (!items.length) return <span>Sản phẩm không còn bán.</span>;
-  if (items.length === 1)
+  if (items.every((line) => line.in_stock === false)) return <span>Sản phẩm tạm hết hàng.</span>;
+  if (ordered.length === 1)
     return (
-      <ProductLink line={items[0]} className="button primary">
+      <ProductLink line={items[0]} className={look}>
         Mua lại
       </ProductLink>
     );
@@ -82,7 +88,7 @@ export function Reorder({ items: ordered }: Pick<Order, "items">) {
     <>
       <button
         type="button"
-        className="button primary"
+        className={look}
         onClick={() => dialog.current?.showModal()}
       >
         Mua lại
@@ -101,6 +107,14 @@ export function Reorder({ items: ordered }: Pick<Order, "items">) {
         <ul>
           {items.map((line) => (
             <li key={line.variant_id}>
+              {line.in_stock === false ? (
+                <p className="reorder-item">
+                  <span>
+                    <strong>{line.product_name}</strong>
+                    <span>{[line.color, line.size].filter(Boolean).join(" · ")} · Tạm hết hàng</span>
+                  </span>
+                </p>
+              ) : (
               <ProductLink line={line} className="reorder-item">
                 <ProductImage src={line.image} alt="" />
                 <span>
@@ -113,6 +127,7 @@ export function Reorder({ items: ordered }: Pick<Order, "items">) {
                 </span>
                 <span aria-hidden="true">→</span>
               </ProductLink>
+              )}
             </li>
           ))}
         </ul>

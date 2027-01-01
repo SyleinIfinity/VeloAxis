@@ -12,6 +12,11 @@ from app.integrations.stripe import client
 from app.modules.audit.models import record_audit
 from app.modules.orders.models import Order
 from app.modules.orders.schemas import RefundDTO
+from app.modules.payments.attempts import (
+    blocks_another_attempt,
+    lock_attempts,
+    needs_review,
+)
 from app.modules.payments.models import Payment, PaymentRefund
 from app.modules.users.models import InternalAccount
 
@@ -30,7 +35,8 @@ def refund(
     if not oid:
         raise HTTPException(404, "PAYMENT_NOT_FOUND")
     order = db.get(Order, oid, with_for_update=True, populate_existing=True)
-    payment = db.get(Payment, payment_id, with_for_update=True, populate_existing=True)
+    attempts = lock_attempts(db, oid)
+    payment = next((p for p in attempts if p.id == payment_id), None)
     if (
         not order
         or not payment
@@ -52,6 +58,12 @@ def refund(
         return RefundDTO.model_validate(row)
     operation = "inspect" if row else "create"
     if not row:
+        if (
+            payment.status != "SUCCEEDED"
+            or needs_review(payment)
+            or blocks_another_attempt(attempts, payment_id)
+        ):
+            raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED")
         row = PaymentRefund(
             payment_id=payment_id,
             requested_by=actor,

@@ -18,6 +18,7 @@ const groups = [
   { label: "Điều hành", items: [
     { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
     { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
+    { to: "/admin/support", label: "Điều phối tư vấn", icon: "chat" },
   ] },
   { label: "Kinh doanh", items: [
     { to: "/admin/orders", label: "Đơn hàng", icon: "shopping" },
@@ -25,11 +26,12 @@ const groups = [
     { to: "/admin/vouchers", label: "Khuyến mãi", icon: "tag" },
   ] },
   { label: "Hàng hóa", items: [
-    { to: "/admin/catalog", label: "Danh mục & thương hiệu", icon: "layers" },
-    { to: "/admin/products", label: "Sản phẩm", icon: "bike" },
+    { to: "/admin/categories", label: "Danh mục", icon: "layers" },
+    { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
+    { to: "/admin/products", label: "Sản phẩm & Kho", icon: "bike" },
   ] },
   { label: "Vận hành", items: [
-    { to: "/admin/inventory", label: "Kho hàng", icon: "package" },
+    { to: "/admin/stocktakes", label: "Kiểm kê kho", icon: "package" },
   ] },
   { label: "Hệ thống", items: [
     { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },

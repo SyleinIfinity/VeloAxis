@@ -45,13 +45,17 @@ def create_customer_session(
     return session
 
 
-def get_active_customer_session(db: Session, token_hash: str) -> CustomerSession | None:
+def get_active_customer_session(
+    db: Session, token_hash: str, *, lock: bool = False
+) -> CustomerSession | None:
     now = datetime.now(UTC)
     stmt = select(CustomerSession).where(
         CustomerSession.token_hash == token_hash,
         CustomerSession.revoked_at.is_(None),
         CustomerSession.expires_at > now,
     )
+    if lock:
+        stmt = stmt.with_for_update().execution_options(populate_existing=True)
     return db.scalars(stmt).first()
 
 

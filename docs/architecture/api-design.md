@@ -43,7 +43,7 @@ FastAPI (`app/main.py`) có **145 thao tác API**. Trong đó, **143 thao tác O
 | GET /auth/{provider}/callback | Public | Xác minh callback, lấy mục đích từ state đã lưu → [đăng ký, đăng nhập hoặc liên kết](integration-design.md#1-auth-googlefacebook). Liên kết thành công về `/account?linked={provider}`, danh tính đã thuộc tài khoản khác trả 409 |
 | POST /auth/logout | Session | revoke → 204 |
 | GET /me | Session | → UserMe |
-| PATCH /me | Session + CSRF | full_name, phone, email → UserMe. Staff không đổi email công việc tại đây. Đổi email hủy xác minh và các mã gắn với email cũ. |
+| PATCH /me | Session + CSRF | Chỉ gửi `full_name` và `phone` thay đổi. Nếu tài khoản chưa có email, được bổ sung một lần và xác minh bằng OTP. Đổi hoặc xóa email đã có trả `409 EMAIL_READ_ONLY`, kể cả email chưa xác minh. Khi nhận lỗi này, web tải lại `GET /me`, hiển thị email đã lưu và giữ phần tên, điện thoại đang sửa nếu vẫn cùng tài khoản. Client cũ gửi lại cùng email sau chuẩn hóa vẫn giữ xác minh. |
 | POST /me/email/verification | Session + CSRF | Gửi mã đến email hiện tại chưa xác minh. |
 | POST /me/email/verify | Session + CSRF | otp_code → UserMe đã xác minh email. |
 | DELETE /me/social/{provider} | Session + CSRF | → UserMe. Từ chối gỡ cách đăng nhập cuối cùng (400). |
@@ -206,9 +206,9 @@ ERD-v7 đã có I01–I02. Bảy thao tác dưới đây có trong OpenAPI của
 
 | Method + path | Quyền | Input/Output |
 |---|---|---|
-| POST /checkout/quote | Customer | items [{variant_id,quantity,expected_unit_price?}], cart_version?, shipping_address? hoặc address_id?, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được |
-| POST /orders | Customer | Idempotency-Key, items và expected_unit_price từng dòng, cart_version?, cặp recipient + shipping_address hoặc address_id, voucher_id?, expected_discount_amount?, expected_total?, payment_method=STRIPE hoặc COD → 201 OrderDTO |
-| GET /orders | Customer | Danh sách của mình |
+| POST /checkout/quote | Customer | `X-Expected-Customer-Id`, items [{variant_id,quantity,expected_unit_price?}], cart_version?, shipping_address? hoặc address_id?, voucher_id? → giá từng dòng, eligible_subtotal, subtotal, discount_amount, shipping_fee, total, currency, lý do không áp được và `address_version` nếu dùng sổ địa chỉ |
+| POST /orders | Customer | `X-Expected-Customer-Id`, `Idempotency-Key`, items và expected_unit_price từng dòng, cart_version?, cặp recipient + shipping_address hoặc cặp address_id + address_version, voucher_id?, expected_discount_amount?, expected_total?, payment_method=STRIPE hoặc COD → 201 OrderDTO |
+| GET /orders | Customer | Đơn của mình, `status` hoặc `status_group=history`, `q`, `page`, `page_size` → items, total, page, page_size |
 | GET /orders/{id} | Customer | Chi tiết và history |
 | POST /orders/{id}/checkout | Customer | Idempotency-Key → payment_id, status, checkout_url?, expires_at?, 409 khi cần đối soát, dùng lại phiên còn mở |
 | POST /orders/{id}/cancel | Customer | Body tùy chọn `{reason}` → trạng thái hiện hành, 409 nếu chưa đủ bằng chứng đóng phiên |
@@ -224,19 +224,28 @@ ERD-v7 đã có I01–I02. Bảy thao tác dưới đây có trong OpenAPI của
 
 Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lại, cùng khóa và nội dung trả lại đơn cũ, khác nội dung trả 409. Giá đổi, hết tồn, hàng ẩn, voucher không hợp lệ hoặc đang giữ trả 409 với mã PRICE_CHANGED, OUT_OF_STOCK, PRODUCT_UNAVAILABLE, VOUCHER_UNAVAILABLE hoặc VOUCHER_HELD. Khi có thay đổi, client yêu cầu báo giá mới và xác nhận lại trước khi tạo đơn. Tổng ngoài giới hạn thanh toán trả 422. Đơn lưu snapshot dòng, người nhận, địa chỉ, email, tiền hàng, giảm, phí, tổng, voucher, phương thức và hạn thanh toán. OrderDTO của khách trả số tiền giảm cùng lịch sử công khai và các thao tác còn hợp lệ. Không cho sửa sau khi đặt. UI đọc lại đơn theo chủ sau redirect.
 
+### Hồ sơ, báo giá và xác nhận đơn
+
+- Hai lệnh báo giá và tạo đơn cần header `X-Expected-Customer-Id` là UUID từ `GET /me` của người mở checkout. Thiếu hoặc sai định dạng trả 422. Cookie xác định danh tính, header chỉ để kiểm tra đúng người. Nếu cookie đã chuyển sang khách khác, trả `409 CUSTOMER_CHANGED`. Phiên hết hạn hoặc bị thu hồi trả 401. Đọc lại tài khoản và giỏ trước khi tiếp tục, không tự gửi lại đơn dưới phiên khác.
+- Với địa chỉ đã lưu, giữ nguyên `address_version` từ báo giá. Bản này bao gồm chủ sở hữu, địa chỉ, người nhận, số liên hệ và địa danh đã xác thực. Thiếu phiên bản khi tạo đơn mới hoặc dữ liệu thay đổi sau báo giá trả `409 ADDRESS_CHANGED`. Tải sổ, yêu cầu chọn lại và báo giá mới. Với địa chỉ nhập trực tiếp, gửi cả người nhận và nơi giao, bỏ `address_id` cùng `address_version`.
+- Khi mất phản hồi, gửi lại nguyên nội dung và khóa của lần trước. Nếu đơn đã ghi thành công, API trả đơn đó kể cả khi địa chỉ đã bị xóa. Khi khách xác nhận nội dung mới, dùng khóa mới.
+- Tab **Lịch sử** gọi `GET /api/v1/orders?status_group=history&page=1&page_size=5`. API lọc người mua, ba trạng thái `CANCELLED`, `EXPIRED`, `RETURNED` và từ khóa trước khi đếm và phân trang. Sắp theo `created_at DESC, id DESC`. Giữ nguyên trạng thái mỗi đơn. `COMPLETED` vẫn có tab riêng. Gửi đồng thời `status` và `status_group` hoặc một nhóm lạ trả 422.
+
 ### Quyền và sự kiện đơn hàng
 
 - `POST /orders` yêu cầu email đã xác minh, trả `403 EMAIL_NOT_VERIFIED` khi thiếu. Không gửi `recipient.email`. Máy chủ lưu email hồ sơ, tên và điện thoại người nhận, tên tỉnh và phường từ danh mục hai cấp. Sai số điện thoại, địa chỉ hoặc cặp mã trả 422. Địa chỉ không thuộc khách trả 404. Bỏ `cart_version` khi mua ngay.
 - Customer chỉ xem đơn của mình. Staff thao tác đơn được giao, xem thông tin giao hàng và tiến độ, báo sự cố qua `POST /staff/orders/{id}/issues`. Admin xem thêm email, thanh toán và đối soát. `reason` hiển thị cho khách, `internal_note` chỉ ở DTO nội bộ. Đơn hoàn tất, đã hủy, hết hạn hoặc đã nhận lại hàng khóa phân công.
 - COD xuất tồn và dùng voucher khi sang SHIPPING. Admin xác nhận thu đủ khi SHIPPING hoặc COMPLETED. Thao tác lặp trả lại cùng khoản thu. Ghi thư COD một lần khi đủ cả hai điều kiện. Không tự ghi thu khi hoàn tất giao hàng.
 - REDELIVER tiếp tục SHIPPING. RETURN khóa bước hoàn tất, chờ kho xác nhận. Biên nhận duy nhất có thể ghi một phần, với 0 ≤ số bán lại ≤ số nhận ≤ số đã giao. Kho chỉ cộng phần đạt kiểm tra. Đơn chuyển RETURNED, giữ lượt voucher đã dùng. Không tự hoàn tiền.
+- Khi nhận `checkout_url`, Storefront xác minh đích Stripe và đọc lại trạng thái đơn. Chỉ chuyển hướng nếu đơn vẫn được phép thanh toán và khách còn ở màn hình đã yêu cầu. Nếu đường dẫn đổi trước khi React đóng màn hình, bỏ qua cả liên kết lẫn lỗi đến muộn. Rời trang không hủy đơn.
 - Stripe phải đối soát trước khi nhả hàng. Lưu ý [giới hạn của Payment Function và hợp đồng hoàn tiền](integration-design.md#bin03-stripe).
 
 ## 5. Chatbot/report
 
 | Method + path | Quyền | Input/Output |
 |---|---|---|
-| POST /chat | Public/Customer | {session_id?,message,request_id} → ChatResponse |
+| POST /chat | Public/Customer | {session_id?,message,request_id?} → ChatResponse |
+| POST /chat/guest | Public | Cấp cookie HttpOnly trước lần gửi đầu để thử lại với cùng request_id |
 | GET /chat/sessions/{id} | Owner/guest | Hội thoại USER |
 | DELETE /chat/sessions/{id} | Owner/guest | Archive |
 | POST /admin/chat | Admin | Cùng schema, scope ADMIN |
@@ -245,7 +254,9 @@ Báo giá không giữ tồn hoặc voucher. Khi tạo đơn, FastAPI tính lạ
 | GET /admin/reports/summary | Admin | Tổng quan, đơn theo trạng thái, thu theo kỳ và phương thức, sản phẩm bán chạy, hiệu quả voucher và kết quả xử lý đơn của nhân viên |
 | GET /admin/reports/export | Admin | CSV UTF-8 có BOM, dùng cùng bộ lọc và DTO tổng hợp như màn hình |
 
-ChatResponse = {session_id,reply,products[],stats?,sources[],queried_at,warning?}; thẻ/bảng do backend dựng; không nhận role, tool hoặc raw SQL từ client. Session guest cookie riêng; API không tự chuyển scope.
+`ChatResponse` gồm `session_id`, `reply`, `products`, `stats`, `sources`, `queried_at` và `destination`. Backend dựng thẻ từ danh mục công khai, tồn kho và điều kiện voucher. Admin dùng dịch vụ báo cáo nội bộ. Cookie khách vãng lai độc lập với tài khoản.
+
+Web tạo một `request_id` cho mỗi lượt gửi và dùng lại chính mã đó khi thử lại. Cùng mã, cùng phiên và cùng nội dung trả câu trả lời đã lưu. Nội dung khác trả 409. Phiên sai chủ, sai kênh, hết hạn hoặc đã lưu trữ trả 404. Lượt mới vượt 10 lượt/phút trong cùng phiên trả 429. Xem [thứ tự kiểm tra trước khi gọi Ollama](chatbot-design.md#1-thành-phần-và-luồng).
 
 ### Quy ước báo cáo
 
@@ -265,10 +276,32 @@ ChatResponse = {session_id,reply,products[],stats?,sources[],queried_at,warning?
 | POST /v1/checkout/sessions | Backend → Checkout Function | CreateCheckout v1 |
 | POST /v1/checkout/session-status | Backend → Checkout Function | InspectCheckout v1 |
 | POST /v1/checkout/session-expire | Backend → Checkout Function | ExpireCheckout v1 |
+| POST /v1/checkout/refunds | Backend → Checkout Function | [RefundPayment v1](../../contracts/commands/refund-payment.v1.schema.json), hoàn toàn phần Stripe TEST hoặc tra cứu |
 | POST /v1/send-mail | Worker → Mail Function | SendMail v1 |
 
-Authenticated internal route ACK sau khi lưu event bền vững; worker đối soát và commit nghiệp vụ. Payload version và các trường cụ thể tại [integration-design.md](integration-design.md). Public POST Stripe webhook đặt riêng tại Webhook Function.
+Webhook Function nhận callback công khai của Stripe và gọi API nội bộ bằng danh tính dịch vụ. FastAPI lưu sự kiện và áp dụng kết quả trong cùng giao dịch trước khi xác nhận. Worker đối soát các lần thanh toán cần kiểm tra lại theo [quy tắc tích hợp](integration-design.md).
 
 ## 7. Contract checks
 
 Backend export contracts/openapi/openapi.json. Frontend generate client; CI kiểm tra drift. Function schema ở contracts/commands và contracts/events; producer/consumer test cùng fixture, thay đổi tương thích trước deploy. DTO chi tiết và OpenAPI chính xác sinh khi implementation; bản này chưa là file OpenAPI thực thi.
+
+## 8. Tư vấn trực tiếp
+
+Khách tạo cuộc bằng `POST /api/v1/support/conversations`. Trường `chat_session_id` tùy chọn liên kết phiên AI của đúng chủ, không chuyển nội dung AI sang cho nhân viên. Khách vãng lai dùng cookie HttpOnly riêng. Đường dẫn chi tiết dùng UUID `{key}`, giao diện hiển thị mã TV.
+
+| API danh sách | Phạm vi |
+|---|---|
+| `GET /api/v1/support/conversations` | Tài khoản khách hiện tại hoặc cookie tư vấn của khách vãng lai |
+| `GET /api/v1/staff/support/conversations` | Hàng chờ chung và cuộc Staff đang phụ trách |
+| `GET /api/v1/admin/support/conversations` | Tất cả các cuộc tư vấn, bao gồm cuộc đã đóng |
+
+Cả ba API nhận `status` tùy chọn (`WAITING`, `ACTIVE`, `CLOSED`). Truy vấn `?status=WAITING&page=1&page_size=10` trả đối tượng gồm `items`, `page`, `page_size`, `total` và `unread_total`. Các quy tắc áp dụng cho cả ba vai trò.
+
+- Chỉ cần gửi `page` hoặc `page_size` để bật phân trang. Mặc định trang 1, 20 dòng. Trang phải dương, kích thước 1–100. Sai tham số trả 422. Trang vượt cuối có `items: []` và giữ nguyên tổng.
+- Hai tổng chỉ bao gồm các cuộc mà người gọi nhìn thấy sau khi lọc trạng thái. `unread_total` tính trên mọi trang. Với khách và Staff, chỉ đếm tin chưa đọc từ phía bên kia. Admin giám sát tổng số tin chưa được bên nhận đọc, không đánh dấu đã đọc thay họ.
+- Lọc `WAITING` ưu tiên cuộc vào hàng chờ trước. Các bộ lọc còn lại ưu tiên hoạt động gần nhất, dùng thời điểm vào hàng chờ nếu chưa có tin. Khi trùng thời điểm, sắp theo UUID tăng dần. Vị trí có thể thay đổi khi có tin mới. Web tra lại `GET /{key}` nếu cuộc đang mở chuyển sang trang khác và dừng hiển thị khi mất quyền.
+- Để tương thích trong lúc nâng cấp, bỏ cả hai tham số vẫn nhận mảng tối đa 100 cuộc theo thời gian vào hàng chờ giảm dần. Web mới đọc được cả hai dạng phản hồi.
+
+Staff nhận việc qua `POST /{key}/accept`. Admin phân công qua `PATCH /{key}/assignment` kèm `staff_id` và `reason`. Cả hai gửi `version` hiện tại, xung đột trả 409. Khi thao tác thành công trong Hàng chờ, web chuyển sang Đang tư vấn và mở đúng cuộc vừa nhận hoặc phân công.
+
+`GET /{key}/messages?after=...` trả tối đa 50 tin theo ID tăng dần. Mỗi lần đọc kiểm tra lại quyền. Admin chỉ giám sát và có nhật ký. Khách và Staff gửi bằng POST với `idempotency_key` UUID, đánh dấu đã đọc bằng `PATCH /{key}/read` đến ID `through` và kết thúc bằng `POST /{key}/close` kèm `version`. Thay người hoặc khóa nhân viên giữ lịch sử và thu hồi quyền của người cũ.

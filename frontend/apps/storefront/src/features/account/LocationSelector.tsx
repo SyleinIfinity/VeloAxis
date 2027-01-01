@@ -29,42 +29,85 @@ function SearchSelect({
 }) {
   const id = useId();
   const [search, setSearch] = useState("");
-  const filtered = options.filter(
-    (o) =>
-      o.code === value ||
-      locationSearchKey(o.name).includes(locationSearchKey(search)),
+  const [open, setOpen] = useState(false);
+  const [index, highlight] = useState(-1);
+  const filtered = options.filter((o) =>
+    locationSearchKey(o.name).includes(locationSearchKey(search.trim())),
   );
+  function choose(option: (typeof options)[number]) {
+    if (!option) return;
+    onChange(option.code);
+    setSearch("");
+    setOpen(false);
+    highlight(-1);
+  }
   return (
     <div className="location-select">
-      <label htmlFor={`${id}-search`}>Tìm {label.toLowerCase()}</label>
-      <input
-        id={`${id}-search`}
-        type="search"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        disabled={disabled}
-        placeholder="Nhập tên có hoặc không dấu"
-      />
       <label htmlFor={id}>{label}</label>
-      <select
+      <input
         id={id}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={id + "-list"}
+        aria-autocomplete="list"
+        aria-activedescendant={
+          open && index >= 0 ? id + "-" + index : undefined
+        }
         required
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setSearch("");
-        }}
+        autoComplete="off"
         disabled={disabled}
-      >
-        <option value="">Chọn {label.toLowerCase()}</option>
-        {filtered.map((o) => (
-          <option key={o.code} value={o.code}>
-            {o.name}
-          </option>
+        placeholder="Gõ để tìm và chọn"
+        value={options.find((o) => o.code === value)?.name ?? search}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onChange={(e) => {
+          onChange("");
+          setSearch(e.target.value);
+          highlight(-1);
+          setOpen(true);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && open) {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          }
+          if (e.key === "Enter" && open) {
+            e.preventDefault();
+            choose(filtered[Math.max(index, 0)]);
+          }
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+            e.preventDefault();
+            setOpen(true);
+            const next =
+              e.key === "ArrowDown"
+                ? Math.min(index + 1, filtered.length - 1)
+                : Math.max(0, index - 1);
+            highlight(next);
+            document
+              .getElementById(id + "-" + next)
+              ?.scrollIntoView({ block: "nearest" });
+          }
+        }}
+      />
+      <div role="listbox" hidden={!open} id={id + "-list"} aria-label={"Kết quả "+label}>
+        {filtered.map((option, i) => (
+          <div
+            role="option"
+            id={id + "-" + i}
+            key={option.code}
+            aria-selected={index === i || value === option.code}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => choose(option)}
+          >
+            {option.name}
+          </div>
         ))}
-      </select>
-      {filtered.length === 0 && !disabled && (
-        <small>Không tìm thấy kết quả.</small>
+      </div>
+      {open && !filtered.length && <small>Không tìm thấy kết quả.</small>}
+      {!open && search && !value && (
+        <small role="alert">Hãy chọn một kết quả trong danh sách.</small>
       )}
     </div>
   );

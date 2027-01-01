@@ -1,5 +1,9 @@
 export type Kind = "BIKE" | "ACCESSORY";
 export interface Variant {
+  sku?: string;
+  options?: Record<string, string>;
+  specs?: Record<string, string>;
+  releases?: string[];
   id: string;
   color: string;
   size: string;
@@ -10,6 +14,9 @@ export interface Variant {
   images?: string[];
 }
 export interface Product {
+  productCode?: string;
+  matchedIds?: string[];
+  hasVoucher?: boolean;
   id: string;
   slug: string;
   name: string;
@@ -50,7 +57,9 @@ export function parseFilter(params: URLSearchParams): CatalogFilter {
     brand: params.get("brand_id") ?? "",
     min: positiveInteger(params.get("price_min")),
     max: positiveInteger(params.get("price_max")),
-    sale: params.get("has_voucher") === "true" || params.get("sale_only") === "true",
+    sale:
+      params.get("has_voucher") === "true" ||
+      params.get("sale_only") === "true",
     color: params.get("color") || undefined,
     size: params.get("size") || undefined,
     releaseId: params.get("release_id") || undefined,
@@ -75,6 +84,9 @@ export function matchingVariants(product: Product, filter: CatalogFilter) {
       (filter.min === undefined || v.price >= filter.min) &&
       (filter.max === undefined || v.price <= filter.max) &&
       (!filter.sale || v.price < v.listPrice) &&
+      (!filter.color || v.color.toLowerCase() === filter.color.toLowerCase()) &&
+      (!filter.size || v.size.toLowerCase() === filter.size.toLowerCase()) &&
+      (!filter.releaseId || v.releases?.includes(filter.releaseId)) &&
       (!filter.stock || v.inStock),
   );
 }
@@ -92,9 +104,22 @@ export function queryProducts(products: Product[], filter: CatalogFilter) {
         (!filter.kind || p.kind === filter.kind) &&
         (!filter.category || p.category === filter.category) &&
         (!filter.brand || p.brand === filter.brand) &&
-        normalize(p.name).includes(normalize(filter.q)),
+        [
+          p.name,
+          p.productCode ?? "",
+          ...p.variants.map((v) => v.sku ?? v.id),
+        ].some((text) => normalize(text).includes(normalize(filter.q))),
     )
-    .map((p) => ({ ...p, variants: matchingVariants(p, filter) }))
+    .map((p) => ({
+      ...p,
+      variants: matchingVariants(p, filter).filter(
+        (v) =>
+          !filter.q ||
+          normalize(p.name).includes(normalize(filter.q)) ||
+          normalize(p.productCode ?? "").includes(normalize(filter.q)) ||
+          normalize(v.sku ?? v.id).includes(normalize(filter.q)),
+      ),
+    }))
     .filter((p) => p.variants.length);
   const minPrice = (p: Product) => Math.min(...p.variants.map((v) => v.price));
   if (filter.sort === "name")

@@ -2,20 +2,22 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type Owner } from "../api/repository";
 import { cancelAccountOrder, resumeAccountPayment } from "../api/accountApi";
+import { refreshWallet } from "../../vouchers/api";
 import { canResumePayment, paymentView, type Order } from "@veloaxis/domain/order-model";
 import { cancelPendingMessage, OrderTime } from "./OrderInfo";
-import { detailKey, listKey } from "../api/queries";
+import { detailKey, listKey, useScreenSignal } from "../api/queries";
 import { Reorder } from "./Reorder";
 
 export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
   const client = useQueryClient();
+  const screenSignal = useScreenSignal();
   const dialog = useRef<HTMLDialogElement>(null);
   const sending = useRef(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
   const canPay = canResumePayment(order);
-  const canCancel = order.cancel_eligible && !order.cancel_pending;
   const view = paymentView(order);
+  const canCancel = order.cancel_eligible && !order.cancel_pending && view !== "review";
   const reviewing = view === "review";
   const canCheck =
     order.payment_method !== "cod" &&
@@ -30,7 +32,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
     const key = detailKey(owner, order.id);
     try {
       if (action === "pay") {
-        await resumeAccountPayment(order.id);
+        await resumeAccountPayment(order.id, screenSignal());
       } else {
         const updated = await cancelAccountOrder(order.id);
         // Chỉ cập nhật cache còn tồn tại, tránh khôi phục dữ liệu sau đăng xuất.
@@ -39,6 +41,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
           updated,
         );
         await client.invalidateQueries({ queryKey: listKey(owner) });
+        void refreshWallet(client, owner.id);
         await client.invalidateQueries({ queryKey: key });
       }
     } catch (error) {
@@ -114,7 +117,7 @@ export function OrderActions({ owner, order }: { owner: Owner; order: Order }) {
           )}
         </div>
       )}
-      <Reorder items={order.items} />
+      <Reorder items={order.items} secondary={canPay} />
       {canCancel && (
         <dialog
           ref={dialog}

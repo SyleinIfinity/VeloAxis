@@ -33,3 +33,7 @@ The following files use standalone prompts in place of the generic bicycle promp
 - `bottle.png`: A single translucent BLUE SPORTS WATER BOTTLE with a BLACK push-pull drinking cap. 650ml cycling squeeze bottle standing upright, close product view. No bicycle, wheels, helmet, people or other objects.
 - `r1-closeup.png`: EXTREME CLOSE-UP MACRO PHOTOGRAPH of a BLACK gravel bicycle drivetrain only: chainring, crank arm, chain and metallic rear cassette. The full bicycle must NOT be shown. Crop tightly around these mechanical components; wheels mostly outside the image. Black frame sections, no orange or green.
 - `helmet-closeup.png`: MACRO CLOSE-UP photograph of the INTERIOR of an ORANGE cycling HELMET: black EPS foam, soft gray pads, adjustment dial, chin straps, orange edge. The frame should be filled by this helmet. No bicycle or vehicle.
+
+Card thumbnails use 400 and 800 pixel WebP copies of the local PNGs. Rebuild
+each size with `magick source.png -resize 400x -quality 84 source-400.webp`
+and the corresponding 800 pixel width. Detail pages retain the original PNG.
