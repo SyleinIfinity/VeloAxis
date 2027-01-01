@@ -6,13 +6,13 @@
 
 Staff và Admin đăng nhập tại `/login` của Backoffice bằng tài khoản nội bộ. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận hành · Hệ thống**. Mission 04 bổ sung Khách hàng và giữ các route chức năng hiện tại; gộp Danh mục & Thương hiệu và màn Kho ở Mission 05, tách các màn điều hành ở Mission 06. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
+Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận hành · Hệ thống**. Mission 04 bổ sung Khách hàng. Mission 05 gộp Danh mục & Thương hiệu và mở trang Kho riêng; các màn điều hành sẽ tách ở Mission 06. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
 
 | Đường dẫn giao diện | Mục đích | Yêu cầu |
 |---|---|---|
 | `/admin` | Tổng quan, chọn kỳ và mở đơn hoặc SKU cần xử lý | FR-B03 |
-| `/admin/categories` | Danh mục xe, phụ kiện và ảnh đại diện | FR-C01, C04 |
-| `/admin/brands` | Thương hiệu và logo | FR-C01, C04 |
+| `/admin/catalog?tab=categories` | Cây danh mục xe, phụ kiện và ảnh bìa (redirect từ `/admin/categories`) | FR-C01, C04 |
+| `/admin/catalog?tab=brands` | Thương hiệu và logo (redirect từ `/admin/brands`) | FR-C01, C04 |
 | `/admin/products` | Danh sách mẫu, tìm SKU, chỉnh giá nhanh | FR-C01–05 |
 | `/admin/products/new` | Tạo mẫu và lưu nháp | FR-C01, C05 |
 | `/admin/products/:id` | Sửa mẫu, ảnh, SKU, giá, kho và trạng thái bán | FR-C01–05 |
@@ -25,7 +25,9 @@ Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận h
 | `/staff`, `/staff/orders/:id` | Hàng đợi và chi tiết được giao | FR-A07, FR-O03 |
 | `/staff` → Tra cứu tồn kho | Xem tồn và báo chênh lệch | FR-C03 |
 | `/staff` → Kiểm kê kho | Tìm SKU, nhập số đếm, gửi phiếu, xem quyết định và mã biến động từng dòng | FR-C03 |
-| `/admin/stocktakes` | Mặc định lọc chờ duyệt. Xem toàn bộ, tra theo mã, đối chiếu chênh lệch, xác nhận duyệt hoặc từ chối có lý do | FR-C03 |
+| `/admin/inventory?tab=stock` | Tra tồn, giữ hàng, điều chỉnh theo chênh lệch hoặc số đếm | FR-C03 |
+| `/admin/inventory?tab=stocktakes`, `/admin/inventory/stocktakes/:id` | Xem và duyệt phiếu (redirect từ `/admin/stocktakes`) | FR-C03 |
+| `/admin/inventory?tab=movements` | Tra BDK, PKK, VA, SKU, loại và thời gian | FR-C03 |
 | `/staff/vouchers` | Theo dõi đợt, tạm dừng cấp, xử lý thư lỗi | FR-V03 |
 | `/admin/assistant` | Tra cứu số liệu bằng hội thoại chỉ đọc | FR-B03–04 |
 
@@ -42,7 +44,7 @@ Gộp danh mục và thương hiệu vào `/admin/catalog` với hai tab đồng
 
 ## 3. Sản phẩm và SKU
 
-**Danh sách và chi tiết (Mission 03)** · Cùng trang `/admin/products`, master–detail hai cột trên desktop (danh sách khoảng 320–360px), chuyển giữa danh sách và chi tiết trên màn hình hẹp. Tìm tên/SKU, lọc loại, danh mục, hãng, trạng thái. Mỗi thẻ có ảnh, tên, giá niêm yết hoặc khoảng giá, số SKU, tổng tồn khả dụng và trạng thái bán; hết hàng khác với ẩn/ngừng bán. Chọn một thẻ mở vùng xem chi tiết (ảnh bìa/gallery, thông tin nhận diện, thông số, thẻ SKU–giá–tồn). Link cảnh báo kho vẫn mở đúng SKU.
+**Danh sách và chi tiết (Mission 05)** · Cùng trang `/admin/products`, master–detail hai cột trên desktop (danh sách khoảng 320–360px), chuyển giữa danh sách và chi tiết trên màn hình hẹp. Tìm tên/SKU, lọc loại, danh mục, hãng, trạng thái. Mỗi thẻ có ảnh, tên, giá niêm yết hoặc khoảng giá, số SKU, tổng tồn khả dụng và trạng thái bán; hết hàng khác với ẩn/ngừng bán. Chọn một thẻ mở vùng xem chi tiết (ảnh bìa/gallery, thông tin nhận diện, thông số, thẻ SKU–giá–tồn). Link cảnh báo kho vẫn mở đúng SKU.
 
 **Tạo và sửa** · Nút **Thêm mới** tách Xe đạp và Phụ kiện, không chọn lại loại trong form. Chỉnh sửa tại vùng chi tiết, với **Lưu thay đổi** và **Hủy** quay lại chế độ xem. Các khối liên tục thay cho stepper 5 tab; slug tự sinh từ tên khi tạo, chỉ chỉnh trong Tùy chọn đường dẫn. Không hiện id/slug thô ở danh sách hoặc đầu chi tiết.
 
@@ -58,6 +60,13 @@ Gộp danh mục và thương hiệu vào `/admin/catalog` với hai tab đồng
 **Điều chỉnh kho** · Nhập tăng/giảm, số lượng và lý do. Xem trước tồn thực và khả dụng mới trước khi xác nhận. Khả dụng bằng tồn thực trừ đang giữ. Chặn giảm tồn thực xuống dưới lượng đang giữ.
 
 **Xuất bản** · Bản nháp cho phép thiếu dữ liệu. Khi xuất bản, hiện danh sách trường cần sửa nếu thiếu tên, loại, danh mục, mô tả, ảnh hợp lệ hoặc ít nhất một SKU đang bán có giá và tồn hợp lệ. Mẫu hết hàng vẫn có thể hiển thị. Xác nhận trước khi ẩn hoặc ngừng bán mẫu/SKU. Không xóa vĩnh viễn dữ liệu giao dịch.
+
+### Kết nối live (Mission 05)
+
+- Danh mục hiển thị cây theo loại, loại trừ chính danh mục, hậu duệ và khác loại khi chọn cha. Tạo danh mục trước, rồi tải ảnh với ID đích; tạo hãng phải có logo đã tải, không gửi target khi chưa có hãng. Ảnh thay thế giữ bản cũ nếu upload lỗi. Việc gắn ảnh và thay dữ liệu dùng version; API là nguồn sự thật.
+- Dùng form tạo xe hoặc phụ kiện riêng, nhập thông số theo tên, kiểu và giá trị (đơn vị trong khóa/giá trị theo schema), giữ trường cũ. Sinh tổ hợp màu/cỡ/tùy chọn và bỏ dòng không bán; lưu từng SKU độc lập với kiểm tra giá nguyên VND, mã, mã vạch và tổ hợp. Đổi giá xác nhận SKU và giá cũ/mới; chỉ nhập tồn ban đầu khi tạo.
+- Thư viện upload thật qua `POST /media` bằng multipart với PRODUCT và đúng đích mẫu/SKU. Xem ảnh bằng `GET /media/{id}/raw`, không lưu URL ký. Lưu cả thư viện bằng version và asset ID, mô tả, thứ tự, SKU, một ảnh chính; tệp lỗi có thể thử riêng. Tối đa 50.
+- Kho có ba tab. Dữ liệu tồn và tổng qua `X-Total-Count`, giữ hàng qua reservations, điều chỉnh số đếm qua count-preview với expected_version, lý do, idempotency_key. Phiếu kiểm kê dùng nguyên Stocktakes, Staff lập phiếu, Admin duyệt/từ chối; mở theo URL riêng. Biến động lọc tại API, không suy mã chứng từ từ lý do.
 
 ## 4. Đơn hàng
 

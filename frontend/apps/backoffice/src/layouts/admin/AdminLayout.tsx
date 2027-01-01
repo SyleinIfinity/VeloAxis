@@ -25,12 +25,11 @@ const groups = [
     { to: "/admin/vouchers", label: "Khuyến mãi", icon: "tag" },
   ] },
   { label: "Hàng hóa", items: [
-    { to: "/admin/categories", label: "Danh mục", icon: "layers" },
-    { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
-    { to: "/admin/products", label: "Sản phẩm & Kho", icon: "bike" },
+    { to: "/admin/catalog", label: "Danh mục & thương hiệu", icon: "layers" },
+    { to: "/admin/products", label: "Sản phẩm", icon: "bike" },
   ] },
   { label: "Vận hành", items: [
-    { to: "/admin/stocktakes", label: "Kiểm kê kho", icon: "package" },
+    { to: "/admin/inventory", label: "Kho hàng", icon: "package" },
   ] },
   { label: "Hệ thống", items: [
     { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },
