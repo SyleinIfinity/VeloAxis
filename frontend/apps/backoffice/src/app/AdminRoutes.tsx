@@ -1,3 +1,4 @@
+import {SupportDesk} from "../features/support/SupportDesk";
 import { Route, Routes } from "react-router";
 import { AdminLayout } from "../layouts/admin/AdminLayout";
 import { AdminNotFound } from "../pages/admin/AdminNotFound";
@@ -37,6 +38,7 @@ export default function AdminRoutes() {
         <Route path="vouchers" element={<VouchersPage />} />
         <Route path="staff" element={<StaffPage />} />
         <Route path="assistant" element={<AssistantPage />} />
+        <Route path="support" element={<SupportDesk />} />
         <Route path="*" element={<AdminNotFound />} />
       </Route>
     </Routes>

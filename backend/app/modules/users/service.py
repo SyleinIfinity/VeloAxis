@@ -135,6 +135,27 @@ def build_internal_me(account: InternalAccount) -> InternalMe:
 def update_me(db: Session, customer: Customer, payload: UpdateMeRequest) -> UserMe:
     fields = payload.model_fields_set
     original_email = customer.email
+    if "email" in fields:
+        current = (original_email or "").strip().lower()
+        candidate = (payload.email or "").strip().lower()
+        # Older clients echo the email when editing other profile fields.
+        if current and candidate != current:
+            raise HTTPException(
+                409,
+                {
+                    "code": "EMAIL_READ_ONLY",
+                    "message": "Không thể thay đổi hoặc xóa email đã lưu.",
+                },
+            )
+        if not current and candidate:
+            email = normalize_email(candidate)
+            existing = user_repo.get_customer_by_email(db, email)
+            if existing is not None and existing.id != customer.id:
+                raise HTTPException(
+                    409, "Email đã được sử dụng bởi tài khoản khách hàng khác."
+                )
+            customer.email = email
+            customer.email_verified_at = None
 
     if "full_name" in fields:
         if payload.full_name is None:
@@ -146,24 +167,6 @@ def update_me(db: Session, customer: Customer, payload: UpdateMeRequest) -> User
 
     if "phone" in fields:
         customer.phone = normalize_phone(payload.phone or "") or None
-
-    if "email" in fields:
-        raw_email = (payload.email or "").strip()
-        if not raw_email:
-            customer.email = None
-            customer.email_verified_at = None
-        else:
-            normalized_email = normalize_email(raw_email)
-            current_email = (customer.email or "").strip().lower()
-            if normalized_email != current_email:
-                existing = user_repo.get_customer_by_email(db, normalized_email)
-                if existing is not None and existing.id != customer.id:
-                    raise HTTPException(
-                        status_code=status.HTTP_409_CONFLICT,
-                        detail="Email đã được sử dụng bởi tài khoản khách hàng khác.",
-                    )
-                customer.email = normalized_email
-                customer.email_verified_at = None
 
     customer.version += 1
     customer.updated_at = datetime.now(UTC)

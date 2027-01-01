@@ -23,12 +23,18 @@ from app.modules.orders.models import (
     OrderStatusHistory,
 )
 from app.modules.orders.schemas import CheckoutSessionResponse
+from app.modules.payments.attempts import (
+    OPEN,
+    blocks_another_attempt,
+    lock_attempts,
+    needs_review,
+)
 from app.modules.payments.models import ASYNC_PAYMENT_FAILED, Payment, PaymentEvent
 from app.modules.payments.schemas import PaymentWebhookEventRequest
 from app.modules.users.models import Customer, InternalAccount
 from app.modules.vouchers import service as voucher_service
 
-OPEN = ("CREATING", "PENDING", "PROCESSING", "REVIEW_REQUIRED")
+OTHER_PAYMENT_UNRESOLVED = "OTHER_PAYMENT_UNRESOLVED"
 UNVERIFIED_ASYNC_FAILURE = "ASYNC_FAILURE_UNVERIFIED"
 PAID_AFTER_ASYNC_FAILURE = "PAID_AFTER_ASYNC_FAILURE"
 
@@ -87,17 +93,80 @@ def _resume(
         _check_session(info, settings, oid, pid, expected, sid)
     except RuntimeError as exc:
         raise HTTPException(503, "Chưa xác nhận được phiên Stripe.") from exc
-    current = db.get(Payment, pid, populate_existing=True)
-    if not current or current.status != "PENDING" or info.get("status") != "open":
+    return _finish_checkout(db, settings, oid, pid, info)
+
+
+def _finish_checkout(
+    db: Session, settings: Settings, oid: UUID, pid: UUID, info: dict[str, Any]
+) -> CheckoutSessionResponse:
+    # Another attempt may have settled or entered review during creation or resume.
+    order = db.get(Order, oid, with_for_update=True, populate_existing=True)
+    attempts = lock_attempts(db, oid)
+    current = next((p for p in attempts if p.id == pid), None)
+    if not order or not current:
+        raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
+    if (current.session_id and current.session_id != info["session_id"]) or (
+        current.intent_id
+        and info.get("intent_id")
+        and current.intent_id != info["intent_id"]
+    ):
+        raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
+    if info.get("status") != "open" or info.get("payment_status") != "unpaid":
         raise HTTPException(409, "Phiên đã đóng hoặc đang chờ đối soát.")
-    return CheckoutSessionResponse(
+
+    # Keep the provider reference even when the link must be withheld. A webhook
+    # can beat the create response, so never regress an already advanced attempt.
+    current.session_id = info["session_id"]
+    current.intent_id = current.intent_id or info.get("intent_id")
+    if info.get("expires_at"):
+        try:
+            expiry = datetime.fromisoformat(str(info["expires_at"]))
+            if expiry.tzinfo is None:
+                raise ValueError
+        except ValueError as exc:
+            raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED") from exc
+        current.provider_expires_at = expiry
+    now = datetime.now(UTC)
+    if current.status == "CREATING":
+        current.status = "PENDING"
+        current.updated_at = now
+    expires = current.provider_expires_at or current.requested_expires_at
+    allowed = (
+        order.status == "PENDING_PAYMENT"
+        and order.payment_method == "STRIPE"
+        and not order.settled_payment_id
+        and not order.paid_at
+        and order.payment_deadline > now
+        and expires > now
+        and current.status == "PENDING"
+        and not needs_review(current)
+        and not current.paid_at
+        and not current.paid_amount
+        and not blocks_another_attempt(attempts, pid)
+    )
+    if not allowed:
+        close_open = current.status == "PENDING" and not current.paid_at
+        db.commit()
+        if close_open:
+            # Release all DB locks. A racing payment is handled by the same
+            # evidence checks as a webhook. A timeout leaves the hold in place.
+            try:
+                reconcile_payment(
+                    db, settings=settings, admin=None, payment_id=pid, expire=True
+                )
+            except HTTPException:
+                db.rollback()
+        raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED")
+    response = CheckoutSessionResponse(
         payment_id=pid,
         transaction_code=current.transaction_code,
         status="PENDING",
         checkout_url=info["checkout_url"],
-        session_id=sid,
-        expires_at=current.provider_expires_at or current.requested_expires_at,
+        session_id=current.session_id,
+        expires_at=expires,
     )
+    db.commit()
+    return response
 
 
 def start_order_checkout(
@@ -112,6 +181,7 @@ def start_order_checkout(
         select(Order)
         .where(Order.id == order_id, Order.customer_id == customer.id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if order is None:
         raise HTTPException(404, "Không tìm thấy đơn hàng.")
@@ -124,19 +194,13 @@ def start_order_checkout(
         raise HTTPException(409, "Đơn hàng đã quá hạn thanh toán.")
 
     # A lost redirect must not create a second Checkout session.
-    active = db.scalar(
-        select(Payment).where(Payment.order_id == order.id, Payment.status.in_(OPEN))
-    )
-    if db.scalar(
-        select(Payment.id)
-        .where(
-            Payment.order_id == order_id,
-            (Payment.paid_at.is_not(None))
-            | (Payment.paid_amount > 0)
-            | Payment.review_required
-            | Payment.unresolved_failure,
-        )
-        .limit(1)
+    attempts = lock_attempts(db, order_id)
+    active = next((p for p in attempts if p.status in OPEN), None)
+    if (
+        order.settled_payment_id
+        or order.paid_at
+        or blocks_another_attempt(attempts, active.id if active else None)
+        or (active and (needs_review(active) or active.paid_at or active.paid_amount))
     ):
         raise HTTPException(409, "PAYMENT_REVIEW_REQUIRED")
     if active and active.status == "PENDING" and active.session_id:
@@ -203,7 +267,6 @@ def start_order_checkout(
 
     # Commit CREATING before external network call to avoid holding DB row locks over HTTP
     payment_id = payment.id
-    tx_code = payment.transaction_code
     total_amount = order.total_amount
     db.commit()
 
@@ -218,7 +281,7 @@ def start_order_checkout(
             expires_at=requested_expires,
         )
         _check_session(res, settings, order_id, payment_id, total_amount)
-        if res.get("status") != "open":
+        if res.get("status") != "open" or res.get("payment_status") != "unpaid":
             raise StripeUncertainError("Session not open")
     except StripeUncertainError as exc:
         p_row = db.scalar(
@@ -255,39 +318,7 @@ def start_order_checkout(
         _flag_unknown(db, payment_id)
         raise HTTPException(503, "PAYMENT_REVIEW_REQUIRED") from exc
 
-    # Re-lock payment before transitioning CREATING -> PENDING so an early webhook is never overwritten
-    p_row = db.scalar(
-        select(Payment)
-        .where(Payment.id == payment_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    assert p_row is not None
-    if p_row.session_id and p_row.session_id != res["session_id"]:
-        raise HTTPException(409, "SESSION_MISMATCH")
-    if not p_row.session_id and res.get("session_id"):
-        p_row.session_id = str(res["session_id"])
-    if not p_row.intent_id and res.get("intent_id"):
-        p_row.intent_id = str(res["intent_id"])
-    if res.get("expires_at") and p_row.provider_expires_at is None:
-        try:
-            p_row.provider_expires_at = datetime.fromisoformat(
-                str(res["expires_at"]).replace("Z", "+00:00")
-            )
-        except ValueError:
-            pass
-    if p_row.status == "CREATING":
-        p_row.status = "PENDING"
-    p_row.updated_at = datetime.now(UTC)
-    db.commit()
-    return CheckoutSessionResponse(
-        payment_id=payment_id,
-        transaction_code=tx_code,
-        status=p_row.status,  # type: ignore[arg-type]
-        checkout_url=res.get("checkout_url") if p_row.status == "PENDING" else None,
-        session_id=p_row.session_id,
-        expires_at=p_row.provider_expires_at or p_row.requested_expires_at,
-    )
+    return _finish_checkout(db, settings, order_id, payment_id, res)
 
 
 def _reconciliation_id(payment_id: UUID, state: str, paid: str) -> str:
@@ -406,12 +437,8 @@ def apply_verified_payment_event(
         .execution_options(populate_existing=True)
     )
     assert order is not None
-    payment = db.scalar(
-        select(Payment)
-        .where(Payment.id == payment_lookup.id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
+    attempts = lock_attempts(db, order.id)
+    payment = next((p for p in attempts if p.id == payment_lookup.id), None)
     assert payment is not None
 
     db.add(ev)
@@ -466,6 +493,14 @@ def apply_verified_payment_event(
     if payment.review_reason == PAID_AFTER_ASYNC_FAILURE:
         ev.status = "REVIEW_REQUIRED"
         ev.error_code = ev.error_code or PAID_AFTER_ASYNC_FAILURE
+    elif payment.review_reason == OTHER_PAYMENT_UNRESOLVED and (
+        ev.status == "REVIEW_REQUIRED"
+        or not success
+        or payload.payment_status != "paid"
+    ):
+        # A stale failure or expiry cannot erase the second receipt.
+        ev.status = "REVIEW_REQUIRED"
+        ev.error_code = ev.error_code or OTHER_PAYMENT_UNRESOLVED
     elif ev.status == "REVIEW_REQUIRED":
         if same_scope and payment.status in OPEN and (not mismatch or async_failed):
             payment.review_required = True
@@ -491,6 +526,23 @@ def apply_verified_payment_event(
         if success and payload.payment_status == "paid":
             payment.review_required = True
             payment.review_reason = ev.error_code
+    elif (
+        success
+        and payload.payment_status == "paid"
+        and blocks_another_attempt(attempts, payment.id)
+    ):
+        # Record the actual receipt, but leave the order, stock, voucher, mail
+        # and recognized revenue untouched until the other evidence is resolved.
+        ev.status = "REVIEW_REQUIRED"
+        ev.error_code = OTHER_PAYMENT_UNRESOLVED
+        payment.status = "REVIEW_REQUIRED"
+        payment.review_required = True
+        payment.review_reason = OTHER_PAYMENT_UNRESOLVED
+        payment.session_id = payload.session_id
+        payment.intent_id = payload.intent_id or payment.intent_id
+        payment.paid_at = payment.paid_at or payload.event_created_at
+        payment.paid_amount = payload.amount_total
+        payment.updated_at = now
     elif closed_unpaid:
         payment.status = "FAILED" if async_failed else "EXPIRED"
         payment.session_id = payload.session_id
@@ -514,7 +566,7 @@ def apply_verified_payment_event(
         payment.session_id = payload.session_id
         payment.intent_id = payload.intent_id or payment.intent_id
         payment.paid_amount = paid_amt
-        payment.paid_at = payload.event_created_at
+        payment.paid_at = payment.paid_at or payload.event_created_at
         payment.status = "SUCCEEDED"
         payment.review_required = False
         payment.review_reason = None
@@ -625,6 +677,7 @@ def _flag_unknown(db: Session, payment_id: UUID) -> None:
         if payment.review_reason not in (
             UNVERIFIED_ASYNC_FAILURE,
             PAID_AFTER_ASYNC_FAILURE,
+            OTHER_PAYMENT_UNRESOLVED,
         ):
             payment.review_reason = "PROVIDER_OUTCOME_UNCERTAIN"
         payment.updated_at = datetime.now(UTC)
@@ -675,6 +728,7 @@ def reconcile_payment(
     ):
         raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
     oid, amount = payment.order_id, payment.expected_amount
+    retry_held_receipt = payment.review_reason == OTHER_PAYMENT_UNRESOLVED
     sid = payment.session_id or session_id
     intent = payment.intent_id or intent_id
     actor_id = admin.id if admin else None
@@ -726,10 +780,15 @@ def reconcile_payment(
         _flag_unknown(db, payment_id)
         raise HTTPException(503, "PAYMENT_REVIEW_REQUIRED") from exc
     event_id = _reconciliation_id(payment_id, state, paid)
-    if paid == "paid":
+    if retry_held_receipt and paid == "paid":
+        # Preserve the original held evidence; fresh proof after the hold is
+        # lifted has its own deterministic event id for exactly one settlement.
+        event_id += ":after-review"
+    if state != "open":
         _lock_event(db, event_id)
     order = db.get(Order, oid, with_for_update=True, populate_existing=True)
-    payment = db.get(Payment, payment_id, with_for_update=True, populate_existing=True)
+    attempts = lock_attempts(db, oid)
+    payment = next((p for p in attempts if p.id == payment_id), None)
     if (
         not order
         or not payment
@@ -738,6 +797,9 @@ def reconcile_payment(
     ):
         raise HTTPException(409, "PAYMENT_REFERENCE_MISMATCH")
     already_disputed = payment.review_reason == PAID_AFTER_ASYNC_FAILURE
+    held_receipt = payment.review_reason == OTHER_PAYMENT_UNRESOLVED and (
+        paid != "paid" or blocks_another_attempt(attempts, payment_id)
+    )
     disputed = already_disputed or (
         paid == "paid"
         and payment.status == "FAILED"
@@ -746,16 +808,22 @@ def reconcile_payment(
     if disputed:
         # A retry may already occupy the unique active slot. The review flag
         # blocks the order even while the earlier attempt must remain FAILED.
-        if payment.status == "FAILED" and not db.scalar(
-            select(Payment.id).where(Payment.order_id == oid, Payment.status.in_(OPEN))
-        ):
+        if payment.status == "FAILED" and not any(p.status in OPEN for p in attempts):
             payment.status = "REVIEW_REQUIRED"
         payment.review_required = True
         payment.review_reason = PAID_AFTER_ASYNC_FAILURE
         payment.updated_at = datetime.now(UTC)
-    elif payment.unresolved_failure and order.status == "PENDING_PAYMENT":
+    elif held_receipt:
+        # A held receipt may need multiple checks. Move it behind other due
+        # attempts so it cannot monopolize the worker's limited batch.
+        payment.updated_at = datetime.now(UTC)
+    elif (
+        payment.unresolved_failure
+        and order.status == "PENDING_PAYMENT"
+        and not any(p.status in OPEN for p in attempts)
+    ):
         payment.status = "REVIEW_REQUIRED"
-    if payment.status in OPEN and not disputed:
+    if payment.status in OPEN and not disputed and not held_receipt:
         payment.session_id = sid
         payment.intent_id = info.get("intent_id") or payment.intent_id
         payment.updated_at = datetime.now(UTC)
@@ -777,22 +845,21 @@ def reconcile_payment(
             entity_type="PAYMENT",
             entity_id=str(payment_id),
             changes={"status": state, "payment_status": paid},
-            reason=payment.review_reason if disputed else None,
+            reason=payment.review_reason if disputed or held_receipt else None,
         )
     if (
         already_disputed
+        or held_receipt
         or state == "open"
         or (payment.status not in OPEN and not disputed)
     ):
-        status = "REVIEW_REQUIRED" if disputed else payment.status
+        status = "REVIEW_REQUIRED" if disputed or held_receipt else payment.status
         db.commit()
         return {"payment_id": str(payment_id), "status": status}
-    if disputed:
-        # The event lock is already held. Persist the hold and evidence atomically.
-        db.flush()
-    else:
-        db.commit()
-    return apply_verified_payment_event(
+    # Event -> order -> attempts remain locked until the evidence and the
+    # resulting decision are durable. No provider call occurs inside this block.
+    db.flush()
+    result = apply_verified_payment_event(
         db,
         settings=settings,
         payload=PaymentWebhookEventRequest(
@@ -816,3 +883,7 @@ def reconcile_payment(
             payment_status=paid,
         ),
     )
+    if result["status"] == "DUPLICATE_IGNORED":
+        # The duplicate path skips the event write. Still persist the audit entry.
+        db.commit()
+    return result

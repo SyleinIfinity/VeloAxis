@@ -25,6 +25,7 @@ from app.modules.staff.schemas import (
     StaffPageDTO,
     UpdateStaffStatusRequest,
 )
+from app.modules.support.service import requeue
 from app.modules.users import repository as user_repo
 from app.modules.users import service as users_service
 from app.modules.users.models import InternalAccount, StaffInvitation
@@ -318,6 +319,7 @@ def update_staff_status(
 
     if payload.status in {"SUSPENDED", "REVOKED"}:
         auth_repo.revoke_internal_sessions(db, staff.id)
+        requeue(db, staff.id, payload.reason)
         auth_repo.revoke_internal_challenges(db, staff.id)
         db.execute(
             update(StaffInvitation)

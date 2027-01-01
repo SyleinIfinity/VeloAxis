@@ -24,6 +24,8 @@ export interface CartLine {
   selected?: boolean;
 }
 export interface OrderLine extends CartLine {
+  /** Chỉ có ở báo giá. */
+  in_stock?: boolean;
   sku: string;
   product_name: string;
   product_slug: string;
@@ -48,6 +50,7 @@ export interface ShippingAddress {
   note?: string;
 }
 export interface Quote {
+  address_version?: string;
   items: OrderLine[];
   eligible_subtotal?: number;
   subtotal: number;
@@ -90,7 +93,17 @@ export function canResumePayment(order: Order) {
     Date.parse(order.payment_deadline) > Date.now()
   );
 }
+/** Nguồn địa chỉ giao: bản ghi đã lưu dùng nguyên vẹn, hoặc địa chỉ nhập riêng. */
+export interface Destination {
+  address_id?: string;
+  shipping_address?: ShippingAddress;
+}
 export interface CreateOrderInput {
+  /** Có giá trị thì máy chủ lấy người nhận và nơi giao từ sổ địa chỉ. */
+  address_id?: string;
+  address_version?: string;
+  /** Chỉ gửi khi đặt từ giỏ máy chủ. */
+  cart_version?: number;
   items: (CartLine & { expected_unit_price: number })[];
   recipient: Recipient;
   shipping_address: ShippingAddress;
@@ -117,12 +130,18 @@ export type OrderErrorCode =
   | "IDEMPOTENCY_CONFLICT"
   | "NOT_FOUND"
   | "NOT_ELIGIBLE"
+  | "CART_CHANGED"
+  | "CUSTOMER_CHANGED"
+  | "ADDRESS_CHANGED"
+  | "ADDRESS_INVALID"
   | "REDIRECT_FAILED";
 
 export class OrderError extends Error {
   constructor(
     readonly code: OrderErrorCode,
     readonly quote?: Quote,
+    /** Lỗi 422 theo trường của biểu mẫu. */
+    readonly fields?: { full_name?: string; phone?: string },
   ) {
     super(code);
   }

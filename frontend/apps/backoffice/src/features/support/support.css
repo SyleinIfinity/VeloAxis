@@ -1,0 +1,68 @@
+:is(.admin-support, .staff-support) {
+  background: white;
+  color: #172033;
+  padding: 16px;
+  border: 1px solid #d5dde7;
+  border-radius: 14px;
+  min-width: 0;
+}
+:is(.admin-support, .staff-support) :is(button, input, select) {
+  max-width: 100%;
+  border: 1px solid #a1afbf;
+  padding: 10px 12px;
+  border-radius: 8px;
+  min-height: 44px;
+  margin: 4px 0;
+}
+:is(.admin-support, .staff-support) form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+:is(.admin-support, .staff-support) input {
+  flex: 1;
+  min-width: 120px;
+}
+.admin-support button[aria-pressed="true"] {
+  background: #172033;
+  color: white;
+}
+.staff-support button[aria-pressed="true"] {
+  background: #9a3412;
+  color: white;
+}
+.support-thread {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  overflow-wrap: anywhere;
+}
+.support-thread [role="log"] {
+  height: 40dvh;
+  overflow: auto;
+  padding: 12px;
+  background: #f4f7fa;
+}
+:is(.admin-support, .staff-support) .support-count {
+  color: #475569;
+  margin: 10px 0;
+}
+:is(.admin-support, .staff-support) .support-list {
+  display: grid;
+  gap: 0 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+:is(.admin-support, .staff-support) .support-list button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+:is(.admin-support, .staff-support) .support-pages {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}

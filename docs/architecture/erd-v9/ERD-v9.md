@@ -217,7 +217,7 @@ C05 định dạng ID số 125 thành BDK-000125 khi hiển thị. Các mã khá
 | Thu hồi nhân viên khi cả hai phiên đang mở | G04 mất hiệu lực, A03 vẫn mua hàng được, lịch sử giữ nguyên | A03, G04, C07, F05 |
 | Khách hủy đơn của người khác hoặc áp voucher sai chủ | API từ chối, FK ghép ngăn lưu sai chủ | C06 F3, E05 F1 và F2 |
 | Khách và nhân viên trùng Gmail cùng yêu cầu đặt lại mật khẩu | Mỗi mã chỉ dùng một lần cho đúng nhóm và đúng tài khoản | A04, G05, D03 |
-| Tạo tài khoản rồi đổi email hợp lệ | Giữ mã tra cứu ban đầu | A01, G02 |
+| Tài khoản khách thiếu email bổ sung lần đầu rồi thử đổi email | Giữ mã tra cứu ban đầu, từ chối đổi hoặc xóa email đã lưu | A01 |
 | Đổi slug sản phẩm hoặc thêm biến thể | Mã mẫu giữ nguyên. Tra SKU hoặc mã vạch ra đúng phiên bản | B03, B04 |
 | Hai SKU chưa có mã vạch hoặc trùng một mã đã cấp | Nhiều NULL hợp lệ, từ chối mã thực bị trùng | B04 U4 |
 | Tạo đợt nháp rồi phát hành công khai hoặc tặng riêng | Luôn có mã đợt. Mã quảng bá chỉ dành cho PUBLIC, mỗi lượt có mã ví riêng | E01, E02, E04 |

@@ -109,6 +109,15 @@ Trước demo, kiểm tra YC01–YC07, các ca AT, tài khoản OAuth thử, Str
 - Đối chiếu [hợp đồng tích hợp](../architecture/integration-design.md) và revision đang nhận traffic. Triển khai hỗ trợ `STAFF_INVITED` và `VOUCHER_GRANTED` ở Function trước khi bật gửi từ FastAPI. Theo [báo cáo Khánh 02](../team/report/02-phan-van-khanh-rp.md), Mail Function dev dùng Live, có thể gửi thư thật cả khi Stripe đang test. Tách kiểm tra bằng hộp Gmail được phép khỏi bộ test tự động.
 - Kiểm tra cấu hình URL Function và danh tính gọi, đường nhận sự kiện `/internal/v1/payment-events`, worker xử lý sự kiện, hết hạn đơn, phát voucher và gửi thư. Kiểm tra trùng sự kiện, hoàn trả lượt và tồn, trạng thái chờ đối soát và trường hợp worker khởi động lại. Không bật phát hành hoặc thanh toán nếu các bước tương ứng chưa qua nghiệm thu.
 
+### Phát hành checkout, lịch sử đơn và hoàn tiền
+
+Các thành phần phải dùng [cùng hợp đồng](../architecture/api-design.md). Bộ thay đổi này dùng lại schema v9 và các biến hiện có.
+
+1. Đóng gói Checkout Function cùng `checkout/`, `webhook/`, `common/` và `contracts/commands/` theo [Cloud Build](../../infrastructure/cloud-run/checkout/cloudbuild.yaml). Triển khai dịch vụ riêng tư trước khi bật hoàn tiền. Giữ quyền gọi cho danh tính Backend và Worker. Kiểm tra bằng khóa TEST trong Secret Manager.
+2. Đặt `CHECKOUT_SUCCESS_URL` và `CHECKOUT_CANCEL_URL` theo [mẫu](../../functions/payment/.env.example) trên cùng origin HTTPS của Storefront. Kiểm tra khi quay về, query có `payment=success` hoặc `payment=cancelled` cùng `order_id` là UUID thực của đơn. Trạng thái vẫn đọc từ API. Cập nhật cả Webhook Function và đối chiếu `APP_ENV` với Checkout Function cùng FastAPI để sự kiện đúng môi trường được tiếp nhận.
+3. Phát hành đồng bộ Storefront, API và Worker. Web mới gửi `X-Expected-Customer-Id` khi báo giá và tạo đơn, kèm `address_version` từ báo giá nếu dùng địa chỉ lưu. API mới sẽ từ chối yêu cầu của tab cũ thiếu các trường này. Yêu cầu khách tải lại trang nếu cần. Chưa bật tab Lịch sử khi backend cũ còn bỏ qua `status_group`.
+4. Trên môi trường TEST tách biệt, kiểm tra hai trang lịch sử, đổi phiên và địa chỉ khi gửi đơn, quay về sau thanh toán hoặc hủy, mất mã phiên và webhook lặp. Với hoàn tiền cần thử cả trường hợp mất phản hồi. Xác nhận D06 chỉ có một khoản hoàn, lần thử sau chỉ tra cứu. Xem [quy tắc đối soát](../architecture/integration-design.md#bin03-stripe) trước khi cho phép xử lý đơn có mâu thuẫn.
+
 ### Workflow backend thủ công
 
 Chạy `backend-deploy.yml` bằng **Run workflow** từ nhánh `main`. Cấu hình GitHub Environment `dev`, WIF, tên project/VM/zone và quyền IAP/SSH cho danh tính deploy. Trên VM, chạy bootstrap với tài khoản deploy, cài unit Nginx/systemd sau khi kiểm tra TLS, và tạo `/etc/veloaxis/api.env`. Workflow yêu cầu tài khoản deploy được quyền restart riêng `veloaxis-api.service`. Script kiểm tra readiness và quay lại release trước nếu bản mới lỗi. Migration chạy theo quy trình review riêng.

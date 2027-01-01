@@ -242,6 +242,7 @@ export function RegisterPage() {
         </button>
       </form>
 
+      {providersQuery.isError && <p role="alert">Chưa tải được đăng nhập mạng xã hội. <button type="button" onClick={()=>void providersQuery.refetch()}>Thử lại</button></p>}
       <SocialActions
         action="Đăng ký bằng"
         providers={providers}

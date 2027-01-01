@@ -44,7 +44,7 @@ def check_password(password: str, confirm: str) -> None:
 
 def locked_customer_account(db: Session, owner: UUID, session_hash: str) -> Customer:
     customer = repo.lock_customer(db, owner)
-    session = repo.get_active_customer_session(db, session_hash)
+    session = repo.get_active_customer_session(db, session_hash, lock=True)
     if customer is None or session is None or session.customer_id != owner:
         raise HTTPException(401, "Phiên khách hàng đã hết hạn.")
     if customer.status != "ACTIVE":

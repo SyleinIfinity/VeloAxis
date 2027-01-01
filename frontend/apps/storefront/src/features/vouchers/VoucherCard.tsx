@@ -21,7 +21,7 @@ export const voucherValue = (rule: Promotion["rule"]) =>
 
 export function VoucherConditions({
   voucher,
-  close,
+  close: onClose,
 }: {
   voucher: Promotion | WalletVoucher;
   close: () => void;
@@ -32,6 +32,10 @@ export function VoucherConditions({
     element?.showModal();
     return () => element?.close();
   }, []);
+  function close() {
+    dialog.current?.close();
+    onClose();
+  }
   return (
     <dialog
       ref={dialog}
@@ -51,7 +55,7 @@ export function VoucherConditions({
         </button>
       </div>
       <h2 id="voucher-conditions-title">{voucher.title}</h2>
-      {"description" in voucher && <p>{voucher.description}</p>}
+      {!("release_id" in voucher) && <p>{voucher.description}</p>}
       <dl>
         <dt>Ưu đãi</dt>
         <dd>
@@ -72,7 +76,7 @@ export function VoucherConditions({
         <dd>{date(voucher.starts_at)}</dd>
         <dt>Hết hạn</dt>
         <dd>
-          {date("ends_at" in voucher ? voucher.ends_at : voucher.expires_at)}{" "}
+          {date("release_id" in voucher ? voucher.expires_at : voucher.ends_at)}{" "}
           (giờ Việt Nam)
         </dd>
       </dl>
@@ -99,7 +103,8 @@ export function VoucherCard({
   focused?: boolean;
   conditions: () => void;
 }) {
-  const expires = "ends_at" in voucher ? voucher.ends_at : voucher.expires_at;
+  const expires =
+    "release_id" in voucher ? voucher.expires_at : voucher.ends_at;
   const scope =
     voucher.scope.scope_type === "ALL"
       ? "Toàn cửa hàng"
@@ -134,9 +139,9 @@ export function VoucherCard({
       </div>
       <div className="voucher-body">
         <span className="voucher-badge">
-          {"channel" in voucher && voucher.channel === "TARGETED"
+          {"release_id" in voucher && voucher.channel === "TARGETED"
             ? `Ưu đãi tặng riêng · ${voucher.voucher_code}`
-            : "voucher_code" in voucher
+            : "release_id" in voucher
               ? `Mã ví · ${voucher.voucher_code}`
               : voucher.promo_code
                 ? `Mã ${voucher.promo_code}`
@@ -149,7 +154,7 @@ export function VoucherCard({
         <p className="voucher-scope" title={scope}>
           {scope}
         </p>
-        {"remaining_quota" in voucher && (
+        {!("release_id" in voucher) && (
           <div className="voucher-quota">
             <progress
               max={voucher.quota}

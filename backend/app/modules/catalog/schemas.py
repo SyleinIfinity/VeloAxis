@@ -257,12 +257,15 @@ class PublicVariant(BaseModel):
 
 
 class PublicSku(BaseModel):
+    product_code: str = ""
     id: str
     sku: str
     product_id: str
     product_name: str
     slug: str
     category_id: str
+    category_name: str = ""
+    brand: str | None = None
     kind: Kind
     color: str
     size: str

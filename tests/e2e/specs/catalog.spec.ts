@@ -5,6 +5,8 @@ import {
   queryProducts,
 } from "../../../frontend/packages/domain/catalog";
 
+test.beforeEach(async ({page})=>{ await page.route("**/api/v1/me",route=>route.fulfill({status:401,json:{}})); });
+
 test("filters must match the same SKU and both price boundaries are inclusive", () => {
   const result = queryProducts(
     products,
@@ -42,14 +44,14 @@ test("search empty state and price sorting", async ({ page }) => {
   await page.getByRole("button", { name: "Xem tất cả sản phẩm" }).click();
   await expect(page.getByRole("heading", { name: "10 sản phẩm" })).toBeVisible();
 });
-test("one filter bar fits mobile and clearing returns to all products", async ({ page }) => {
+test("one filter bar fits mobile and clearing keeps product kind", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/products?kind=ACCESSORY");
   await page.getByLabel("Đang giảm giá").click();
   await expect(page.getByRole("heading", { name: "Khuyến mãi" })).toBeVisible();
   await page.getByRole("button", { name: "Xóa bộ lọc" }).click();
-  await expect(page).toHaveURL(/\/products$/);
-  await expect(page.getByRole("heading", { name: "10 sản phẩm" })).toBeVisible();
+  await expect(page).toHaveURL(/kind=ACCESSORY/);
+  await expect(page.getByRole("heading", { name: "2 sản phẩm" })).toBeVisible();
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   ).toBe(true);
@@ -60,7 +62,7 @@ test("bad deep link page is normalized", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "2 sản phẩm" })).toBeVisible();
 });
 test("image failure has a readable fallback", async ({ page }) => {
-  await page.route("**/catalog/photos/r1-black.png", (r) => r.abort());
+  await page.route("**/catalog/photos/r1-black*", (r) => r.abort());
   await page.goto("/products?kind=BIKE");
   await expect(
     page.locator(".product-card .image-placeholder").first(),

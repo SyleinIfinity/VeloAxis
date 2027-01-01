@@ -18,6 +18,7 @@ const groups = [
   { label: "Điều hành", items: [
     { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
     { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
+    { to: "/admin/support", label: "Điều phối tư vấn", icon: "chat" },
   ] },
   { label: "Kinh doanh", items: [
     { to: "/admin/orders", label: "Đơn hàng", icon: "shopping" },

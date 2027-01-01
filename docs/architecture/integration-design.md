@@ -68,31 +68,39 @@ sequenceDiagram
     C->>S: Create Session với key ổn định
     S-->>C: Session, URL, expiry
     C-->>B: Session result
-    B->>B: Lưu session, trả URL
+    B->>B: Khóa lại đơn và tất cả lần thanh toán
+    alt Phiên mở, chưa thanh toán và đơn còn đủ điều kiện
+        B->>B: Lưu Session và trả URL
+    else Có mâu thuẫn
+        B->>B: Giữ mã phiên, không trả URL
+        B->>C: Kiểm tra và đóng phiên còn mở sau khi nhả khóa
+    end
 ```
 
-CreateCheckout v1: {version:1,request_id,order_id,payment_id,idempotency_key,environment,currency:"VND",expected_amount,items:[{name,quantity,unit_amount}],expires_at,return_url_profile}. Function kiểm tra schema và tổng, dùng return URL cấu hình allowlist (không tùy ý client); metadata order_id/payment_id trên Session và Intent. Kết quả {session_id,checkout_url,expires_at,status}. Không cho Stripe thay lượng/giá. InspectCheckout v1 nhận {version,request_id,payment_id,order_id,session_id?,intent_id?,environment}; tìm Session bằng định danh provider đã xác minh, nếu chưa tìm được thì review thủ công, không suy chưa thu. ExpireCheckout v1 cần session_id đã xác minh. Kết quả gồm Session, Intent, amounts, currency, metadata, expiry. Secret Stripe chỉ ở checkout deployment.
+### Báo giá và đặt hàng
 
-Attempt CREATING commit trước network; lệnh tạo lặp cùng key/tham số không mở attempt mới. Nếu không rõ kết quả, REVIEW_REQUIRED; đối soát trước retry mới. Checkout yêu cầu expires_at tối thiểu 30 phút từ thời điểm tạo Session. Đề xuất deadline đơn 35 phút từ lúc tạo, gồm tối đa 5 phút khởi tạo và ít nhất 30 phút cho Session. Gửi expires_at cố định bằng deadline đã lưu; đối chiếu expiry thực khi nhận Session. Không tạo phiên nếu thời gian còn lại không đủ, không gia hạn khi retry. Nếu không chắc đã tạo phiên, giữ reservation và đối soát; cho thử lại phiên còn mở hoặc đặt lại sau khi đóng an toàn. Nếu provider còn xử lý, giữ đến khi đối soát. Đây là điều chỉnh chính sách cần nhóm duyệt và thử Sandbox.
+1. `POST /api/v1/checkout/quote` và `POST /api/v1/orders` đối chiếu `X-Expected-Customer-Id` với cookie phiên. Không dùng header để đăng nhập. Sau khi lấy danh mục địa giới, khóa khách hàng rồi kiểm tra lại phiên. Cả hai bước dùng chung [công thức định giá](../requirements/roles-and-vouchers.md).
+2. Với địa chỉ đã lưu, báo giá trả `address_version` từ UUID chủ và địa chỉ, người nhận đã áp dụng giá trị hồ sơ thay thế, số điện thoại chuẩn hóa và nơi giao đã kiểm tra. Tạo đơn đọc lại cùng dữ liệu dưới khóa khách hàng. Khác bản, xóa hoặc không còn hợp lệ trả `409 ADDRESS_CHANGED`. Giao diện cần yêu cầu chọn lại, không tự thay người nhận.
+3. Trong một giao dịch, kiểm tra SKU, phiên bản giỏ, giá, tồn và voucher rồi ghi đơn, giữ hàng, giữ mã và bỏ các dòng đã mua. Mọi lỗi đều hoàn tác. Cùng khách và `Idempotency-Key` với cùng nội dung trả lại đơn đã ghi trước khi gọi dịch vụ địa giới. Đổi nội dung với cùng khóa trả 409.
 
-### Phần FastAPI và chuẩn hóa Transaction / Serverless (Mục 08–09)
+### Tạo, tiếp tục và đóng phiên
 
-1. `POST /api/v1/checkout/quote` và `POST /api/v1/orders` dùng chung [công thức](../requirements/roles-and-vouchers.md) (`app/modules/pricing/service.py`). Đơn giữ tồn (`inventory/service.py`) và giữ voucher (`vouchers/service.py`) trong cùng một transaction DB; lỗi ở bất kỳ dòng hàng nào đều rollback nguyên tử toàn bộ đơn, reservation và voucher. Khóa chống lặp `Idempotency-Key` gắn với `request_hash` (người mua, SKU, số lượng, voucher, địa chỉ, phương thức): cùng khóa + cùng nội dung trả đơn cũ, cùng khóa + khác nội dung trả `409 IDEMPOTENCY_CONFLICT`.
-2. **Thứ tự khóa chống deadlock (AB-BA):** mọi luồng ghi chạm đơn hàng (`orders/service.py`, `payments/service.py`, `jobs/order_expiry.py`) đều khóa theo thứ tự cố định **`Order` → `Payment` → `InventoryReservation` → `InventoryStock`**.
-3. `POST /api/v1/orders/{id}/checkout` kiểm tra chủ, hạn và lần thử. Dùng lại Session hợp lệ. Nếu cần tạo mới, commit attempt `CREATING` với khóa ổn định trước khi gọi `CHECKOUT_FUNCTION_URL` (không giữ DB lock trong lúc gọi mạng). Sau khi Stripe phản hồi, khóa lại `Payment` (`FOR UPDATE`, `populate_existing=True`) và chỉ chuyển `CREATING -> PENDING` (không ghi đè nếu webhook sớm đã chốt `SUCCEEDED`/`EXPIRED`/`CANCELLED`). Timeout / `502` / `504` (`StripeUncertainError`) chuyển attempt sang `REVIEW_REQUIRED` (`review_required=true`, `review_reason="PROVIDER_OUTCOME_UNCERTAIN"`) và chặn hủy mù; lỗi xác định (`StripeClientError`) đánh dấu `FAILED`. `integrations/stripe/client.py` hỗ trợ đủ 3 command v1: `create_checkout_session`, `inspect_checkout_session`, `expire_checkout_session`.
-4. CreateCheckout v1 yêu cầu tổng các dòng bằng `expected_amount`. Với đơn có voucher, gửi **một dòng tổng hợp** “Đơn VeloAxis” kèm mã đơn, `quantity = 1`, `unit_amount = expected_amount = tổng sau giảm`. VND là số nguyên, không nhân 100.
-5. `VerifiedPaymentEvent v1` (`contracts/events/verified-payment-event.v1.schema.json`) do Webhook Function gửi kèm chữ ký OIDC Service Account và các trường xác minh tùy chọn `payment_mode`, `amount_total`, `currency`, `payment_status`. FastAPI xác minh `environment` (`422 ENVIRONMENT_MISMATCH`), `currency == "VND"` (`CURRENCY_MISMATCH -> REVIEW_REQUIRED`), `paid_amount == expected_amount` (`AMOUNT_MISMATCH -> REVIEW_REQUIRED`), `payment_status` (chưa `paid` giữ `PROCESSING`). Khi chốt thành công: đặt `payment.status=SUCCEEDED`, `order.settled_payment_id`, `order.status=CONFIRMED`, consume tồn & voucher, ghi `ORDER_PAYMENT_SETTLED` vào audit log và tạo outbox `ORDER_PAYMENT_SUCCEEDED` đầy đủ dòng hàng trong cùng transaction.
-6. Khi chuyển trạng thái hoặc hủy đơn (`orders/service.py`), FastAPI phát `ORDER_STATUS_UPDATED` vào `email_outbox` trong cùng transaction với khóa chống lặp `order_status:{order_id}:{to_status}:v{version}`. Job `jobs/order_expiry.py` đối soát các phiên đang mở của đơn quá hạn trước khi nhả tồn và voucher.
+- FastAPI ghi `CREATING` trước khi gọi [CreateCheckout v1](../../contracts/commands/create-checkout.v1.schema.json). Các lệnh qua Checkout Function riêng tư, chỉ dùng khóa Stripe TEST trong Function. Không giữ giao dịch DB khi chờ HTTP. Đơn có hạn 35 phút. Phiên Stripe có hạn riêng, có thể muộn hơn hạn đơn khi thử lại. Worker đối soát và đóng phiên khi đơn quá hạn trước khi nhả kho.
+- Function kiểm tổng giá từng dòng, hạn phiên và profile `storefront`. Với đơn có giảm giá hoặc phí giao hàng, gửi một dòng tổng sau điều chỉnh. VND là số nguyên. Ghi cùng `order_id`, `payment_id` và `environment` lên Session và PaymentIntent.
+- Cả hai URL dùng cùng origin HTTPS từ cấu hình và đường dẫn `/account/orders`. Function sinh lại query `payment=success&order_id=<UUID>` hoặc `payment=cancelled&order_id=<UUID>`, kể cả khi mẫu cũ chứa `{CHECKOUT_SESSION_ID}` hoặc `payment=cancel`. Storefront đọc đơn theo phiên khách. Redirect không xác nhận thanh toán và không hủy đơn.
+- Sau khi tạo hoặc mở lại phiên, khóa `Order` rồi toàn bộ `Payment` theo ID, đọc lại hạn đơn, khoản đã thu và cờ đối soát. Chỉ trả URL khi phiên `open/unpaid` còn hạn và mọi điều kiện đều đạt. Khi có mâu thuẫn, lưu mã phiên, giữ nguyên bằng chứng đã ghi, trả 409 và thử đóng phiên còn mở sau khi nhả khóa. Không để phản hồi tạo phiên ghi đè webhook đến sớm.
+- Mất phản hồi sau khi gửi lệnh tạo hoặc lần thử `CREATING` bị gián đoạn chuyển sang `REVIEW_REQUIRED`. [InspectCheckout v1](../../contracts/commands/inspect-checkout.v1.schema.json) tra Session theo ID nếu có. Khi thiếu ID, [liệt kê phiên Stripe](https://docs.stripe.com/api/checkout/sessions/list) theo PaymentIntent nếu biết, đối chiếu metadata và chế độ TEST. Tra tối đa 5 trang, mỗi trang 100 phiên. Khi chưa tìm hết, tìm thấy nhiều phiên hoặc không tìm thấy đúng một phiên thì trả 409. Giữ đơn chờ kiểm tra và dùng mã phiên hoặc Intent đã đối chiếu để thu hẹp phạm vi.
+- Khi hủy hoặc quá hạn, [ExpireCheckout v1](../../contracts/commands/expire-checkout.v1.schema.json) kiểm tra đúng phiên trước khi đóng `open/unpaid`. Backend luôn đọc lại sau lệnh đóng. Chỉ nhả giữ khi mọi lần thử đều đã đóng an toàn. Với `complete/paid` xử lý bằng chứng thu, với `complete/unpaid` chờ kết quả bất đồng bộ.
 
 <a id="bin03-stripe"></a>
 
-### Đóng phiên, liên kết lại và hoàn tiền · Bin 03
+### Nhiều lần thanh toán và hoàn tiền
 
-- Khi hủy hoặc quá hạn, đọc phiên ngoài transaction. Chỉ yêu cầu đóng phiên `open/unpaid`, sau đó đọc lại. Chỉ `expired/unpaid` với đúng metadata, môi trường, định danh và số tiền mới cho nhả. Khi có webhook đồng thời, khóa lại đơn và các lần thử trước khi quyết định. Với `complete/paid` chuyển qua xử lý bằng chứng thanh toán. Kết quả không rõ giữ kho và voucher.
-- Lần thử `CREATING` bị gián đoạn được đánh dấu `REVIEW_REQUIRED` khi thử lại sau một phút hoặc khi đối soát. Admin có thể cung cấp mã phiên để tra và liên kết theo metadata đã xác thực. Backend hỗ trợ truyền `intent_id` và mã đơn, giao dịch cho InspectCheckout. Function hiện tại cần `session_id`. Chủ Function cần bổ sung tìm theo Intent hoặc metadata và trả 409 khi không xác định được đúng một phiên.
-- Hợp đồng [RefundPayment v1](../../contracts/commands/refund-payment.v1.schema.json) cho `POST /v1/checkout/refunds` trên Checkout Function riêng tư. Backend ghi D06 trước khi gửi `operation=create`. Khóa `refund:{payment_id}` cố định cho toàn bộ khoản thu. Yêu cầu lặp chỉ gửi `operation=inspect` cùng khóa và mã hoàn nếu đã biết. Function cần tra giao dịch và khoản hoàn qua Stripe TEST, kiểm tra metadata, không tạo thêm khi đối soát.
-- Phản hồi cần `order_id`, `payment_id`, `environment`, `intent_id`, `idempotency_key`, `amount`, `currency=VND`, `refund_id` và `status`. Chỉ chấp nhận `succeeded` khi mọi trường khớp. Trạng thái `failed` được lưu riêng, còn thiếu bằng chứng giữ REVIEW_REQUIRED. Khoản thu gốc giữ nguyên số tiền và thời điểm, nhóm báo cáo đối chiếu D06 khi tính tiền hoàn.
-- Nhánh Bin 03 kiểm thử client và phản hồi giả lập. Route hoàn tiền chưa có trong Payment Function. Chưa sử dụng lệnh hoàn trên môi trường chung.
+- Lần A có bằng chứng `async_payment_failed` hợp lệ cho phép thử B khi đơn còn hạn. Nếu sau đó A báo đã thu, giữ cờ đối soát trên A kể cả khi B đang chiếm vị trí phiên đang hoạt động của đơn. Không tự xóa cờ dựa trên một phản hồi cũ. Khi B cũng báo đã thu, lưu mã, số tiền và thời điểm thu của B với `OTHER_PAYMENT_UNRESOLVED`. Chưa xác nhận đơn, xuất kho, sử dụng voucher, ghi doanh thu hoặc gửi thư. Chặn chuyển bước giao hàng và yêu cầu hoàn mới.
+- Webhook và đối soát dùng chung quy tắc. Khóa sự kiện trước đơn và các lần thử. Khi đã xác minh riêng lần A và giải quyết mâu thuẫn, đối soát lại B. Chỉ khi B là khoản thu duy nhất đủ điều kiện mới chốt đơn một lần. Lần đối soát sau xử lý có mã sự kiện riêng, giữ chứng cứ cũ. Chưa có thao tác tự động kết luận hai bằng chứng Stripe trái nhau.
+- Admin chỉ yêu cầu hoàn toàn bộ giao dịch Stripe TEST đã phân bổ cho đơn `COMPLETED` hoặc `RETURNED`. FastAPI ghi D06 trước khi gửi [RefundPayment v1](../../contracts/commands/refund-payment.v1.schema.json) tới `POST /v1/checkout/refunds`. Lần đầu gửi `operation=create`, dùng khóa cố định `refund:{payment_id}`. Các lần tiếp theo chỉ `inspect`, kể cả khi chưa biết `refund_id`.
+- Function kiểm tra PaymentIntent đã thu đủ, đúng tiền VND, metadata và TEST. Tra theo mã hoàn hoặc [tìm các khoản hoàn của Intent](https://docs.stripe.com/api/refunds/list). Chỉ [tạo hoàn tiền](https://docs.stripe.com/api/refunds/create) khi chưa có khoản hoàn và nhận lệnh tạo rõ ràng. Nếu có nhiều khoản hoàn hoặc bằng chứng không khớp thì dừng đối soát, không tạo thêm.
+- Kết quả gồm `order_id`, `payment_id`, `environment`, `intent_id`, `idempotency_key`, `amount`, `currency=VND`, `refund_id`, `status`. Chỉ `succeeded` với đầy đủ dữ liệu khớp mới ghi `REFUNDED`. Trạng thái `failed` lưu riêng, các kết quả còn mơ hồ giữ `REVIEW_REQUIRED`. Không sửa số tiền và thời điểm thu gốc.
 
 ## 5. Webhook và đối soát
 
@@ -108,14 +116,14 @@ sequenceDiagram
     B->>B: Lưu event duy nhất
     B-->>H: Durable accepted
     H-->>S: ACK
-    B->>C: Worker inspect trạng thái
+    B->>C: Đối soát các phiên còn mở
     C-->>B: Kết quả provider
     B->>B: Commit xác nhận hoặc review
 ```
 
-VerifiedPaymentEvent v1: `{version:1, request_id, provider:"STRIPE", environment, provider_event_id, event_type, object_id, event_created_at, session_id?, intent_id?, order_id?, payment_id?, payment_mode?, amount_total?, currency?, payment_status?}`. Webhook kiểm chữ ký raw body, môi trường/account; chỉ chuyển trường cho phép, không gửi card/secret. Backend xác thực service caller và ghi unique event; chỉ ACK khi commit receipt; network fail retry. Worker claim event lease và inspect qua provider; tên event/metadata/redirect riêng lẻ không đủ. Event không map được payment → review. Xử lý event trùng/đến sai thứ tự dựa trên trạng thái hiện tại.
+Webhook Function xác minh chữ ký trên nội dung nguyên bản, từ chối sự kiện LIVE và các sự kiện có `metadata.environment` khác `APP_ENV`. Function gửi [VerifiedPaymentEvent v1](../../contracts/events/verified-payment-event.v1.schema.json) với Google ID token. FastAPI xác thực danh tính dịch vụ, kiểm tra môi trường, đơn, giao dịch, Session, Intent, số tiền và tiền tệ. Sự kiện chưa ghép được với lần thanh toán được lưu để kiểm tra. Sự kiện đã xử lý được nhận diện bằng mã duy nhất theo môi trường và chế độ.
 
-Xác nhận khi trạng thái thu thực, amount/currency, session/intent, metadata/order/attempt và môi trường đúng. Trong transaction khóa order/attempt/reservations, xác nhận còn hợp lệ, cập nhật payment SUCCEEDED + allocation, order CONFIRMED, consume tồn và voucher, history, outbox và event processed. Nếu thu muộn/thu trùng/sai lệch: giữ bằng chứng khoản thu, cờ review, không tự phân bổ lần hai. Cancel/expire kiểm provider ngoài transaction, xác minh lại trạng thái dưới khóa trước release tồn và voucher. Không mở phiên mới khi còn kết quả mơ hồ. Không tự refund P0.
+Khi chứng cứ thu hợp lệ và không còn mâu thuẫn, cập nhật `SUCCEEDED`, `settled_payment_id` và `CONFIRMED`, xuất kho, ghi dùng voucher, lịch sử, audit và outbox `ORDER_PAYMENT_SUCCEEDED` trong cùng giao dịch. Phản hồi thành công sau khi ghi bền vững. Worker kiểm tra các lần thử đang mở và xử lý đơn quá hạn. Không dùng tham số trên đường dẫn quay về làm chứng từ thu tiền.
 
 ## 6. Mailtrap
 
