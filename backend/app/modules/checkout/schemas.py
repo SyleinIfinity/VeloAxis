@@ -54,6 +54,9 @@ class QuoteLineDTO(BaseModel):
 
 
 class CheckoutQuoteResponse(BaseModel):
+    address_version: str | None = Field(
+        default=None, description="Phiên bản người nhận và nơi giao của address_id."
+    )
     lines: list[QuoteLineDTO]
     eligible_subtotal: int
     subtotal: int
@@ -74,6 +77,11 @@ class RecipientInput(BaseModel):
 
 class CreateOrderRequest(CheckoutQuoteRequest):
     recipient: RecipientInput | None = None
+    address_version: str | None = Field(
+        default=None,
+        pattern="^[a-f0-9]{64}$",
+        description="Gửi nguyên phiên bản báo giá khi dùng address_id.",
+    )
 
     @model_validator(mode="after")
     def recipient_source(self) -> Self:
@@ -83,6 +91,8 @@ class CreateOrderRequest(CheckoutQuoteRequest):
             raise ValueError("Thiếu người nhận hoặc địa chỉ giao hàng.")
         if self.address_id and self.recipient:
             raise ValueError("Không ghi đè người nhận của địa chỉ đã lưu.")
+        if self.address_version and not self.address_id:
+            raise ValueError("Chỉ dùng phiên bản cho địa chỉ đã lưu.")
         return self
 
     expected_discount_amount: int | None = None

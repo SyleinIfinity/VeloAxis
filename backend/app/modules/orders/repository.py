@@ -20,6 +20,7 @@ from app.modules.orders.schemas import (
     InternalHistoryDTO,
     OrderLineDTO,
     OrderStatus,
+    OrderStatusGroup,
     PaymentAttemptDTO,
     PaymentStatus,
     RecipientDTO,
@@ -27,6 +28,7 @@ from app.modules.orders.schemas import (
     ShippingAddressDTO,
 )
 from app.modules.orders.state_machine import is_safe_to_cancel
+from app.modules.payments.attempts import needs_review
 from app.modules.payments.models import Payment, PaymentRefund
 
 
@@ -92,12 +94,7 @@ def _serialize(
         if latest_payment is not None
         else ("SUCCEEDED" if order.paid_at else "PENDING")
     )
-    if any(
-        p.review_required
-        or p.unresolved_failure
-        or (p.status == "PENDING" and not p.session_id)
-        for p in payments
-    ):
+    if any(map(needs_review, payments)):
         payment_status = "REVIEW_REQUIRED"
     addr = order.shipping_address or {}
     now = datetime.now(UTC)
@@ -226,6 +223,7 @@ def list_orders(
     customer_id: UUID | None = None,
     assigned_staff_id: UUID | None = None,
     status: OrderStatus | None = None,
+    status_group: OrderStatusGroup | None = None,
     q: str = "",
     page: int = 1,
     page_size: int = 20,
@@ -237,6 +235,8 @@ def list_orders(
         stmt = stmt.where(Order.assigned_staff_id == assigned_staff_id)
     if status is not None:
         stmt = stmt.where(Order.status == status)
+    if status_group == "history":
+        stmt = stmt.where(Order.status.in_(("CANCELLED", "EXPIRED", "RETURNED")))
     if q.strip():
         term = q.strip()
 

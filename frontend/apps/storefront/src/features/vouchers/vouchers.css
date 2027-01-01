@@ -7,7 +7,7 @@
   display: flex;
   gap: 12px;
   font-size: 13px;
-  color: #667085;
+  color: #505d70;
   margin-bottom: 24px;
 }
 .promotions-hero {
@@ -123,12 +123,12 @@
 .voucher-section-heading > span,
 .voucher-wallet > p {
   font-size: 14px;
-  color: #667085;
+  color: #505d70;
 }
 .voucher-section-heading .eyebrow {
   font-size: 10px;
   letter-spacing: 2px;
-  color: #bc460e;
+  color: #9d360b;
 }
 .voucher-filters {
   display: flex;
@@ -157,9 +157,27 @@
   outline-offset: 3px;
 }
 .voucher-notice {
-  min-height: 24px;
   color: #a44210;
   font-size: 14px;
+}
+.voucher-notice:empty {
+  margin: 0;
+}
+.promotions-page .button.primary,
+.voucher-wallet .button.primary,
+.voucher-dialog .button.primary {
+  background: #a43b0a;
+  color: white;
+}
+.promotions-page .button.primary:hover,
+.voucher-wallet .button.primary:hover,
+.voucher-dialog .button.primary:hover {
+  background: #812b04;
+}
+.voucher-section-heading > a {
+  color: #963506;
+  font-size: 14px;
+  font-weight: 650;
 }
 .voucher-grid {
   display: grid;
@@ -213,6 +231,7 @@
 .voucher-body {
   padding: 22px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .voucher-badge {
   display: inline-block;
@@ -266,7 +285,7 @@
   color: #596678;
 }
 .voucher-body .voucher-expiry {
-  font-size: 10px;
+  font-size: 12px;
 }
 .voucher-text-button {
   border: 0;
@@ -299,8 +318,13 @@
   text-underline-offset: 3px;
 }
 .voucher-actions button:disabled {
-  opacity: 0.6;
   cursor: not-allowed;
+}
+.voucher-actions .button.primary:disabled {
+  background: #e8edf2;
+  border-color: #d5dee7;
+  color: #425366;
+  opacity: 1;
 }
 .voucher-saved {
   background: #eaf3ed;
@@ -322,7 +346,7 @@
   font-size: 22px;
 }
 .voucher-empty p {
-  color: #667085;
+  color: #505d70;
   line-height: 1.7;
 }
 .voucher-empty .button {
@@ -353,11 +377,25 @@
   font-size: 13px;
 }
 .voucher-how li span {
-  color: #667085;
+  color: #505d70;
   line-height: 1.6;
 }
 .voucher-wallet {
   min-width: 0;
+}
+.voucher-wallet .state-panel {
+  min-height: auto;
+  padding: 16px 12px;
+  background: white;
+  border: 1px solid #dfe4ea;
+  border-radius: 12px;
+}
+.voucher-wallet .state-panel h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.voucher-wallet .state-symbol {
+  display: none;
 }
 .voucher-wallet .voucher-section-heading {
   margin-top: 0;
@@ -373,6 +411,8 @@
   grid-template-columns: 160px minmax(0, 1fr);
 }
 .voucher-dialog {
+  margin: auto;
+  overflow-wrap: anywhere;
   width: min(560px, calc(100% - 32px));
   padding: 28px;
   border: 1px solid #dfe4ea;
@@ -417,7 +457,7 @@
   line-height: 1.7;
 }
 .voucher-dialog dt {
-  color: #667085;
+  color: #505d70;
 }
 .voucher-dialog dd {
   margin: 0;
@@ -581,4 +621,54 @@
   white-space: nowrap;
   overflow-wrap: normal;
   letter-spacing: -0.8px;
+}
+@media (max-width: 820px) {
+  .voucher-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .promotions-hero {
+    display: block;
+    min-height: auto;
+    padding: 22px;
+  }
+  .promotions-hero-art {
+    display: none;
+  }
+  .promotions-hero h1 {
+    font-size: 30px;
+    margin-block: 12px;
+  }
+  .voucher-card,
+  .voucher-wallet .voucher-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .voucher-value {
+    flex-flow: row wrap;
+    align-items: baseline;
+    justify-content: flex-start;
+    padding: 16px;
+    gap: 6px;
+    border-right: none;
+    border-bottom: 1px dashed #dcae8b;
+  }
+  .voucher-value strong.voucher-cash {
+    font-size: 22px;
+  }
+  .voucher-ticket-icon {
+    display: none;
+  }
+  .voucher-filters button {
+    min-height: 42px;
+    font-size: 12px;
+  }
+  .voucher-text-button,
+  .voucher-actions > a:not(.button) {
+    padding-block: 10px;
+    font-size: 13px;
+  }
+  .voucher-empty {
+    padding: 24px 16px;
+  }
 }

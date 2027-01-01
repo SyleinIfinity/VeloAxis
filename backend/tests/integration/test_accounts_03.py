@@ -749,11 +749,13 @@ def test_saved_phone_can_always_be_used_at_checkout(env, monkeypatch) -> None:
         "items": [{"variant_id": "ZFL-SP-BLK-650", "quantity": 1}],
         "address_id": saved.json()["id"],
     }
+    buyer.headers["X-Expected-Customer-Id"] = str(env.ids["buyer"])
     quote = buyer.post("/api/v1/checkout/quote", json=data)
     assert quote.status_code == 200, quote.text
     order = buyer.post(
         "/api/v1/orders",
-        json=data | {"payment_method": "COD"},
+        json=data
+        | {"payment_method": "COD", "address_version": quote.json()["address_version"]},
         headers={"Idempotency-Key": uuid4().hex},
     )
     assert order.status_code == 201, order.text
@@ -913,6 +915,7 @@ def _customer_snapshot(env) -> tuple:
                 "SELECT variant_id FROM favorites WHERE customer_id=:id "
                 "ORDER BY variant_id",
                 "SELECT full_name, avatar_asset_id FROM customers WHERE id=:id",
+                "SELECT version FROM carts WHERE customer_id=:id",
             )
         ]
     return tuple(tuple(tuple(row) for row in group) for group in rows)
@@ -920,6 +923,11 @@ def _customer_snapshot(env) -> tuple:
 
 SAVED, OTHER_SKU = "ZFL-SP-BLK-650", "ZFL-SP-BLK-800"
 WRITES = {
+    "cart": lambda c, ids: c.post(
+        "/api/v1/me/cart/items",
+        headers={"X-Cart-Version": "0"},
+        json={"variant_id": SAVED, "quantity": 1},
+    ),
     "address-create": lambda c, ids: c.post(
         "/api/v1/me/addresses", json=_address("0901234567")
     ),

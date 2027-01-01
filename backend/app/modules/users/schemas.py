@@ -58,4 +58,8 @@ class UpdateAvatarRequest(BaseModel):
 class UpdateMeRequest(BaseModel):
     full_name: str | None = Field(default=None, max_length=150)
     phone: str | None = Field(default=None, max_length=20)
-    email: str | None = Field(default=None, max_length=254)
+    email: str | None = Field(
+        default=None,
+        max_length=254,
+        description="Chỉ bổ sung lần đầu. Không thể đổi hoặc xóa email đã lưu.",
+    )

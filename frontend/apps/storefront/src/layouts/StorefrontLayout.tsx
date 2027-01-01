@@ -1,10 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
+import { useCategories } from "../features/catalog/api/repository";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router";
 import { useAuth } from "../features/auth/AuthContext";
+import { useCartOpen } from "../features/cart/cart";
 import { CartButton, CartDrawer } from "../features/cart/CartDrawer";
 import { ChatWidget } from "../features/chatbot/ChatWidget";
-import { api } from "@veloaxis/api-client";
+import { NotificationButton } from "../features/notifications/NotificationButton";
+
 import { BagIcon, ChevronIcon, SearchIcon, UserIcon } from "../shared/ui/icons";
 
 const shopLinks = [
@@ -23,16 +25,11 @@ function StoreLogo() {
 }
 
 export function StorefrontLayout() {
-  const { user } = useAuth();
+  const { user, isError, refreshUser, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const main = useRef<HTMLElement>(null);
-  const catsQuery = useQuery({
-    queryKey: ["public-categories", "BIKE"],
-    queryFn: async ({ signal }) =>
-      (await api.GET("/api/v1/categories", { params: { query: { kind: "BIKE" } }, signal })).data ?? [],
-  });
-
+  const catsQuery = useCategories();
   useEffect(() => {
     window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
@@ -47,8 +44,43 @@ export function StorefrontLayout() {
     });
   }
 
-  const [searching, setSearching] = useState(false);
-  useEffect(() => setSearching(false), [location.pathname, location.search]);
+  const [layer, show] = useState<
+    "account" | "bikes" | "search" | "inbox" | null
+  >(null);
+  const cart = useCartOpen();
+  const searching = layer === "search";
+  const header = useRef<HTMLElement>(null);
+  const hovered = useRef(false);
+  useEffect(() => {
+    show(null);
+    hovered.current = false;
+  }, [location.key, user?.id, cart]);
+  useEffect(() => {
+    if (!layer || layer === "inbox") return;
+    function outside(e: Event) {
+      if (
+        e.target instanceof Element &&
+        !e.target.closest('[data-layer="' + layer + '"]')
+      )
+        show(null);
+    }
+    function escape(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      show(null);
+      header.current
+        ?.querySelector<HTMLButtonElement>('[data-trigger="' + layer + '"]')
+        ?.focus();
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [layer]);
   const params = new URLSearchParams(location.search);
   const activeShopLink =
     location.pathname === "/"
@@ -61,16 +93,20 @@ export function StorefrontLayout() {
   const displayName = user && (user.full_name || user.username);
   const onAccount =
     location.pathname.startsWith("/account/") ||
-    ["/account", "/login", "/register", "/forgot-password", "/reset-password"].includes(
-      location.pathname,
-    );
+    [
+      "/account",
+      "/login",
+      "/register",
+      "/forgot-password",
+      "/reset-password",
+    ].includes(location.pathname);
 
   return (
     <>
       <a className="skip-link" href="#main-content">
         Đến nội dung
       </a>
-      <header className="site-header">
+      <header className="site-header" ref={header}>
         <div className="shop-header">
           <StoreLogo />
           <nav className="shop-nav" aria-label="Điều hướng chính">
@@ -86,18 +122,36 @@ export function StorefrontLayout() {
               );
               if (id !== "BIKE") return link;
               return (
-                <div className="nav-menu" key={id}>
+                <div className="nav-menu" key={id} data-layer="bikes">
                   {link}
-                  <span className="nav-chevron">
+                  <button
+                    className="nav-chevron"
+                    data-trigger="bikes"
+                    aria-label="Danh mục xe đạp"
+                    aria-expanded={layer === "bikes"}
+                    onClick={() => show(layer === "bikes" ? null : "bikes")}
+                  >
                     <ChevronIcon />
-                  </span>
-                  <div className="nav-dropdown">
-                    {(catsQuery.data ?? []).map((c) => (
-                      <Link key={c.id} to={`/products?kind=BIKE&category_id=${c.id}`}>
-                        {c.name}
-                      </Link>
-                    ))}
-                  </div>
+                  </button>
+                  {layer === "bikes" && (
+                    <div className="nav-dropdown">
+                      {catsQuery.isError && (
+                        <button onClick={() => void catsQuery.refetch()}>
+                          Thử lại danh mục
+                        </button>
+                      )}
+                      {(catsQuery.data ?? [])
+                        .filter((c) => c.kind === "BIKE")
+                        .map((c) => (
+                          <Link
+                            key={c.id}
+                            to={`/products?kind=BIKE&category_id=${c.id}`}
+                          >
+                            {c.name}
+                          </Link>
+                        ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -106,31 +160,105 @@ export function StorefrontLayout() {
             <button
               type="button"
               className="header-icon"
-              aria-label="Mở tìm kiếm"
+              data-layer="search"
+              data-trigger="search"
+              aria-label={searching ? "Đóng tìm kiếm" : "Mở tìm kiếm"}
               aria-expanded={searching}
-              onClick={() => setSearching(!searching)}
+              onClick={() => show(searching ? null : "search")}
             >
               <SearchIcon />
             </button>
-            <Link
-              className="header-icon header-account"
-              to="/account"
-              aria-label={displayName || "Tài khoản"}
-              aria-current={onAccount ? "page" : undefined}
-            >
-              {user ? (
-                <span className="avatar-initial" aria-hidden="true">
-                  {displayName?.trim().split(/\s+/).at(-1)?.[0]?.toUpperCase()}
-                </span>
-              ) : (
+            <NotificationButton
+              open={layer === "inbox"}
+              onOpenChange={(open) =>
+                show((old) => (open ? "inbox" : old === "inbox" ? null : old))
+              }
+            />
+            {user ? (
+              <div
+                className="quick-account"
+                data-layer="account"
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse" && layer !== "inbox") {
+                    hovered.current = true;
+                    show("account");
+                  }
+                }}
+                onPointerLeave={(e) => {
+                  if (
+                    e.pointerType === "mouse" &&
+                    !e.currentTarget.contains(document.activeElement)
+                  )
+                    show((old) => (old === "account" ? null : old));
+                }}
+              >
+                <button
+                  className="header-icon header-account"
+                  data-trigger="account"
+                  aria-label={displayName || "Tài khoản"}
+                  aria-expanded={layer === "account"}
+                  aria-current={onAccount ? "page" : undefined}
+                  onClick={() => {
+                    show(
+                      layer === "account" && !hovered.current
+                        ? null
+                        : "account",
+                    );
+                    hovered.current = false;
+                  }}
+                >
+                  {user.avatar_url ? (
+                    <img
+                      className="avatar-initial"
+                      alt=""
+                      src={user.avatar_url}
+                    />
+                  ) : (
+                    <span className="avatar-initial" aria-hidden="true">
+                      {displayName
+                        ?.trim()
+                        .split(/\s+/)
+                        .at(-1)?.[0]
+                        ?.toUpperCase()}
+                    </span>
+                  )}
+                </button>
+                {layer === "account" && (
+                  <nav className="quick-links" aria-label="Tài khoản nhanh">
+                    <Link to="/account">Hồ sơ</Link>
+                    <Link to="/account/address">Sổ địa chỉ</Link>
+                    <Link to="/account/orders">Đơn hàng</Link>
+                    <button
+                      onClick={() =>
+                        void logout().then(() =>
+                          navigate("/login", { replace: true }),
+                        )
+                      }
+                    >
+                      Đăng xuất
+                    </button>
+                  </nav>
+                )}
+              </div>
+            ) : (
+              <Link
+                className="header-icon header-account"
+                to="/account"
+                aria-label="Tài khoản"
+              >
                 <UserIcon />
-              )}
-            </Link>
+              </Link>
+            )}
             <CartButton icon={<BagIcon />} />
           </div>
         </div>
         {searching && (
-          <form className="header-search-panel" role="search" onSubmit={search}>
+          <form
+            data-layer="search"
+            className="header-search-panel"
+            role="search"
+            onSubmit={search}
+          >
             <input
               autoFocus
               name="q"
@@ -146,7 +274,20 @@ export function StorefrontLayout() {
         )}
       </header>
       <main id="main-content" ref={main} tabIndex={-1}>
-        <Outlet />
+        {isError && (
+          <div className="container form-alert" role="alert">
+            Chưa xác minh được phiên.{" "}
+            <button
+              className="button subtle"
+              onClick={() => void refreshUser()}
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+        {!(
+          isError && /^\/(account|checkout)(\/|$)/.test(location.pathname)
+        ) && <Outlet />}
       </main>
       <CartDrawer />
       <ChatWidget />
@@ -171,7 +312,9 @@ export function StorefrontLayout() {
             )}
             <Link to="/account/orders">Đơn hàng của tôi</Link>
           </nav>
-          <p className="footer-note">VeloAxis · Xe đạp &amp; Phụ kiện thể thao</p>
+          <p className="footer-note">
+            VeloAxis · Xe đạp &amp; Phụ kiện thể thao
+          </p>
         </div>
       </footer>
     </>

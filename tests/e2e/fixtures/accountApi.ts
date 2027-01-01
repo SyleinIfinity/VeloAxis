@@ -218,8 +218,10 @@ export async function mockAccount(
         });
       const status = url.searchParams.get("status");
       const q = url.searchParams.get("q") ?? "";
+      const history=url.searchParams.get("status_group")==="history";
       const filtered = orders.filter(
         (o) =>
+          (!history||["CANCELLED","EXPIRED","RETURNED"].includes(o.status)) &&
           (!status || o.status === status) &&
           (!q || q === "xe dap" || o.number.includes(q)),
       );
@@ -263,4 +265,9 @@ export async function mockAccount(
     );
   });
   return calls;
+}
+
+export function historyOrders():Order[]{
+  const states=["CANCELLED","SHIPPING","EXPIRED","RETURNED","COMPLETED","EXPIRED","RETURNED","CANCELLED","EXPIRED"] as const;
+  return states.map((status,i)=>({...makeOrder(i+1),status,created_at:new Date(Date.UTC(2026,11,25-i)).toISOString()}));
 }

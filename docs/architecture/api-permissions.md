@@ -186,7 +186,7 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/internal/auth/password/forgot` | Mở | Mở | Mở | Mở | [Luồng nội bộ](../../backend/app/modules/auth/router.py#L392) |
 | `POST /api/v1/internal/auth/password/reset` | Mở | Mở | Mở | Mở | [Luồng nội bộ · cần token](../../backend/app/modules/auth/router.py#L413) |
 | `GET /api/v1/me` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/users/router.py#L14) |
-| `PATCH /api/v1/me` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/users/router.py#L22) |
+| `PATCH /api/v1/me` | — | Riêng | — | — | [Tên, điện thoại và bổ sung email lần đầu](../../backend/app/modules/users/router.py#L41) |
 | `GET /api/v1/internal/me` | — | — | Riêng | Riêng | [Phiên nội bộ còn hiệu lực](../../backend/app/modules/users/router.py#L36) |
 | `DELETE /api/v1/me/social/{provider}` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/auth/security_router.py#L56) |
 | `POST /api/v1/me/password/send-otp` | — | Riêng | — | — | [Tài khoản khách hiện tại](../../backend/app/modules/auth/security_router.py#L65) |
@@ -259,12 +259,12 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 | `POST /api/v1/admin/orders/{order_id}/delivery-failures` | — | — | — | ✓ | Vận hành đơn, thanh toán |
 | `POST /api/v1/admin/orders/{order_id}/return-inspection` | — | — | — | ✓ | Vận hành đơn, thanh toán |
 | `POST /api/v1/admin/payments/{payment_id}/refund` | — | — | — | ✓ | Vận hành đơn, thanh toán |
-| `POST /api/v1/checkout/quote` | — | Riêng | — | — | [Báo giá theo khách hiện tại](../../backend/app/modules/orders/customer_router.py#L42) |
-| `POST /api/v1/orders` | — | Riêng | — | — | [Tạo đơn của khách, bắt buộc Idempotency-Key](../../backend/app/modules/orders/customer_router.py#L55) |
-| `GET /api/v1/orders` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L75) |
-| `GET /api/v1/orders/{order_id}` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L94) |
-| `POST /api/v1/orders/{order_id}/checkout` | — | Riêng | — | — | [Khởi tạo phiên Stripe Checkout](../../backend/app/modules/orders/customer_router.py#L108) |
-| `POST /api/v1/orders/{order_id}/cancel` | — | Riêng | — | — | [Hủy đơn khi đủ điều kiện an toàn](../../backend/app/modules/orders/customer_router.py#L136) |
+| `POST /api/v1/checkout/quote` | — | Riêng | — | — | [Báo giá theo phiên, đối chiếu X-Expected-Customer-Id](../../backend/app/modules/orders/customer_router.py#L72) |
+| `POST /api/v1/orders` | — | Riêng | — | — | [Idempotency-Key, X-Expected-Customer-Id và phiên bản địa chỉ đã lưu](../../backend/app/modules/orders/customer_router.py#L90) |
+| `GET /api/v1/orders` | — | Riêng | — | — | [Đơn của khách, gồm bộ lọc status_group=history](../../backend/app/modules/orders/customer_router.py#L110) |
+| `GET /api/v1/orders/{order_id}` | — | Riêng | — | — | [Đơn của khách](../../backend/app/modules/orders/customer_router.py#L136) |
+| `POST /api/v1/orders/{order_id}/checkout` | — | Riêng | — | — | [Tạo hoặc tiếp tục phiên Stripe chưa có mâu thuẫn](../../backend/app/modules/orders/customer_router.py#L154) |
+| `POST /api/v1/orders/{order_id}/cancel` | — | Riêng | — | — | [Hủy đơn khi đủ điều kiện an toàn](../../backend/app/modules/orders/customer_router.py#L182) |
 | `GET /api/v1/staff/orders` | — | — | Giao | ✓ | [Theo người phụ trách với STAFF](../../backend/app/modules/orders/operations_router.py#L38) |
 | `GET /api/v1/staff/orders/{order_id}` | — | — | Giao | ✓ | [Theo người phụ trách với STAFF](../../backend/app/modules/orders/operations_router.py#L57) |
 | `POST /api/v1/staff/orders/{order_id}/transitions` | — | — | Giao | ✓ | [Theo trình tự giao hàng](../../backend/app/modules/orders/operations_router.py#L71) |
@@ -283,9 +283,31 @@ Chỉ ADMIN được chuyển tài khoản khách hàng giữa `ACTIVE` và `SUS
 
 | Phương thức và đường dẫn | Khách | USER | STAFF | ADMIN | Phạm vi và mã nguồn |
 |---|:---:|:---:|:---:|:---:|---|
-| `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L156) |
-| `GET /api/v1/chat/sessions/{session_id}` | Mở | Mở | Mở | Mở | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L355) |
-| `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L383) |
+| `POST /api/v1/chat` | Mở | Mở | Mở | Mở | [Phiên khách hoặc cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L59) |
+| `GET /api/v1/chat/sessions/{session_id}` | 👤 | 👤 | — | — | [Đúng chủ phiên khách / cookie khách vãng lai](../../backend/app/modules/chatbot/router.py#L80) |
+| `POST /api/v1/admin/chat` | — | — | — | ✓ | [Phiên tư vấn quản trị riêng](../../backend/app/modules/chatbot/router.py#L104) |
+| `GET /api/v1/admin/support/conversations` | — | — | — | ✓ | [Mọi cuộc tư vấn, chỉ giám sát tin nhắn](api-design.md#8-tư-vấn-trực-tiếp), phân trang và tổng chưa đọc |
+| `GET /api/v1/admin/support/conversations/{key}` | — | — | — | ✓ | Giám sát và phân công |
+| `PATCH /api/v1/admin/support/conversations/{key}/assignment` | — | — | — | ✓ | Giám sát và phân công |
+| `GET /api/v1/admin/support/conversations/{key}/messages` | — | — | — | ✓ | Giám sát và phân công |
+| `GET /api/v1/staff/support/conversations` | — | — | ✓ | — | [Hàng chờ chung và các cuộc đang phụ trách](api-design.md#8-tư-vấn-trực-tiếp), phân trang và tổng chưa đọc |
+| `GET /api/v1/staff/support/conversations/{key}` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `POST /api/v1/staff/support/conversations/{key}/accept` | — | — | ✓ | — | Chỉ nhận cuộc WAITING |
+| `POST /api/v1/staff/support/conversations/{key}/close` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `GET /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `POST /api/v1/staff/support/conversations/{key}/messages` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `PATCH /api/v1/staff/support/conversations/{key}/read` | — | — | ✓ | — | Chỉ cuộc ACTIVE đang được giao |
+| `GET /api/v1/support/conversations` | 👤 | 👤 | — | — | [Đúng tài khoản hoặc cookie tư vấn](api-design.md#8-tư-vấn-trực-tiếp), phân trang và tổng chưa đọc |
+| `POST /api/v1/support/conversations` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `GET /api/v1/support/conversations/{key}` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `POST /api/v1/support/conversations/{key}/close` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `GET /api/v1/support/conversations/{key}/messages` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `POST /api/v1/support/conversations/{key}/messages` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `PATCH /api/v1/support/conversations/{key}/read` | 👤 | 👤 | — | — | Đúng chủ hoặc cookie tư vấn |
+| `POST /api/v1/chat/guest` | ✓ | ✓ | — | — | Cookie trước lần gửi đầu |
+| `DELETE /api/v1/chat/sessions/{session_id}` | 👤 | 👤 | — | — | Lưu trữ đúng chủ |
+| `GET /api/v1/admin/chat/sessions/{session_id}` | — | — | — | 👤 | Admin tạo phiên |
+| `DELETE /api/v1/admin/chat/sessions/{session_id}` | — | — | — | 👤 | Admin tạo phiên |
 | `GET /api/v1/admin/reports/summary` | — | — | — | ✓ | [Báo cáo theo kỳ và số liệu hiện tại](../../backend/app/modules/reporting/router.py#L23) |
 | `GET /api/v1/admin/reports/export` | — | — | — | ✓ | [Xuất CSV cùng bộ lọc và cách tính](../../backend/app/modules/reporting/router.py#L28) |
 | `GET /api/v1/admin/audit-logs` | — | — | — | ✓ | [Toàn cửa hàng](../../backend/app/modules/audit/router.py#L18) |

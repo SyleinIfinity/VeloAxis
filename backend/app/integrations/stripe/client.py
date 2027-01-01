@@ -1,4 +1,4 @@
-"""Stripe Checkout Cloud Run client (CreateCheckout / InspectCheckout / ExpireCheckout v1)."""
+"""Cloud Run client for Checkout, inspection, expiry and full Stripe refunds (v1)."""
 
 from __future__ import annotations
 

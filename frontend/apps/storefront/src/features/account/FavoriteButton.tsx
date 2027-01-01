@@ -4,7 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { changeFavorite, listFavorites } from "./api";
 
 export function FavoriteButton({ variantId }: { variantId?: string }) {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const client = useQueryClient();
@@ -26,7 +26,10 @@ export function FavoriteButton({ variantId }: { variantId?: string }) {
         type="button"
         aria-pressed={saved}
         disabled={
-          !variantId || mutation.isPending || Boolean(user && !query.isSuccess)
+          !variantId ||
+          isLoading ||
+          mutation.isPending ||
+          Boolean(user && !query.isSuccess)
         }
         onClick={() => {
           if (!user)

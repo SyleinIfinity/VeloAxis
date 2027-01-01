@@ -36,13 +36,19 @@ test("address CRUD, accent-free selector and changing province resets ward", asy
     .click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Số nhà, đường").fill("12 Lê Lợi");
-  await dialog.getByLabel("Tìm tỉnh/thành phố", { exact: true }).fill("ha noi");
-  await dialog.getByLabel("Tỉnh/Thành phố", { exact: true }).selectOption("01");
-  await dialog.getByLabel("Tìm phường/xã", { exact: true }).fill("ba dinh");
-  await dialog.getByLabel("Phường/Xã", { exact: true }).selectOption("00004");
-  await dialog.getByLabel("Tỉnh/Thành phố", { exact: true }).selectOption("48");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).fill("ha noi");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).press("ArrowDown");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).press("Enter");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).fill("ba dinh");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).press("ArrowDown");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).press("Enter");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).fill("da nang");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).press("ArrowDown");
+  await dialog.getByLabel("Tỉnh/Thành phố", {exact:true}).press("Enter");
   await expect(dialog.getByLabel("Phường/Xã", { exact: true })).toHaveValue("");
-  await dialog.getByLabel("Phường/Xã", { exact: true }).selectOption("20194");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).fill("hai chau");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).press("ArrowDown");
+  await dialog.getByLabel("Phường/Xã", {exact:true}).press("Enter");
   await dialog.getByRole("button", { name: "Lưu địa chỉ" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("12 Lê Lợi", { exact: true })).toBeVisible();
@@ -130,6 +136,31 @@ test("payment conflict refreshes state and checkout handoff stays explicit", asy
   await expect(
     page.getByRole("button", { name: "Hủy đơn", exact: true }),
   ).toHaveCount(0);
+});
+test("favorites wait for the current customer when the product page opens", async ({
+  page,
+}) => {
+  await mockAccount(page, { empty: true });
+  let release!: () => void;
+  const session = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/me", async (route) => {
+    await session;
+    await route.fallback();
+  });
+  const save = page.getByRole("button", { name: "Lưu yêu thích" });
+  try {
+    await page.goto("/products/veloaxis-r1?variant_id=r1-green-m");
+    await expect(save).toBeVisible();
+    await expect(save).toBeDisabled();
+  } finally {
+    release();
+  }
+  await save.click();
+  await expect(
+    page.getByRole("button", { name: "Đã yêu thích" }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 test("favorites link to selected SKU, remove and save from detail", async ({
   page,

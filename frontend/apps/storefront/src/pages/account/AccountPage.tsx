@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { AvatarEditor } from "../../features/account/AvatarEditor";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -55,23 +56,59 @@ function formatDefaultAddress(address: DefaultAddress): string {
 }
 
 function ProfileForm({ user }: { user: UserMe }) {
-  const { setUser } = useAuth();
+  const { setUser, refreshUser } = useAuth();
   const [fullName, setFullName] = useState(user.full_name ?? "");
   const [phone, setPhone] = useState(user.phone);
-  const [email, setEmail] = useState(user.email ?? "");
+  const [editing, toggle] = useState(false);
+  const edit = useRef<HTMLButtonElement>(null);
+  const [phoneError, invalid] = useState("");
+  function finish() {
+    toggle(false);
+    setServerError("");
+    invalid("");
+    setFullNameError("");
+    requestAnimationFrame(() => edit.current?.focus());
+  }
+  async function addEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (user.email || saving) return;
+    setSaving(true);
+    setEmailError("");
+    try {
+      setUser(
+        await updateMeAccount({
+          email: String(new FormData(event.currentTarget).get("email")).trim(),
+        }),
+      );
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code === "EMAIL_READ_ONLY"
+      ) {
+        // Another tab may have added the first email. Keep unsaved name/phone edits.
+        await refreshUser();
+        setNotice(
+          "Email đã được bổ sung trước đó. Thông tin tài khoản đã được tải lại.",
+        );
+        return;
+      }
+      setEmailError(
+        err instanceof Error ? err.message : "Chưa lưu được email.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
   const [fullNameError, setFullNameError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [serverError, setServerError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const normalizedDraftEmail = email.trim().toLowerCase();
-  const normalizedCurrentEmail = (user.email ?? "").trim().toLowerCase();
-  const emailChanged = normalizedDraftEmail !== normalizedCurrentEmail;
-
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || !editing) return;
 
     const trimmedName = fullName.trim();
     if ((trimmedName || user.full_name) && trimmedName.length < 2) {
@@ -82,15 +119,28 @@ function ProfileForm({ user }: { user: UserMe }) {
       return;
     }
 
-    const emailInput = event.currentTarget.elements.namedItem(
-      "email",
-    ) as HTMLInputElement;
-    if (email.trim() && !emailInput.validity.valid) {
-      setEmailError("Nhập địa chỉ email hợp lệ.");
-      emailInput.focus();
+    const compact = phone.trim().replace(/[ .-]/g, "").replace(/^\+84/, "0");
+    const form = event.currentTarget;
+    if (
+      compact &&
+      !/^0(?:(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-46-9])\d{7}|2\d{9})$/.test(
+        compact,
+      )
+    ) {
+      invalid("Số điện thoại Việt Nam không hợp lệ.");
+      form.querySelector<HTMLInputElement>("[name=phone]")?.focus();
       return;
     }
-
+    const changes = {
+      ...(trimmedName !== (user.full_name ?? "")
+        ? { full_name: trimmedName }
+        : {}),
+      ...(phone.trim() !== user.phone ? { phone: phone.trim() } : {}),
+    };
+    if (!Object.keys(changes).length) {
+      finish();
+      return;
+    }
     setSaving(true);
     setFullNameError("");
     setEmailError("");
@@ -98,17 +148,23 @@ function ProfileForm({ user }: { user: UserMe }) {
     setNotice("");
 
     try {
-      const updated = await updateMeAccount({
-        full_name: trimmedName || undefined,
-        phone: phone.trim(),
-        email: email.trim(),
-      });
+      const updated = await updateMeAccount(changes);
       setUser(updated);
-      setFullName(updated.full_name ?? "");
-      setPhone(updated.phone);
-      setEmail(updated.email ?? "");
+      finish();
       setNotice("Đã lưu thay đổi thông tin tài khoản.");
     } catch (err) {
+      if (err instanceof ApiError && err.status === 422) {
+        const field = JSON.stringify(err.details ?? err.message).match(
+          /phone|điện thoại/i,
+        )
+          ? "phone"
+          : "full_name";
+        (field === "phone" ? invalid : setFullNameError)(err.message);
+        requestAnimationFrame(() =>
+          form.querySelector<HTMLInputElement>("[name=" + field + "]")?.focus(),
+        );
+        return;
+      }
       setServerError(
         err instanceof ApiError
           ? err.message
@@ -126,9 +182,16 @@ function ProfileForm({ user }: { user: UserMe }) {
       aria-labelledby="profile-heading"
     >
       <div className="profile-summary-head">
-        <ProfileAvatar avatarUrl={user.avatar_url} name={user.full_name || user.username} />
+        <AvatarEditor>
+          <ProfileAvatar
+            avatarUrl={user.avatar_url}
+            name={user.full_name || user.username}
+          />
+        </AvatarEditor>
         <div>
-          <p className="profile-summary-name">{user.full_name || user.username}</p>
+          <p className="profile-summary-name">
+            {user.full_name || user.username}
+          </p>
           <p className="profile-summary-meta">
             <span>{user.email ?? "Chưa có email"}</span>
             <span aria-hidden="true">·</span>
@@ -157,6 +220,26 @@ function ProfileForm({ user }: { user: UserMe }) {
         </div>
       </div>
 
+      {!editing && (
+        <button
+          type="button"
+          className="button subtle"
+          ref={edit}
+          onClick={() => {
+            setFullName(user.full_name ?? "");
+            setPhone(user.phone);
+            setNotice("");
+            toggle(true);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLInputElement>("#profile [name=full_name]")
+                ?.focus(),
+            );
+          }}
+        >
+          ✎ Chỉnh sửa
+        </button>
+      )}
       <form
         className="account-form"
         noValidate
@@ -167,7 +250,8 @@ function ProfileForm({ user }: { user: UserMe }) {
             label="Họ và tên"
             name="full_name"
             autoComplete="name"
-            value={fullName}
+            readOnly={!editing}
+            value={editing ? fullName : (user.full_name ?? "")}
             error={fullNameError}
             required={Boolean(user.full_name)}
             disabled={saving}
@@ -182,36 +266,17 @@ function ProfileForm({ user }: { user: UserMe }) {
             name="phone"
             type="tel"
             autoComplete="tel"
-            value={phone}
+            readOnly={!editing}
+            error={phoneError}
+            value={editing ? phone : user.phone}
             disabled={saving}
             onChange={(event) => {
               setNotice("");
+              invalid("");
               setPhone(event.target.value);
             }}
           />
         </div>
-
-        <FormField
-          label="Email"
-          name="email"
-          type="email"
-          autoComplete="email"
-          value={email}
-          error={emailError}
-          hint={
-            emailChanged
-              ? "Đổi email sẽ đặt lại trạng thái xác minh email."
-              : user.email_verified
-                ? "Email đã được xác minh."
-                : "Email chưa được xác minh."
-          }
-          disabled={saving}
-          onChange={(event) => {
-            setEmailError("");
-            setNotice("");
-            setEmail(event.target.value);
-          }}
-        />
 
         <div className="profile-default-address">
           <div className="profile-default-address-main">
@@ -247,10 +312,36 @@ function ProfileForm({ user }: { user: UserMe }) {
           </p>
         )}
 
-        <button className="button primary profile-save" disabled={saving}>
-          {saving ? "Đang lưu..." : "Lưu thay đổi"}
-        </button>
+        {editing && (
+          <>
+            <button
+              className="button subtle"
+              type="button"
+              disabled={saving}
+              onClick={finish}
+            >
+              Hủy
+            </button>
+            <button className="button primary profile-save" disabled={saving}>
+              {saving ? "Đang lưu..." : "Lưu thay đổi"}
+            </button>
+          </>
+        )}
       </form>
+      {!user.email && (
+        <form className="account-form" onSubmit={addEmail}>
+          <FormField
+            label="Email"
+            name="email"
+            type="email"
+            required
+            error={emailError}
+          />
+          <button className="button primary" disabled={saving}>
+            Bổ sung email
+          </button>
+        </form>
+      )}
     </section>
   );
 }
@@ -263,6 +354,7 @@ export function AccountPage() {
     queryFn: fetchMe,
     staleTime: 0,
     refetchOnMount: "always",
+    refetchOnWindowFocus: false,
   });
   const { state } = useLocation();
   const [searchParams] = useSearchParams();
@@ -293,7 +385,10 @@ export function AccountPage() {
         </p>
       )}
       <ProfileForm key={user.id} user={user} />
-      <AccountSecurity key={`security-${user.id}-${user.email ?? ""}`} user={user} />
+      <AccountSecurity
+        key={`security-${user.id}-${user.email ?? ""}`}
+        user={user}
+      />
     </>
   );
 }

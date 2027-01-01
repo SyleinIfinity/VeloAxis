@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { Link } from "react-router";
 import {
-  getHomeCollections,
+  getFeatured,
+  useCategories,
   isLocalCatalog,
 } from "../../features/catalog/api/repository";
-import { lowestPricedVariant } from "@veloaxis/domain/catalog";
+
 import { ProductCard, ProductImage } from "../../shared/ui/ProductCard";
 import { ErrorState, Loading } from "../../shared/ui/States";
 
@@ -18,9 +19,10 @@ const categoryPhotos: Record<string, string> = {
 };
 
 export function HomePage() {
+  const categories = useCategories();
   const collections = useQuery({
     queryKey: ["home-collections"],
-    queryFn: ({ signal }) => getHomeCollections(signal),
+    queryFn: ({ signal }) => getFeatured(signal),
   });
 
   useEffect(() => {
@@ -51,23 +53,37 @@ export function HomePage() {
         {collections.isError && (
           <ErrorState retry={() => void collections.refetch()} />
         )}
-        {collections.data && collections.data.categories.length > 0 && (
+        {categories.isError && (
+          <ErrorState
+            title="Chưa tải được danh mục"
+            retry={() => void categories.refetch()}
+          />
+        )}
+        {categories.data && categories.data.length > 0 && (
           <section aria-labelledby="home-categories">
             <h2 id="home-categories">Khám phá theo danh mục</h2>
             <ul className="home-category-grid">
-              {collections.data.categories.map((category) => (
+              {categories.data.map((category) => (
                 <li key={category.id}>
                   <Link
                     className="home-category"
                     to={`/products?${new URLSearchParams({ kind: category.kind, category_id: category.id })}`}
                   >
-                    <ProductImage
-                      src={
-                        (isLocalCatalog && categoryPhotos[category.id]) ||
-                        category.image
-                      }
-                      alt=""
-                    />
+                    {(isLocalCatalog && categoryPhotos[category.id]) ||
+                    category.image ? (
+                      <ProductImage
+                        src={
+                          (isLocalCatalog && categoryPhotos[category.id]) ||
+                          category.image ||
+                          ""
+                        }
+                        alt=""
+                      />
+                    ) : (
+                      <i aria-hidden="true">
+                        {category.kind === "BIKE" ? "🚲" : "⚙"}
+                      </i>
+                    )}
                     <span>
                       {category.kind === "BIKE" &&
                       !category.name
@@ -83,7 +99,7 @@ export function HomePage() {
             </ul>
           </section>
         )}
-        {collections.data && collections.data.featured.length > 0 && (
+        {collections.data && collections.data.length > 0 && (
           <section aria-labelledby="home-sale">
             <div className="home-section-heading">
               <h2 id="home-sale">
@@ -96,11 +112,10 @@ export function HomePage() {
               </Link>
             </div>
             <div className="product-grid home-product-grid">
-              {collections.data.featured.map((product) => (
+              {collections.data.map((product) => (
                 <ProductCard
                   key={product.id}
                   product={product}
-                  variantId={lowestPricedVariant(product.variants)?.id}
                   from={
                     isLocalCatalog ? "/products?sale_only=true" : "/products"
                   }

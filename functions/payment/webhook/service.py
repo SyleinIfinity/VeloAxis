@@ -29,12 +29,15 @@ def webhook(request):
 
     obj = event.data.object.to_dict()
     metadata = obj.get("metadata") or {}
+    environment = os.getenv("APP_ENV", "dev")
+    if metadata.get("environment", environment) != environment:
+        return {"code": "ENVIRONMENT_MISMATCH"}, 400
     payload = {
         "version": 1,
         "request_id": event.id,
         "provider": "STRIPE",
         "payment_mode": "TEST",
-        "environment": os.getenv("APP_ENV", "dev"),
+        "environment": environment,
         "provider_event_id": event.id,
         "event_type": event.type,
         "object_id": obj["id"],

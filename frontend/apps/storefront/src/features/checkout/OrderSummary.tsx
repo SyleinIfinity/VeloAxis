@@ -1,5 +1,6 @@
 import { ProductImage } from "../../shared/ui/ProductCard";
 import { money } from "@veloaxis/domain/catalog";
+import { OrderTotals } from "./OrderTotals";
 import type { Quote } from "@veloaxis/domain/order-model";
 
 export function OrderSummary({
@@ -34,18 +35,7 @@ export function OrderSummary({
         </div>
       ))}
       <dl className="order-totals">
-        <div>
-          <dt>Tạm tính</dt>
-          <dd>{money(quote.subtotal)}</dd>
-        </div>
-        <div>
-          <dt>Phí giao hàng</dt>
-          <dd>{money(quote.shipping_fee)}</dd>
-        </div>
-        <div className="order-total">
-          <dt>Tổng tiền</dt>
-          <dd>{money(quote.total)}</dd>
-        </div>
+        <OrderTotals quote={quote} totalClass="order-total" totalLabel="Tổng tiền" />
       </dl>
     </section>
   );

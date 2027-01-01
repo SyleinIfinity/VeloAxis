@@ -405,3 +405,13 @@
     width: 68px;
   }
 }
+
+.order-code {
+  margin: 4px 0 0;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.order-timeline li[aria-current="step"] strong {
+  color: var(--shop-accent-dark);
+}

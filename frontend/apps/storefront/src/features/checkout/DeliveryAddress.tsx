@@ -14,13 +14,18 @@ export function DeliveryAddress({
   ownerId,
   addresses,
   selected,
+  missing,
+  recipient,
   onSelect,
   locked,
 }: {
   ownerId: string;
   addresses: Address[];
   selected?: Address;
-  onSelect: (id: string) => void;
+  /** Bản ghi đang chọn đã bị xóa khỏi sổ địa chỉ. */
+  missing: boolean;
+  recipient: { full_name: string; phone: string };
+  onSelect: (address: Address) => void;
   locked: boolean;
 }) {
   const client = useQueryClient();
@@ -31,7 +36,7 @@ export function DeliveryAddress({
   async function added(address: Address) {
     const key = ["addresses", ownerId];
     client.setQueryData<Address[]>(key, (list = []) => [...list, address]);
-    onSelect(address.id);
+    onSelect(address);
     await Promise.all([
       client.invalidateQueries({ queryKey: key }),
       client.invalidateQueries({ queryKey: AUTH_ME_QUERY_KEY }),
@@ -43,19 +48,33 @@ export function DeliveryAddress({
       <PinIcon />
       <div data-testid="delivery-address">
         <strong>Địa chỉ nhận hàng</strong>
-        <p>{selected ? formatAddress(selected) : "Chưa thêm địa chỉ"}</p>
+        {selected ? (
+          <>
+            <p>
+              <b>{recipient.full_name}</b> · {recipient.phone}
+            </p>
+            <p>{formatAddress(selected)}</p>
+          </>
+        ) : (
+          <p>Chưa thêm địa chỉ</p>
+        )}
+        {missing && (
+          <p className="form-alert" role="alert">
+            Địa chỉ đã chọn không còn trong sổ. Vui lòng chọn lại.
+          </p>
+        )}
       </div>
       {!locked && (
         <button
           type="button"
           className="link-button"
           onClick={() => {
-            if (!selected) return setAdding(true);
-            setChoice(selected.id);
+            if (!addresses.length) return setAdding(true);
+            setChoice(missing ? "" : (selected?.id ?? ""));
             picker.current?.showModal();
           }}
         >
-          {selected ? "Thay đổi" : "+ Thêm địa chỉ"}
+          {addresses.length ? "Đổi" : "+ Thêm địa chỉ"}
         </button>
       )}
       <dialog ref={picker} className="address-dialog" aria-labelledby="picker-title">
@@ -70,6 +89,14 @@ export function DeliveryAddress({
                 onChange={() => setChoice(address.id)}
               />
               <span>
+                {(address.recipient_name || address.recipient_phone) && (
+                  <strong>
+                    {[address.recipient_name, address.recipient_phone]
+                      .filter(Boolean)
+                      .join(" · ")}
+                    <br />
+                  </strong>
+                )}
                 {formatAddress(address)}
                 {address.is_default && <span className="default-badge">Mặc định</span>}
               </span>
@@ -93,9 +120,11 @@ export function DeliveryAddress({
           <button
             type="button"
             className="button primary"
+            disabled={!choice}
             onClick={() => {
-              onSelect(choice);
+              const chosen = addresses.find((a) => a.id === choice);
               picker.current?.close();
+              if (chosen) onSelect(chosen);
             }}
           >
             Dùng địa chỉ này

@@ -53,3 +53,8 @@
 .checkout-return {
   margin-block: 0 16px;
 }
+
+.total-discount {
+  color: #047857;
+  font-weight: 600;
+}

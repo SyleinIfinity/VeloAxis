@@ -1,3 +1,4 @@
+import {SupportDesk} from "../../features/support/SupportDesk";
 import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router";
 import { Loading } from "@veloaxis/ui/States";
@@ -14,6 +15,7 @@ const tabs = [
   { label: "Tra cứu tồn kho", Panel: InventoryPanel },
   { label: "Kiểm kê kho", Panel: Stocktakes, staffOnly: true },
   { label: "Voucher phụ trách", Panel: VouchersPanel },
+  { label: "Tư vấn trực tiếp", Panel: SupportDesk, staffOnly: true },
 ];
 
 export function StaffPortalPage() {

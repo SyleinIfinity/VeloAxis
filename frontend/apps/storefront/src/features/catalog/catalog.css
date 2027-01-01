@@ -366,3 +366,5 @@
     gap: 16px;
   }
 }
+.card-config{padding:12px;text-align:center;color:#91300e;font-weight:600;border-top:1px solid #dde2e9}
+.detail-specs dd,.option-list button{overflow-wrap:anywhere;max-width:100%}

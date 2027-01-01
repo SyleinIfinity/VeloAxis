@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./client.ts",
+    "./support": "./support.ts",
     "./schema": "./generated/schema.ts"
   },
   "dependencies": {
