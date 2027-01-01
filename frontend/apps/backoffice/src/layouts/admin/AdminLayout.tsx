@@ -17,6 +17,7 @@ import "./admin-live.css";
 const groups = [
   { label: "Điều hành", items: [
     { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
+    { to: "/admin/reports", label: "Báo cáo", icon: "grid" },
     { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
   ] },
   { label: "Kinh doanh", items: [
@@ -30,9 +31,12 @@ const groups = [
   ] },
   { label: "Vận hành", items: [
     { to: "/admin/inventory", label: "Kho hàng", icon: "package" },
+    { to: "/admin/issues", label: "Yêu cầu & sự cố", icon: "alert" },
   ] },
   { label: "Hệ thống", items: [
-    { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },
+    { to: "/admin/staff", label: "Nhân viên", icon: "user" },
+    { to: "/admin/email-outbox", label: "Hàng đợi email", icon: "bell" },
+    { to: "/admin/audit-logs", label: "Nhật ký", icon: "clock" },
   ] },
 ];
 const navItems = groups.flatMap(group => group.items);

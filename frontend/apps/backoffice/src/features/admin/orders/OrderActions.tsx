@@ -16,7 +16,7 @@ export type OrderAction =
   | { kind: "inspect" }
   | { kind: "reconcile"; payment: Payment };
 
-type StaffChoice = { id: string; label: string };
+export type StaffChoice = { id: string; label: string };
 const titles: Record<OrderAction["kind"], string> = {
   assign: "Phân công nhân viên", advance: "Cập nhật tiến độ", cancel: "Yêu cầu hủy đơn",
   collect: "Xác nhận thu COD", deliveryFailure: "Giao hàng không thành công",
@@ -41,7 +41,7 @@ export function StaffName({ id }: { id: string | null }) {
   return <span>{staff.data.employee_code} · {staff.data.full_name || staff.data.username}</span>;
 }
 
-function StaffPicker({ choice, onChoose, disabled }: { choice: StaffChoice | null; onChoose: (choice: StaffChoice | null) => void; disabled: boolean }) {
+export function StaffPicker({ choice, onChoose, disabled }: { choice: StaffChoice | null; onChoose: (choice: StaffChoice | null) => void; disabled: boolean }) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const search = useDebouncedSearch(q);
