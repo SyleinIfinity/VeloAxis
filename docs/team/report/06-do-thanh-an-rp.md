@@ -10,6 +10,7 @@
 - Email: danh sách lọc VA/PH/VX, sự kiện, trạng thái, khoảng giờ Việt Nam; detail và attempts. Retry chỉ khi có đầy đủ bằng chứng thất bại đã xác nhận, đến hạn, không có kết quả bất định/tiếp nhận. Lý do, đọc lại trước ghi, khóa lặp; endpoint retry riêng trong đợt. Không thêm lượt voucher hay tự gửi lại thư mời/OTP.
 - Audit: limit recent 20/50/100/200; tác nhân nếu tra được, hành động, loại bản ghi và tóm tắt allowlist mã nghiệp vụ/trạng thái/version. Không hiện JSON, lý do tự do, nội dung thư, thông tin xác thực/UUID thô.
 - Dashboard: các nguồn đọc độc lập, tổng đơn, phiếu chờ duyệt, tồn thấp, sự cố mở và thư lỗi/chưa rõ; số đếm mở đúng danh sách, lỗi không thành 0. Link kiểm tra đầu/giữa/cuối ca, không giả lập tổng chưa có API hay biên bản giao ca. Reports: thời gian inclusive → exclusive, nhóm ngày/tháng/năm, TEST/LIVE, threshold, top_n; hiển thị tiền theo nguồn server, phương thức, kỳ, tỷ lệ hủy, top hàng, voucher, Staff, tồn hiện tại. Biểu đồ có giá trị và bảng thay thế. CSV dùng bộ lọc kết quả đang xem.
+- Sửa luồng từ Báo cáo/Tổng quan sang Kho: ổn định callback lưu bộ lọc dùng chung và bỏ qua cập nhật không thay đổi, tránh vòng lặp khi nhận tham số URL. Thêm ca E2E hồi quy `admin-report-inventory-06.spec.ts` (lọc tồn thấp, ngưỡng, đổi lọc/tab và mở SKU từ Báo cáo).
 - Giữ Staff, Storefront, chatbot, backend/schema/contract/dependencies. Không thêm fixture runtime hay ghi dev, không đổi route assistant. Admin thêm route riêng và CSS.
 
 ## Chạy và xem
@@ -25,7 +26,7 @@
 - Backend guard/contract/permissions/serverless/env/CI/split web: **41/41 pass**, chỉ kiểm thử không cần DB thật.
 - `git diff --cached --check` và áp dụng patch trên baseline Task 04 + 05: pass.
 - 12 unit test Task 06: chuyển trạng thái Staff/sự cố/đợt, stale read, chặn TARGETED, retry hợp lệ và thiếu bằng chứng, giá trị integer, mốc Việt Nam và audit allowlist. Hồi quy 16 ca Task 04–05.
-- Theo yêu cầu hiện tại, chưa chạy kiểm thử giao diện thực tế hoặc Playwright, chưa tạo chương trình/đợt thật, chưa thử ghi đồng thời PostgreSQL, Mailtrap, GCS/worker; không báo hoàn thành nghiệm thu 06.
+- Playwright hồi quy vừa bổ sung chưa chạy được do môi trường kiểm thử thiếu executable Chromium; cần xác nhận lại trên máy phát triển. Chưa nghiệm thu giao diện toàn bộ, chưa tạo chương trình/đợt thật, chưa thử ghi đồng thời PostgreSQL, Mailtrap, GCS/worker; không báo hoàn thành nghiệm thu 06.
 - Các ca cần chạy ở lượt nghiệm thu (test DB cô lập): phân trang staff, hủy xác nhận, mời lại và xung đột phiên; sự cố đóng không có thao tác; tạo hai đợt cùng chương trình, public/scheduled/targeted bị chặn, pause/resume/end và không cấp trùng; thư thất bại vs unknown; audit đối chiếu tác nhân; summary và CSV ở ranh giới 31/12 cho TEST/LIVE, nguồn lỗi riêng; luồng đầu–cuối ca, desktop 1440px và mobile 320/390/768px; chạy E2E hồi quy hiện có.
 
 ## Phối hợp tiếp
