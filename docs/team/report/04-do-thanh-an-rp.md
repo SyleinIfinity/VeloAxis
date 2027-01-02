@@ -49,3 +49,18 @@
 - Playwright: **2/2 ca P2 đạt**. Stripe: PENDING_PAYMENT/PENDING hiển thị hai giá trị “Chờ thanh toán” với tiêu đề rõ ràng; COD: COMPLETED/PENDING hiện “Hoàn thành” và “Chờ thanh toán” độc lập. Kiểm tra danh sách và chi tiết ở 1440, 390, 320 px, không tràn ngang, không có request ghi.
 - Chạy lại ESLint, typecheck hai workspace, build Backoffice và unit policy (7/7): đạt. Chạy toàn bộ `playwright.split.config.ts --workers=3` trên bản có P0 + P2: **151/151 đạt** (Chromium headless, API giả lập; gồm 4 ca P0 và 2 ca P2).
 - Minh chứng: 8 ảnh PNG tạo từ hai ca P2, tên theo phương thức, chiều rộng 1440/390 và list/detail; dữ liệu toàn bộ là fixture (tên, số điện thoại, email .invalid, mã đơn giả), không chứa dữ liệu thật. Ảnh được xuất vào Playwright test-results và sẽ đính kèm PR, không commit ảnh vào repository. Chưa kiểm tra trực tiếp trên dữ liệu deploy, thiết bị di động thật hay trình duyệt khác.
+
+### Kiểm thử giao diện thực tế sau Change Request
+
+- Đã chạy Backoffice với Backend và database của dự án.
+- Kiểm tra nhãn trạng thái đơn hàng và thanh toán trên
+  danh sách và chi tiết đơn hàng ở Desktop và Mobile.
+- Stripe: đơn chờ thanh toán, thanh toán thất bại;
+  hai trạng thái hiển thị độc lập.
+- COD: đơn hoàn thành, thanh toán chờ xử lý;
+  hai trạng thái hiển thị độc lập.
+- Không ghi nhận lỗi chồng lấn hoặc mất nội dung nhãn
+  trên các ảnh kiểm thử Mobile.
+- Trường hợp Stripe có cả hai trạng thái chờ thanh toán
+  đã được kiểm tra bằng Playwright với dữ liệu giả lập.
+- Minh chứng giao diện thực tế được đính kèm PR #45.
