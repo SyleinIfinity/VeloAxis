@@ -30,6 +30,7 @@ export function useStocktakeMutation<T>(
           ["staff", "inventory"],
           ["admin", "summary"],
           ["admin-catalog"],
+          ["admin-inventory"],
           [...key, "stock"],
         ]) {
           void cache.invalidateQueries({ queryKey });

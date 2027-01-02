@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-type ListState = { q: string; status: string; page: number; scroll: number };
+type ListState = { q: string; status: string; page: number; scroll: number; selection?: string; kind?: string; category?: string; brand?: string; threshold?: number };
 const initial: ListState = { q: "", status: "", page: 1, scroll: 0 };
 const ListContext = createContext<{
   state: Record<string, ListState>;

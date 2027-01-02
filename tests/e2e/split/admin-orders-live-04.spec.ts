@@ -339,6 +339,33 @@ test("an interrupted sign-out stays locked in every tab until a confirmed retry"
   }
 });
 
+test("a late storage update after a logout broadcast verifies the session before unlocking", async ({ page, context }) => {
+  const session = await sharedSession(context);
+  await openCustomerDraft(page);
+  const other = await context.newPage();
+  await other.goto(office + "/admin/customers");
+  await expect(other.locator(".admin-shell")).toBeVisible();
+  const key = "veloaxis:backoffice:signout-pending";
+  // This tab still sees the marker when the success signal reaches it.
+  await other.evaluate(marker => localStorage.setItem(marker, "1"), key);
+  session.setUser(null);
+  await other.evaluate(() => {
+    const channel = new BroadcastChannel("veloaxis:backoffice:changed");
+    channel.postMessage("changed");
+    channel.close();
+  });
+  await expect(page.getByRole("dialog", { name: "Chưa thể đăng xuất" })).toBeVisible();
+  const before = session.reads.get(page) ?? 0;
+  const release = session.hold(page);
+  try {
+    await other.evaluate(marker => localStorage.removeItem(marker), key);
+    await expect.poll(() => session.reads.get(page) ?? 0).toBeGreaterThan(before);
+    await expectPrivacyGate(page);
+  } finally { release(); }
+  await expect(page).toHaveURL(office + "/login");
+  await expect(page.locator(".admin-shell, dialog")).toHaveCount(0);
+});
+
 test("retrying a failed logout never signs out a newly identified Staff account", async ({ context, page }) => {
   const session = await sharedSession(context);
   let attempts = 0;

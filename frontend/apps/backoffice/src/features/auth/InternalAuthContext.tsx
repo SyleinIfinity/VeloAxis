@@ -202,6 +202,10 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
     } catch { /* Fall back to storage + lifecycle events. */ }
     const onStorage = (event: StorageEvent) => {
       if (event.key === SESSION_SIGNAL && event.newValue) void verify(false, true);
+      // BroadcastChannel can announce completion before this tab sees the
+      // cleared marker. Recheck with the server before removing the gate.
+      if (event.key === LOGOUT_PENDING && event.newValue === null &&
+          current.current.problem === "logout") void verify(false, true);
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") block();

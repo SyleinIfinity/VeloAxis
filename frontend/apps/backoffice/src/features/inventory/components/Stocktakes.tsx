@@ -8,13 +8,16 @@ import { StocktakeDetail } from "./StocktakeDetail";
 import { Failure, formatTime, Pager, Status, statuses } from "./StocktakeUI";
 import { StocktakeForm } from "./StocktakeForm";
 
-export function Stocktakes() {
+export function Stocktakes({selectedId, initialCode, onSelect}: {selectedId?:string; initialCode?:string; onSelect?:(id?:string)=>void} = {}) {
   const { reviewer, key } = useStocktakeScope();
-  const [selected, select] = useState<string>();
-  const [code, setCode] = useState("");
+  const [localSelection, setLocalSelection] = useState<string>();
+  const selected=onSelect?selectedId:localSelection;
+  const select=onSelect??setLocalSelection;
+  const [code, setCode] = useState(initialCode??"");
   const [filters, setFilters] = useState<Filters>({
     page: 1,
-    status: reviewer ? "PENDING" : undefined,
+    status: reviewer && !initialCode ? "PENDING" : undefined,
+    stocktake_code: initialCode,
   });
   const list = useQuery({
     queryKey: [...key, "list", filters],
