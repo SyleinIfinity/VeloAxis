@@ -210,10 +210,13 @@ function ProductInformation({
 function Publication({
   product,
   taxonomy,
+  hasUnpublishedChanges,
 }: {
   product: Product;
   taxonomy: Taxonomy;
+  hasUnpublishedChanges: boolean;
 }) {
+  const [action, setAction] = useState("");
   const missing: { text: string; id: string }[] = [];
   const category = taxonomy.categories.find((c) => c.id === product.category);
   // Ancestors may hide a branch even when the selected category is active.
@@ -245,6 +248,7 @@ function Publication({
     missing.push({ text: "Ảnh sản phẩm", id: "product-gallery" });
   if (!product.variants.some((v) => v.status === "ACTIVE" && v.list_price > 0))
     missing.push({ text: "SKU bán được, có giá hợp lệ", id: "product-skus" });
+  const publishBlocked = hasUnpublishedChanges || missing.length > 0;
   const paths = {
     publish: "/api/v1/admin/products/{id}/publish",
     hide: "/api/v1/admin/products/{id}/hide",
@@ -276,13 +280,15 @@ function Publication({
           </ul>
         </div>
       )}
-      <p>
-        Tồn bằng 0 không phải là thiếu bản ghi tồn. Máy chủ kiểm tra điều kiện
-        xuất bản cuối cùng, bao gồm bản ghi tồn hợp lệ.
-      </p>
+      {hasUnpublishedChanges &&
+        product.status !== "ACTIVE" &&
+        product.status !== "DISCONTINUED" && (
+          <p role="status">Lưu các thay đổi của sản phẩm trước khi xuất bản.</p>
+        )}
       {product.status !== "DISCONTINUED" && (
         <SaveForm
           label="Đổi trạng thái"
+          disabled={action === "publish" && publishBlocked}
           confirm={(form) =>
             "Xác nhận " +
             ({ publish: "xuất bản", hide: "ẩn", discontinue: "ngừng bán" }[
@@ -307,10 +313,15 @@ function Publication({
           }}
         >
           <Field label="Thao tác">
-            <select required name="action" defaultValue="">
+            <select
+              required
+              name="action"
+              value={action}
+              onChange={(event) => setAction(event.target.value)}
+            >
               <option value="">Chọn thao tác</option>
               {product.status !== "ACTIVE" && (
-                <option value="publish" disabled={missing.length > 0}>
+                <option value="publish" disabled={publishBlocked}>
                   Xuất bản
                 </option>
               )}
@@ -332,6 +343,7 @@ export function ProductEditor({
   onBack,
   onDirty,
   onBusy,
+  hasUnpublishedChanges,
   ready,
   reload,
 }: {
@@ -341,6 +353,7 @@ export function ProductEditor({
   onBack: () => void;
   onDirty: (section: string, dirty: boolean) => void;
   onBusy: (busy: boolean) => void;
+  hasUnpublishedChanges: boolean;
   ready: boolean;
   reload: () => Promise<void>;
 }) {
@@ -464,7 +477,13 @@ export function ProductEditor({
                 label="Trạng thái sản phẩm"
                 snapshot={{ "Trạng thái": product.status }}
               >
-                {() => <Publication product={product} taxonomy={taxonomy} />}
+                {() => (
+                  <Publication
+                    product={product}
+                    taxonomy={taxonomy}
+                    hasUnpublishedChanges={hasUnpublishedChanges}
+                  />
+                )}
               </ProductDraftSection>
             </>
           )}

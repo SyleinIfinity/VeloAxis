@@ -31,8 +31,7 @@
 
 - Dũng: đối chiếu quyền GCS ADC/IAM, ảnh thật theo SKU, logo/cover sau khi tải lại và signed URL hết hạn; kiểm tra dữ liệu ảnh thật và điều kiện xuất bản. Server xử lý uniqueness toàn DB, thiếu bản ghi tồn và dọn ảnh không còn dùng.
 - Khánh/Bin: xác nhận hàng hoàn liên kết mã đơn/mã biến động; DTO movement chỉ có mã chứng từ, không có ID đơn/phiếu để mở trực tiếp, nên tra theo mã được trả. Không suy từ chuỗi lý do.
-- Chưa nghiệm thu thao tác ghi trên PostgreSQL cô lập, GCS thật, Storefront với catalog đã xuất bản, trực tiếp trên thiết bị cảm ứng hoặc ảnh PR; sẽ cần kiểm thử và cập nhật báo cáo. Không tự thêm dữ liệu shared dev.
-- Các form con ghi độc lập; khi dữ liệu phiên bản mới được nạp, cần kiểm tra lại phần chỉnh sửa chưa lưu ở form khác. Xác nhận rời form trong các thao tác nội bộ không phải cơ chế chặn toàn bộ điều hướng trình duyệt.
+- Kết quả kiểm tra các form ghi độc lập và PostgreSQL cô lập được cập nhật ở cuối báo cáo.
 - Task 06 tiếp tục nhân viên, sự cố, voucher, email, audit, dashboard/báo cáo; không gộp nhiệm vụ.
 
 ## Review PR #46 — P1: giữ bản nháp khi lưu từng phần
@@ -60,4 +59,12 @@ Kết quả chạy trên bản sửa P1: lint, typecheck cả hai workspace và 
 
 Ảnh minh chứng E2E: `P1-1440-retained-draft.png`, `P1-390-retained-draft.png`, `P1-409-comparison.png`. Chỉ chứa dữ liệu giả lập, không có thông tin khách hàng thật. Chạy trình duyệt headless theo viewport desktop/mobile, không phải thiết bị vật lý.
 
-**Còn cần nghiệm thu thủ công:** dùng FastAPI và PostgreSQL cô lập được nhóm cấp; ghi mã sản phẩm thực tế dùng để đối chiếu, kiểm tra GET sau mỗi lần PATCH/PUT và 409, chụp ảnh desktop/mobile đã che dữ liệu. Chưa kiểm tra kết nối GCS thật, upload/signed URL và ảnh đã ghi trên bucket thật. Không dùng dữ liệu thật/shared dev để sửa ảnh, giá hoặc tồn; kết quả mock không thay thế xác nhận này.
+## Tích hợp sau PR #45 · 02/01/2027
+
+- Liên kết kho của sản phẩm, liên kết điều chỉnh SKU và menu Admin đều hỏi trước khi bỏ thay đổi. Chọn ở lại giữ nguyên cả nội dung và địa chỉ trang. Trong lúc đang lưu sản phẩm, chặn chuyển qua các liên kết đó. Sản phẩm, danh mục và thương hiệu cũng cảnh báo khi tải lại hoặc đóng trang nếu trình duyệt cho phép. Phím Lùi/Tiến trong lịch sử SPA chưa được chặn.
+- Khóa xuất bản khi còn thay đổi ở phần khác, kể cả khi đã chọn thao tác xuất bản trước khi sửa. Vẫn cho phép ẩn mặt hàng đang bán.
+- Chromium, FastAPI và PostgreSQL 17 cô lập đã chạy hai thứ tự lưu trên `SP-000013`. Màn 1440 px lưu thông tin trước ảnh, màn 390 px lưu ảnh trước thông tin. Sau từng lần ghi, GET trả đúng giá trị và phiên bản mới. Tải lại giữ cả hai phần. Một phiên khác thay mô tả làm PATCH cũ trả 409. Chọn bỏ riêng bản nháp thông tin giữ nguyên bản nháp ảnh.
+- Đã tạo phụ kiện nháp `SP-000019`, thêm SKU `PK-QA-82825347`, mở đúng SKU trong kho, nhập số đếm từ 2 lên 4, xác nhận và tải lại. API trả tồn thực và khả dụng đều bằng 4, chỉ một biến động `BDK-000035` cho lần điều chỉnh. Các mã này chỉ có trong DB thử nghiệm cô lập.
+- Lint, typecheck, build Backoffice, 16/16 kiểm thử đơn vị Admin và 38/38 ca Playwright cho quản trị, kho và phân tách hai web đều đạt. Bộ kiểm thử trình duyệt này dùng phản hồi giả lập riêng, độc lập với lần đối chiếu FastAPI ở trên.
+
+Chưa kiểm chứng upload, URL ký và dọn ảnh trên GCS thật, đối chiếu sau xuất bản trên Storefront hay thiết bị cảm ứng vật lý. Không ghi dữ liệu vào Cloud SQL dùng chung.

@@ -25,6 +25,7 @@ import {
   slugify,
 } from "../../features/admin/catalog/catalogPolicy";
 import { AssetImage, MediaPicker } from "../../features/media/CatalogMedia";
+import { useDraftNavigation } from "../../features/admin/components/useDraftNavigation";
 
 type Category = components["schemas"]["Category"];
 type Brand = components["schemas"]["Brand"];
@@ -292,16 +293,16 @@ export function CatalogTaxonomy() {
       setPendingSelection(undefined);
     }
   }, [taxonomy.data, pendingSelection, update]);
-  function canLeave() {
-    return !dirty || window.confirm("Bỏ thay đổi chưa lưu?");
-  }
+  const canLeave = useDraftNavigation(dirty);
   function open(id?: string) {
+    if (state.selection === id) return;
     if (canLeave()) {
       setDirty(false);
       update({ selection: id });
     }
   }
   function tab(next: string) {
+    if (key === next) return;
     if (canLeave()) {
       setDirty(false);
       tabMemory.update({ selection: next });

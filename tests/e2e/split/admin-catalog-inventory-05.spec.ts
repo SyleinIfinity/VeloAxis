@@ -678,6 +678,51 @@ test("P1: saving one section does not clear another section's navigation guard",
   expect(state.writes).toHaveLength(2);
 });
 
+test("product drafts survive cancelled stock and sidebar navigation", async ({ page }) => {
+  const state = await setup(page);
+  state.externalUpdate({ status: "ACTIVE" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const productUrl = office + "/admin/products/p-1";
+  await page.goto(productUrl);
+  await description(page).fill("Bản nháp chưa gửi");
+  await page.locator(".catalog-sku summary").filter({ hasText: "SKU-TEST" }).click();
+  const stockLink = page.getByRole("link", { name: "Điều chỉnh kho", exact: true });
+  for (const link of [
+    page.getByRole("link", { name: "Tra cứu kho", exact: true }),
+    stockLink,
+    page.locator('nav a[href="/admin/orders"]'),
+  ]) {
+    const prompt = page.waitForEvent("dialog").then(async (dialog) => {
+      await dialog.dismiss();
+      return dialog.message();
+    });
+    await link.click();
+    expect(await prompt).toBe("Bỏ thay đổi chưa lưu?");
+    await expect(page).toHaveURL(productUrl);
+    await expect(description(page)).toHaveValue("Bản nháp chưa gửi");
+  }
+  page.once("dialog", (dialog) => dialog.accept());
+  await stockLink.click();
+  await expect(page).toHaveURL(/\/admin\/inventory\?variant=v-1&sku=SKU-TEST/);
+  expect(state.writes).toHaveLength(0);
+});
+
+test("publishing requires saving other product changes even when chosen first", async ({ page }) => {
+  const state = await setup(page);
+  await page.goto(office + "/admin/products/p-1");
+  const action = page.locator('select[name="action"]');
+  const submit = page.getByRole("button", { name: "Đổi trạng thái" });
+  await action.selectOption("publish");
+  await description(page).fill("Nội dung đã kiểm tra");
+  await expect(action.locator('option[value="publish"]')).toBeDisabled();
+  await expect(submit).toBeDisabled();
+  await saveInfo(page);
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(page.getByRole("dialog")).toContainText("Xác nhận xuất bản Xe test");
+  expect(state.writes.map((write) => write.method)).toEqual(["PATCH"]);
+});
+
 test("P1: 409 retains drafts, compares server values and blocks blind retry", async ({
   page,
 }, testInfo) => {
