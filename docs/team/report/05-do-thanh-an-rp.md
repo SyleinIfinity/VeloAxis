@@ -34,3 +34,30 @@
 - Chưa nghiệm thu thao tác ghi trên PostgreSQL cô lập, GCS thật, Storefront với catalog đã xuất bản, trực tiếp trên thiết bị cảm ứng hoặc ảnh PR; sẽ cần kiểm thử và cập nhật báo cáo. Không tự thêm dữ liệu shared dev.
 - Các form con ghi độc lập; khi dữ liệu phiên bản mới được nạp, cần kiểm tra lại phần chỉnh sửa chưa lưu ở form khác. Xác nhận rời form trong các thao tác nội bộ không phải cơ chế chặn toàn bộ điều hướng trình duyệt.
 - Task 06 tiếp tục nhân viên, sự cố, voucher, email, audit, dashboard/báo cáo; không gộp nhiệm vụ.
+
+## Review PR #46 — P1: giữ bản nháp khi lưu từng phần
+
+Nền đối chiếu: nhánh `feature/05-do-thanh-an-admin-catalog-inventory` tại `9516ec38a419c3797d7b4cd1d244d7199bf82b9f`. Hai nhận xét P1 cùng được xử lý trong một bản sửa. Không tích hợp #45/#47; không sửa layout/menu, route, auth, backend hoặc schema API.
+
+- Editor giữ trạng thái theo mã sản phẩm đang mở và khóa `info`, `gallery`, `sku/<id>`, `sku/new`, từng dòng ma trận và trạng thái xuất bản. Một lần lưu chỉ xóa khóa của phần vừa lưu. Đổi sản phẩm, tạo sản phẩm mới hoặc quay lại danh sách kiểm tra tập khóa; chọn ở lại giữ nguyên nội dung.
+- Bỏ việc dựng lại form dựa trên version. Sau mỗi lần ghi, đọc lại detail từ API, cập nhật version và các giá trị mà form sở hữu; form đã lưu hoặc form sạch được khởi tạo lại khi cần (kể cả các trường defaultValue); form đang chỉnh giữ bản nháp. Nếu dữ liệu của phần đang chỉnh đã đổi từ bên ngoài, hiển thị đối chiếu trước khi sửa / máy chủ hiện tại, giữ bản nháp, khóa lưu; đọc lại thành công và xác nhận giữ/bỏ bản nháp trước khi thao tác tiếp. Không tự gửi lại sau 409. Thất bại đọc lại không được coi là xác nhận dữ liệu mới.
+- Tại một thời điểm chỉ một form sản phẩm gửi yêu cầu ghi; các phần khác vẫn giữ nội dung, đọc API và sử dụng version mới trước lần ghi tiếp theo. Không sửa nghiệp vụ tồn/giá/ảnh của máy chủ.
+
+### Đối chiếu và nghiệm thu P1
+
+Dữ liệu E2E riêng, không dùng shared dev: mã sản phẩm **SP-000001** (`p-1`), SKU **SKU-TEST**; bản ghi khác **SP-000003** (`p-2`). Kiểm chứng qua HTTP GET `/api/v1/admin/products/p-1` trên API giả lập Playwright, không suy ra từ giao diện.
+
+| Ca | Đối chiếu dự kiến và đã kiểm tra trong E2E |
+| --- | --- |
+| Thông tin → ảnh (1440 px) | PATCH version 1, GET version 2: thông tin mới, ảnh chưa ghi; draft ảnh giữ nguyên. PUT version 2, GET version 3: cả hai giá trị mới. Reload vẫn đúng. |
+| Ảnh → thông tin (390 px) | PUT version 1, GET version 2: ảnh mới, thông tin chưa ghi; draft thông tin giữ nguyên. PATCH version 2, GET version 3: đủ cả hai. Reload vẫn đúng. |
+| Điều hướng khi còn draft | Lưu thông tin, vẫn còn draft ảnh; đổi sản phẩm / tạo mới rồi chọn ở lại: giữ màn hình, nội dung và cảnh báo. Lưu hết mới rời mà không hỏi. |
+| API 409 (thông tin) | Người khác sửa trước; 409 không tự ghi lại. GET đọc giá trị mới, hiện đối chiếu, khóa lưu thông tin; ảnh không xung đột vẫn lưu được với version mới; bỏ riêng draft thông tin không làm mất ảnh đã lưu. |
+| API 409 (ảnh) | Form thông tin sạch theo dữ liệu mới, kể cả defaultValue; draft ảnh được giữ và khóa lưu. Chỉ sau xác nhận đối chiếu mới PUT version mới. |
+| SKU và ma trận | Giữ SKU đang sửa và SKU mới khi lưu ảnh; lưu giá SKU không làm mất SKU mới. Lưu một dòng ma trận không làm mất draft dòng khác. |
+
+Kết quả chạy trên bản sửa P1: lint, typecheck cả hai workspace và build Storefront/Backoffice đều pass; unit 16/16 pass; Playwright split **158/158 pass** (13 ca riêng Task 05, gồm 6 ca cũ và 7 ca P1 mới).
+
+Ảnh minh chứng E2E: `P1-1440-retained-draft.png`, `P1-390-retained-draft.png`, `P1-409-comparison.png`. Chỉ chứa dữ liệu giả lập, không có thông tin khách hàng thật. Chạy trình duyệt headless theo viewport desktop/mobile, không phải thiết bị vật lý.
+
+**Còn cần nghiệm thu thủ công:** dùng FastAPI và PostgreSQL cô lập được nhóm cấp; ghi mã sản phẩm thực tế dùng để đối chiếu, kiểm tra GET sau mỗi lần PATCH/PUT và 409, chụp ảnh desktop/mobile đã che dữ liệu. Chưa kiểm tra kết nối GCS thật, upload/signed URL và ảnh đã ghi trên bucket thật. Không dùng dữ liệu thật/shared dev để sửa ảnh, giá hoặc tồn; kết quả mock không thay thế xác nhận này.

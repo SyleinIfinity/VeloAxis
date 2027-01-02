@@ -7,6 +7,11 @@ import {
   skuCombinations,
 } from "./catalogPolicy";
 import type { Product } from "./ProductEditor";
+import {
+  ProductDraftSection,
+  useProductDraft,
+  useProductWorkspace,
+} from "./productDrafts";
 
 type Draft = ReturnType<typeof skuCombinations>[number] & { key: string };
 function DraftRow({
@@ -21,6 +26,8 @@ function DraftRow({
   onDirty: (dirty: boolean) => void;
 }) {
   const [created, setCreated] = useState<string>();
+  const draft = useProductDraft();
+  const workspace = useProductWorkspace();
   const key = normalizedOptions(row.color, row.size, row.options);
   const existing = product.variants.find((v) => v.option_key === key);
   return (
@@ -30,13 +37,23 @@ function DraftRow({
           {row.color || "Không màu"} · {row.size || "Mặc định"}
           {Object.entries(row.options).map(([k, v]) => " · " + k + ": " + v)}
         </strong>
-        {!created && !existing && (
-          <button className="admin-button" type="button" onClick={remove}>
+        {!created && (
+          <button
+            className="admin-button"
+            type="button"
+            disabled={workspace.saving}
+            onClick={remove}
+          >
             Bỏ tổ hợp
           </button>
         )}
       </div>
-      {created || existing ? (
+      {existing && draft?.dirty && !created && (
+        <p role="alert">
+          Máy chủ đã có SKU {existing.sku} cho tổ hợp này. Không gửi tạo trùng.
+        </p>
+      )}
+      {created || (existing && !draft?.dirty) ? (
         <p role="status">
           Đã có SKU {created ?? existing?.sku}. Không gửi tạo lần nữa.
         </p>
@@ -44,6 +61,8 @@ function DraftRow({
         <SaveForm
           label="Lưu SKU này"
           onDirty={onDirty}
+          disabled={!!existing}
+          onSaved={(result) => setCreated((result as { sku: string }).sku)}
           save={async (form) => {
             const sku = formText(form, "sku"),
               barcode = formText(form, "barcode") || null,
@@ -91,7 +110,7 @@ function DraftRow({
                 },
               }),
             );
-            setCreated(result.sku);
+            return result;
           }}
         >
           <Field label="Mã SKU">
@@ -131,8 +150,9 @@ export function VariantMatrix({
   onDirty,
 }: {
   product: Product;
-  onDirty: (dirty: boolean) => void;
+  onDirty: (section: string, dirty: boolean) => void;
 }) {
+  const workspace = useProductWorkspace();
   const [colors, setColors] = useState(""),
     [sizes, setSizes] = useState(""),
     [optionName, setOptionName] = useState(""),
@@ -150,28 +170,40 @@ export function VariantMatrix({
         <Field label="Danh sách màu">
           <input
             value={colors}
-            onChange={(e) => setColors(e.target.value)}
+            onChange={(e) => {
+              setColors(e.target.value);
+              onDirty("matrix/setup", true);
+            }}
             placeholder="Đen, Trắng"
           />
         </Field>
         <Field label="Danh sách cỡ">
           <input
             value={sizes}
-            onChange={(e) => setSizes(e.target.value)}
+            onChange={(e) => {
+              setSizes(e.target.value);
+              onDirty("matrix/setup", true);
+            }}
             placeholder="S, M, L"
           />
         </Field>
         <Field label="Tên tùy chọn">
           <input
             value={optionName}
-            onChange={(e) => setOptionName(e.target.value)}
+            onChange={(e) => {
+              setOptionName(e.target.value);
+              onDirty("matrix/setup", true);
+            }}
             placeholder="Dung tích"
           />
         </Field>
         <Field label="Giá trị tùy chọn">
           <input
             value={optionValues}
-            onChange={(e) => setOptionValues(e.target.value)}
+            onChange={(e) => {
+              setOptionValues(e.target.value);
+              onDirty("matrix/setup", true);
+            }}
             placeholder="650ml, 800ml"
           />
         </Field>
@@ -179,17 +211,29 @@ export function VariantMatrix({
       <button
         type="button"
         className="admin-button"
+        disabled={workspace.saving}
         onClick={() => {
           if (rows.length && !window.confirm("Thay danh sách tổ hợp chưa lưu?"))
             return;
           try {
-            setRows(
-              skuCombinations(colors, sizes, optionName, optionValues).map(
-                (row) => ({ ...row, key: crypto.randomUUID() }),
-              ),
-            );
+            const next = skuCombinations(
+              colors,
+              sizes,
+              optionName,
+              optionValues,
+            ).map((row) => ({ ...row, key: crypto.randomUUID() }));
+            rows.forEach((row) => onDirty("matrix/" + row.key, false));
+            next.forEach((row) => {
+              const existing = product.variants.some(
+                (v) =>
+                  v.option_key ===
+                  normalizedOptions(row.color, row.size, row.options),
+              );
+              onDirty("matrix/" + row.key, !existing);
+            });
+            setRows(next);
             setError("");
-            onDirty(true);
+            onDirty("matrix/setup", false);
           } catch (e) {
             setError(e instanceof Error ? e.message : "Không tạo được tổ hợp.");
           }
@@ -198,15 +242,40 @@ export function VariantMatrix({
         Tạo tổ hợp
       </button>
       {error && <p role="alert">{error}</p>}
-      {rows.map((row) => (
-        <DraftRow
-          key={row.key}
-          row={row}
-          product={product}
-          onDirty={onDirty}
-          remove={() => setRows((old) => old.filter((x) => x.key !== row.key))}
-        />
-      ))}
+      {rows.map((row) => {
+        const existing = product.variants.find(
+          (v) =>
+            v.option_key ===
+            normalizedOptions(row.color, row.size, row.options),
+        );
+        return (
+          <ProductDraftSection
+            key={row.key}
+            section={"matrix/" + row.key}
+            label={
+              "Tổ hợp " +
+              (row.color || "Không màu") +
+              "/" +
+              (row.size || "Mặc định")
+            }
+            snapshot={{ "SKU hiện có": existing?.sku ?? null }}
+            initialDirty={!existing}
+            resetOnSave={false}
+          >
+            {(change) => (
+              <DraftRow
+                row={row}
+                product={product}
+                onDirty={change}
+                remove={() => {
+                  onDirty("matrix/" + row.key, false);
+                  setRows((old) => old.filter((x) => x.key !== row.key));
+                }}
+              />
+            )}
+          </ProductDraftSection>
+        );
+      })}
     </details>
   );
 }

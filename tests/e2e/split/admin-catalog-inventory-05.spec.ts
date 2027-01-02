@@ -89,6 +89,16 @@ const product = {
     },
   ],
 };
+const otherProduct = {
+  ...product,
+  id: "p-2",
+  product_code: "SP-000003",
+  slug: "xe-khac",
+  name: "Xe khác",
+  variants: [],
+  images: [],
+  sku_count: 0,
+};
 const stock = {
   variant_id: "v-1",
   sku: "SKU-TEST",
@@ -162,9 +172,11 @@ async function setup(page: Page) {
     if (path === api + "/admin/brands" && method === "GET")
       return route.fulfill({ json: brands });
     if (path === api + "/admin/products" && method === "GET")
-      return route.fulfill({ json: pagination([model]) });
+      return route.fulfill({ json: pagination([model, otherProduct]) });
     if (path === api + "/admin/products/" + model.id && method === "GET")
       return route.fulfill({ json: model });
+    if (path === api + "/admin/products/" + otherProduct.id && method === "GET")
+      return route.fulfill({ json: otherProduct });
     if (path === api + "/staff/inventory")
       return route.fulfill({ json: [row], headers: { "X-Total-Count": "1" } });
     if (path === api + "/staff/inventory/v-1/count-preview") {
@@ -236,13 +248,36 @@ async function setup(page: Page) {
         };
         return route.fulfill({ status: 201, json: model });
       }
+      if (path === api + "/admin/products/" + model.id && method === "PATCH") {
+        if (body.version !== model.version)
+          return route.fulfill({
+            status: 409,
+            json: { detail: "VERSION_CONFLICT" },
+          });
+        const { category_id, brand_id, version: ignored, ...patch } = body;
+        void ignored;
+        model = {
+          ...model,
+          ...patch,
+          category: category_id,
+          brand: brand_id,
+          version: model.version + 1,
+        };
+        return route.fulfill({ json: model });
+      }
       if (path === api + "/admin/products/" + model.id + "/variants") {
         const v = {
           ...variant,
           ...body,
-          id: "v-new",
+          id: "v-new-" + model.variants.length,
           version: 1,
-          option_key: "DEFAULT",
+          option_key:
+            [
+              body.color && "color=" + body.color.trim().toLowerCase(),
+              body.size && "size=" + body.size.trim().toLowerCase(),
+            ]
+              .filter(Boolean)
+              .join("|") || "DEFAULT",
         };
         model = {
           ...model,
@@ -252,11 +287,25 @@ async function setup(page: Page) {
         return route.fulfill({ status: 201, json: v });
       }
       if (path === api + "/admin/variants/v-1") {
-        const v = { ...model.variants[0], ...body, version: 2 };
-        model = { ...model, variants: [v] };
+        if (body.version !== model.variants[0].version)
+          return route.fulfill({
+            status: 409,
+            json: { detail: "VERSION_CONFLICT" },
+          });
+        const v = {
+          ...model.variants[0],
+          ...body,
+          version: model.variants[0].version + 1,
+        };
+        model = { ...model, variants: [v, ...model.variants.slice(1)] };
         return route.fulfill({ json: v });
       }
       if (path === api + "/admin/products/" + model.id + "/images") {
+        if (body.version !== model.version)
+          return route.fulfill({
+            status: 409,
+            json: { detail: "VERSION_CONFLICT" },
+          });
         model = {
           ...model,
           images: body.images.map((i: (typeof product.images)[number]) => ({
@@ -287,6 +336,9 @@ async function setup(page: Page) {
   return {
     writes,
     reads,
+    externalUpdate: (patch: Partial<typeof product>) => {
+      model = { ...model, ...patch, version: model.version + 1 };
+    },
     fail: () => {
       failUpload = true;
     },
@@ -490,4 +542,341 @@ test("matrix can omit an unsellable combination without sending a write", async 
     3,
   );
   expect(state.writes).toHaveLength(0);
+});
+
+const description = (page: Page) =>
+  page.locator("#product-info textarea[name=description]");
+const altText = (page: Page) =>
+  page.locator("#product-gallery").getByLabel("Mô tả ảnh").first();
+
+async function saveInfo(page: Page) {
+  await page
+    .getByRole("button", { name: "Lưu thông tin", exact: true })
+    .click();
+  await expect(
+    page.getByText("Thông tin sản phẩm: Đã lưu.", { exact: true }),
+  ).toBeVisible();
+}
+
+async function saveGallery(page: Page) {
+  await page
+    .getByRole("button", { name: "Lưu thư viện ảnh", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Xác nhận", exact: true })
+    .click();
+  await expect(
+    page.getByText("Thư viện ảnh: Đã lưu.", { exact: true }),
+  ).toBeVisible();
+}
+
+// Read the isolated fixture server through its GET API, not through form state.
+async function persisted(page: Page): Promise<typeof product> {
+  return page.evaluate(async () => {
+    const response = await fetch("/api/v1/admin/products/p-1", {
+      cache: "no-store",
+    });
+    if (!response.ok)
+      throw new Error("Product read failed: " + response.status);
+    return response.json();
+  });
+}
+
+for (const infoFirst of [true, false]) {
+  test(`P1: ${infoFirst ? "information then gallery" : "gallery then information"} retains the other draft and uses the latest version`, async ({
+    page,
+  }, testInfo) => {
+    const state = await setup(page);
+    const width = infoFirst ? 1440 : 390;
+    const descriptionDraft = "Mô tả sản phẩm bản nháp P1";
+    const imageDraft = "Mô tả ảnh bản nháp P1";
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(office + "/admin/products/p-1");
+    await description(page).fill(descriptionDraft);
+    await altText(page).fill(imageDraft);
+
+    if (infoFirst) await saveInfo(page);
+    else await saveGallery(page);
+    await expect(description(page)).toHaveValue(descriptionDraft);
+    await expect(altText(page)).toHaveValue(imageDraft);
+    const first = await persisted(page);
+    expect(first.version).toBe(2);
+    expect(first.description).toBe(
+      infoFirst ? descriptionDraft : product.description,
+    );
+    expect(first.images[0].alt_text).toBe(
+      infoFirst ? product.images[0].alt_text : imageDraft,
+    );
+    expect(state.writes).toHaveLength(1);
+    expect(state.writes[0]).toMatchObject({
+      method: infoFirst ? "PATCH" : "PUT",
+      body: { version: 1 },
+    });
+
+    const retained = infoFirst ? altText(page) : description(page);
+    await retained.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    const path = testInfo.outputPath(`P1-${width}-retained-draft.png`);
+    await page.screenshot({ path, animations: "disabled" });
+    await testInfo.attach("Retained draft", { path, contentType: "image/png" });
+
+    if (infoFirst) await saveGallery(page);
+    else await saveInfo(page);
+    const final = await persisted(page);
+    expect(final).toMatchObject({ version: 3, description: descriptionDraft });
+    expect(final.images[0].alt_text).toBe(imageDraft);
+    expect(state.writes).toHaveLength(2);
+    expect(state.writes[1]).toMatchObject({
+      method: infoFirst ? "PUT" : "PATCH",
+      body: { version: 2 },
+    });
+    await expect(description(page)).toHaveValue(descriptionDraft);
+    await expect(altText(page)).toHaveValue(imageDraft);
+    await expect(
+      page.getByText("Có thay đổi chưa lưu.", { exact: false }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    await page.reload();
+    await expect(description(page)).toHaveValue(descriptionDraft);
+    await expect(altText(page)).toHaveValue(imageDraft);
+  });
+}
+
+test("P1: saving one section does not clear another section's navigation guard", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(office + "/admin/products/p-1");
+  await description(page).fill("Thông tin đã lưu");
+  await altText(page).fill("Ảnh chưa lưu");
+  await saveInfo(page);
+
+  // Both changing product and creating a product must respect the remaining dirty key.
+  for (const target of [
+    page.getByRole("link", { name: /Xe khác/ }),
+    page.getByRole("button", { name: "Thêm sản phẩm", exact: true }),
+  ]) {
+    const prompt = page.waitForEvent("dialog");
+    const click = target.click();
+    const dialog = await prompt;
+    expect(dialog.message()).toContain("Bỏ thay đổi chưa lưu?");
+    await dialog.dismiss();
+    await click;
+    await expect(page).toHaveURL(office + "/admin/products/p-1");
+    await expect(altText(page)).toHaveValue("Ảnh chưa lưu");
+    await expect(
+      page.getByText("Thư viện ảnh: Có thay đổi chưa lưu."),
+    ).toBeVisible();
+  }
+  expect(state.writes).toHaveLength(1);
+  await saveGallery(page);
+  await page.getByRole("link", { name: /Xe khác/ }).click();
+  await expect(page).toHaveURL(office + "/admin/products/p-2");
+  expect(state.writes).toHaveLength(2);
+});
+
+test("P1: 409 retains drafts, compares server values and blocks blind retry", async ({
+  page,
+}, testInfo) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(office + "/admin/products/p-1");
+  await description(page).fill("Mô tả cục bộ chưa lưu");
+  await altText(page).fill("Ảnh cục bộ chưa lưu");
+  // Another writer advances the version between loading and saving.
+  state.externalUpdate({
+    description: "Mô tả mới của người khác",
+    model_name: "Model mới của người khác",
+  });
+  const failed = page.waitForResponse(
+    (r) =>
+      r.request().method() === "PATCH" &&
+      r.url().endsWith("/admin/products/p-1"),
+  );
+  await page
+    .getByRole("button", { name: "Lưu thông tin", exact: true })
+    .click();
+  expect((await failed).status()).toBe(409);
+  const panel = page.locator(".catalog-draft-review");
+  await expect(panel).toContainText("Mô tả mới của người khác");
+  await expect(panel).toContainText("Model mới của người khác");
+  await expect(description(page)).toHaveValue("Mô tả cục bộ chưa lưu");
+  await expect(altText(page)).toHaveValue("Ảnh cục bộ chưa lưu");
+  await expect(
+    page.getByRole("button", { name: "Lưu thông tin", exact: true }),
+  ).toBeDisabled();
+  expect((await persisted(page)).description).toBe("Mô tả mới của người khác");
+  expect(state.writes).toHaveLength(1);
+  await panel.scrollIntoViewIfNeeded();
+  const path = testInfo.outputPath("P1-409-comparison.png");
+  await page.screenshot({ path, animations: "disabled" });
+  await testInfo.attach("409 comparison", { path, contentType: "image/png" });
+
+  // The gallery did not change externally: save it with the fresh product version.
+  await saveGallery(page);
+  expect(state.writes[1]).toMatchObject({
+    method: "PUT",
+    body: { version: 2 },
+  });
+  await expect(
+    page.getByRole("button", { name: "Lưu thông tin", exact: true }),
+  ).toBeDisabled();
+  await expect(description(page)).toHaveValue("Mô tả cục bộ chưa lưu");
+  // Explicitly discard only the conflicting section, not the other saved data.
+  page.once("dialog", (dialog) => dialog.accept());
+  await panel.getByRole("button", { name: "Bỏ bản nháp phần này" }).click();
+  await expect(description(page)).toHaveValue("Mô tả mới của người khác");
+  await expect(page.getByLabel("Dòng sản phẩm (model)")).toHaveValue(
+    "Model mới của người khác",
+  );
+  await expect(altText(page)).toHaveValue("Ảnh cục bộ chưa lưu");
+  expect(state.writes).toHaveLength(2);
+  const final = await persisted(page);
+  expect(final.description).toBe("Mô tả mới của người khác");
+  expect(final.images[0].alt_text).toBe("Ảnh cục bộ chưa lưu");
+  expect(final.version).toBe(3);
+});
+
+test("P1: clean info follows fresh server defaults; keep a conflicting gallery only after explicit review", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.goto(office + "/admin/products/p-1");
+  await altText(page).fill("Ảnh bản nháp của mình");
+  state.externalUpdate({
+    description: "Mô tả từ máy chủ",
+    model_name: "Model từ máy chủ",
+    images: [{ ...product.images[0], alt_text: "Ảnh đã đổi ở máy chủ" }],
+  });
+  await page
+    .getByRole("button", { name: "Lưu thư viện ảnh", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Xác nhận", exact: true })
+    .click();
+  const panel = page.locator(".catalog-draft-review");
+  await expect(panel).toContainText("Ảnh đã đổi ở máy chủ");
+  await expect(description(page)).toHaveValue("Mô tả từ máy chủ");
+  await expect(page.getByLabel("Dòng sản phẩm (model)")).toHaveValue(
+    "Model từ máy chủ",
+  );
+  await expect(altText(page)).toHaveValue("Ảnh bản nháp của mình");
+  await expect(
+    page.getByRole("button", { name: "Lưu thư viện ảnh", exact: true }),
+  ).toBeDisabled();
+  expect((await persisted(page)).images[0].alt_text).toBe(
+    "Ảnh đã đổi ở máy chủ",
+  );
+  expect(state.writes).toHaveLength(1);
+  page.once("dialog", (dialog) => dialog.accept());
+  await panel
+    .getByRole("button", { name: "Giữ bản nháp sau đối chiếu" })
+    .click();
+  await saveGallery(page);
+  expect(state.writes[1]).toMatchObject({
+    method: "PUT",
+    body: { version: 2 },
+  });
+  const final = await persisted(page);
+  expect(final.images[0].alt_text).toBe("Ảnh bản nháp của mình");
+  expect(final.description).toBe("Mô tả từ máy chủ");
+});
+
+test("P1: SKU and new SKU drafts survive other saves independently", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(office + "/admin/products/p-1");
+  await page.locator("summary").filter({ hasText: "SKU-TEST" }).click();
+  const sku = page.locator("details.catalog-sku").first();
+  await sku.getByLabel("Giá niêm yết (VND)").fill("150000");
+  await page.locator("summary").filter({ hasText: "Thêm SKU" }).click();
+  const newSku = page
+    .locator("details.catalog-sku")
+    .filter({ has: page.locator("summary").filter({ hasText: "Thêm SKU" }) });
+  await newSku.getByLabel("Mã SKU").fill("SKU-BAN-NHAP");
+  await newSku.getByLabel("Giá niêm yết (VND)").fill("160000");
+  await altText(page).fill("Ảnh đã đổi");
+  await saveGallery(page);
+  await expect(sku.getByLabel("Giá niêm yết (VND)")).toHaveValue("150000");
+  await expect(newSku.getByLabel("Mã SKU")).toHaveValue("SKU-BAN-NHAP");
+  await sku.getByRole("button", { name: "Lưu SKU", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Xác nhận", exact: true })
+    .click();
+  await expect(
+    page.getByText("SKU SKU-TEST: Đã lưu.", { exact: true }),
+  ).toBeVisible();
+  await expect(newSku.getByLabel("Mã SKU")).toHaveValue("SKU-BAN-NHAP");
+  expect((await persisted(page)).variants[0]).toMatchObject({
+    list_price: 150000,
+    version: 2,
+    on_hand: 5,
+  });
+  expect(state.writes).toHaveLength(2);
+  const prompt = page.waitForEvent("dialog");
+  const click = page.getByRole("link", { name: /Xe khác/ }).click();
+  const dialog = await prompt;
+  expect(dialog.message()).toContain("Bỏ thay đổi chưa lưu?");
+  await dialog.dismiss();
+  await click;
+  await expect(newSku.getByLabel("Mã SKU")).toHaveValue("SKU-BAN-NHAP");
+});
+
+test("P1: saving a matrix row leaves the other row and its dirty key intact", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(office + "/admin/products/p-1");
+  const matrix = page
+    .locator("details.catalog-sku")
+    .filter({
+      has: page.locator("summary").filter({ hasText: "Tạo nhiều tổ hợp SKU" }),
+    });
+  await matrix.locator("summary").click();
+  await matrix.getByLabel("Danh sách màu").fill("Xanh, Trắng");
+  await matrix.getByLabel("Danh sách cỡ").fill("S");
+  await matrix.getByRole("button", { name: "Tạo tổ hợp", exact: true }).click();
+  const first = matrix.locator(".catalog-gallery-row").nth(0);
+  const second = matrix.locator(".catalog-gallery-row").nth(1);
+  await first.getByLabel("Mã SKU").fill("SKU-XANH");
+  await first.getByLabel("Giá niêm yết (VND)").fill("135000");
+  await second.getByLabel("Mã SKU").fill("SKU-TRANG");
+  await second.getByLabel("Giá niêm yết (VND)").fill("145000");
+  await first.getByRole("button", { name: "Lưu SKU này" }).click();
+  await expect(
+    first.getByText("Đã có SKU SKU-XANH.", { exact: false }),
+  ).toBeVisible();
+  await expect(second.getByLabel("Mã SKU")).toHaveValue("SKU-TRANG");
+  await expect(second.getByLabel("Giá niêm yết (VND)")).toHaveValue("145000");
+  expect((await persisted(page)).variants.map((v) => v.sku)).toEqual([
+    "SKU-TEST",
+    "SKU-XANH",
+  ]);
+  const prompt = page.waitForEvent("dialog");
+  const click = page.getByRole("link", { name: /Xe khác/ }).click();
+  const dialog = await prompt;
+  expect(dialog.message()).toContain("Bỏ thay đổi chưa lưu?");
+  await dialog.dismiss();
+  await click;
+  await expect(second.getByLabel("Mã SKU")).toHaveValue("SKU-TRANG");
+  await second.getByRole("button", { name: "Lưu SKU này" }).click();
+  await expect(
+    second.getByText("Đã có SKU SKU-TRANG.", { exact: false }),
+  ).toBeVisible();
+  expect((await persisted(page)).variants.map((v) => v.sku)).toEqual([
+    "SKU-TEST",
+    "SKU-XANH",
+    "SKU-TRANG",
+  ]);
+  expect(state.writes).toHaveLength(2);
+  await page.getByRole("link", { name: /Xe khác/ }).click();
+  await expect(page).toHaveURL(office + "/admin/products/p-2");
 });

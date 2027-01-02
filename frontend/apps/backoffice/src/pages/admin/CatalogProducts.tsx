@@ -40,7 +40,20 @@ export function CatalogProducts() {
   const navigate = useNavigate();
   const taxonomy = useTaxonomy();
   const { state, update } = useAdminList("products");
-  const [dirty, setDirty] = useState(false);
+  // The editor is keyed by product ID; keep separate dirty sections within it.
+  const [dirtySections, setDirtySections] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [saving, setSaving] = useState(false);
+  function markDirty(section: string, dirty: boolean) {
+    setDirtySections((old) => {
+      if (old.has(section) === dirty) return old;
+      const next = new Set(old);
+      if (dirty) next.add(section);
+      else next.delete(section);
+      return next;
+    });
+  }
   const search = useDebouncedSearch(state.q);
   const list = useQuery({
     queryKey: [
@@ -83,8 +96,10 @@ export function CatalogProducts() {
       ),
   });
   function open(next?: string) {
-    if (dirty && !window.confirm("Bỏ thay đổi chưa lưu?")) return;
-    setDirty(false);
+    if (next === id) return;
+    if (saving) return;
+    if (dirtySections.size && !window.confirm("Bỏ thay đổi chưa lưu?")) return;
+    setDirtySections(new Set());
     navigate("/admin/products" + (next ? "/" + encodeURIComponent(next) : ""));
   }
   return (
@@ -266,31 +281,58 @@ export function CatalogProducts() {
             </div>
           ) : taxonomy.isPending || (id !== "new" && detail.isPending) ? (
             <p role="status">Đang tải…</p>
-          ) : taxonomy.isError ? (
+          ) : taxonomy.isError && !taxonomy.data ? (
             <QueryError
               error={taxonomy.error}
               retry={() => void taxonomy.refetch()}
             />
-          ) : id !== "new" && detail.isError ? (
+          ) : id !== "new" && detail.isError && !detail.data ? (
             <QueryError
               error={detail.error}
               retry={() => void detail.refetch()}
             />
           ) : (
             taxonomy.data && (
-              <ProductEditor
-                key={id}
-                product={id === "new" ? undefined : detail.data}
-                taxonomy={taxonomy.data}
-                onCreated={(created) => {
-                  setDirty(false);
-                  navigate("/admin/products/" + encodeURIComponent(created), {
-                    replace: true,
-                  });
-                }}
-                onBack={() => open()}
-                onDirty={setDirty}
-              />
+              <>
+                {taxonomy.isError && (
+                  <QueryError
+                    error={taxonomy.error}
+                    retry={() => void taxonomy.refetch()}
+                  />
+                )}
+                {id !== "new" && detail.isError && (
+                  <QueryError
+                    error={detail.error}
+                    retry={() => void detail.refetch()}
+                  />
+                )}
+                <ProductEditor
+                  key={id}
+                  product={id === "new" ? undefined : detail.data}
+                  taxonomy={taxonomy.data}
+                  onCreated={(created) => {
+                    setDirtySections(new Set());
+                    navigate("/admin/products/" + encodeURIComponent(created), {
+                      replace: true,
+                    });
+                  }}
+                  onBack={() => open()}
+                  onDirty={markDirty}
+                  onBusy={setSaving}
+                  ready={
+                    !taxonomy.isError &&
+                    (id === "new" ||
+                      (!!detail.data && !detail.isFetching && !detail.isError))
+                  }
+                  reload={async () => {
+                    if (id !== "new")
+                      await detail.refetch({
+                        throwOnError: true,
+                        cancelRefetch: true,
+                      });
+                  }}
+                />
+              </>
             )
           )
         }

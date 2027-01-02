@@ -329,3 +329,20 @@ details.admin-card > summary {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Product drafts are tracked per section, independent of server versions. */
+.catalog-draft-indicator, .catalog-draft-saved {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.catalog-draft-indicator { color: #92400e; background: #fffbeb; }
+.catalog-draft-saved { color: #166534; background: #f0fdf4; }
+.catalog-draft-review { overflow-wrap: anywhere; margin: 0; }
+.catalog-draft-comparison { display: grid; gap: 10px; margin: 10px 0; }
+.catalog-draft-comparison > div { border-top: 1px solid #e2e8f0; padding-top: 8px; min-width: 0; }
+.catalog-draft-comparison dt { font-weight: 700; }
+.catalog-draft-comparison dd { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.catalog-draft-comparison dd span { font-weight: 600; }

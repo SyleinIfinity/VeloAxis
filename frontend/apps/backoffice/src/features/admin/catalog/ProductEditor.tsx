@@ -15,6 +15,13 @@ import { StatusBadge } from "../components/AdminUI";
 import { VariantMatrix } from "./VariantMatrix";
 import { VariantEditor } from "./VariantEditor";
 import { ProductGallery } from "./ProductGallery";
+import {
+  ProductDraftSection,
+  ProductDraftWorkspace,
+  informationSnapshot,
+  gallerySnapshot,
+  variantSnapshot,
+} from "./productDrafts";
 
 type Models = components["schemas"];
 export type Product = Models["AdminProduct"];
@@ -85,7 +92,7 @@ function ProductInformation({
       api.POST("/api/v1/admin/products", { headers, body }),
     );
     setCreatedId(created.id);
-    onCreated(created.id);
+    return created;
   }
   return (
     <section className="admin-card" id="product-info">
@@ -94,6 +101,9 @@ function ProductInformation({
         save={save}
         label={product ? "Lưu thông tin" : "Tạo bản nháp"}
         onDirty={onDirty}
+        onSaved={(result) => {
+          if (!product) onCreated((result as Product).id);
+        }}
         disabled={!!createdId}
       >
         <Field label="Tên sản phẩm">
@@ -321,16 +331,28 @@ export function ProductEditor({
   onCreated,
   onBack,
   onDirty,
+  onBusy,
+  ready,
+  reload,
 }: {
   product?: Product;
   taxonomy: Taxonomy;
   onCreated: (id: string) => void;
   onBack: () => void;
-  onDirty: (dirty: boolean) => void;
+  onDirty: (section: string, dirty: boolean) => void;
+  onBusy: (busy: boolean) => void;
+  ready: boolean;
+  reload: () => Promise<void>;
 }) {
   const [kind, setKind] = useState<Product["kind"] | undefined>(product?.kind);
   return (
-    <>
+    <ProductDraftWorkspace
+      productId={product?.id}
+      ready={ready}
+      reload={reload}
+      onDirty={onDirty}
+      onBusy={onBusy}
+    >
       <div className="admin-live-detail-nav">
         <button type="button" className="admin-button" onClick={onBack}>
           ← Danh sách
@@ -378,14 +400,21 @@ export function ProductEditor({
               )}
             </section>
           )}
-          <ProductInformation
-            key={(product?.id ?? "new") + ":" + (product?.version ?? 0)}
-            product={product}
-            kind={kind}
-            taxonomy={taxonomy}
-            onCreated={onCreated}
-            onDirty={onDirty}
-          />
+          <ProductDraftSection
+            section="info"
+            label="Thông tin sản phẩm"
+            snapshot={informationSnapshot(product)}
+          >
+            {(change) => (
+              <ProductInformation
+                product={product}
+                kind={kind}
+                taxonomy={taxonomy}
+                onCreated={onCreated}
+                onDirty={change}
+              />
+            )}
+          </ProductDraftSection>
           {product && (
             <>
               <section className="admin-card" id="product-skus">
@@ -395,30 +424,52 @@ export function ProductEditor({
                   Kho.
                 </p>
                 {product.variants.map((v) => (
-                  <VariantEditor
-                    key={v.id + ":" + v.version}
-                    product={product}
-                    variant={v}
-                    onDirty={onDirty}
-                  />
+                  <ProductDraftSection
+                    key={v.id}
+                    section={"sku/" + v.id}
+                    label={"SKU " + v.sku}
+                    snapshot={variantSnapshot(v)}
+                  >
+                    {(change) => (
+                      <VariantEditor
+                        product={product}
+                        variant={v}
+                        onDirty={change}
+                      />
+                    )}
+                  </ProductDraftSection>
                 ))}
-                <VariantEditor
-                  key={"new:" + product.variants.length}
-                  product={product}
-                  onDirty={onDirty}
-                />
+                <ProductDraftSection
+                  section="sku/new"
+                  label="SKU mới"
+                  snapshot={{}}
+                >
+                  {(change) => (
+                    <VariantEditor product={product} onDirty={change} />
+                  )}
+                </ProductDraftSection>
                 <VariantMatrix product={product} onDirty={onDirty} />
               </section>
-              <ProductGallery
-                key={product.id + ":" + product.version}
-                product={product}
-                onDirty={onDirty}
-              />
-              <Publication product={product} taxonomy={taxonomy} />
+              <ProductDraftSection
+                section="gallery"
+                label="Thư viện ảnh"
+                snapshot={gallerySnapshot(product)}
+              >
+                {(change) => (
+                  <ProductGallery product={product} onDirty={change} />
+                )}
+              </ProductDraftSection>
+              <ProductDraftSection
+                section="publication"
+                label="Trạng thái sản phẩm"
+                snapshot={{ "Trạng thái": product.status }}
+              >
+                {() => <Publication product={product} taxonomy={taxonomy} />}
+              </ProductDraftSection>
             </>
           )}
         </>
       )}
-    </>
+    </ProductDraftWorkspace>
   );
 }
