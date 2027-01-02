@@ -1,0 +1,11 @@
+/* Keep each label with its own status even as the list/detail narrows. */
+.admin-order-status-badges { column-gap: 12px; row-gap: 8px; }
+.admin-order-status-pair {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.admin-order-status-caption { font-size: 12px; font-weight: 600; color: #334155; }

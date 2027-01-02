@@ -35,3 +35,38 @@
 - Rà soát 01–03: bố cục Admin và login nội bộ đã có; taxonomy vẫn là hai route, sản phẩm vẫn dạng bảng/form và JSON, các thao tác catalog hiện hữu gọi API nhưng chưa có đầy đủ UX 02–03. Kế thừa ở 05, không merge nguyên frontend/src cũ.
 - 05: gộp catalog hai tab/redirect, cây danh mục, slug, logo và ảnh GCS; master–detail sản phẩm, hai nhánh tạo, thông số có kiểu, SKU giá/tồn; trang inventory ba tab, reservations, count-preview và movements, giữ Stocktakes hiện có.
 - 06: tách Staff/Issues, quy trình mời và trạng thái, voucher chương trình/đợt nháp/đối tượng/phát hành, email outbox và audit riêng, dashboard/báo cáo đúng bộ lọc và CSV, phối hợp Mạnh về trợ lý/support; không triển khai chéo nhiệm vụ.
+
+## Review PR #45 — P0: đồng bộ phiên và bảo vệ dữ liệu khi chuyển tab
+
+- Sửa trên nền reviewer đối chiếu `7346951`. Backoffice phát tín hiệu đổi phiên bằng BroadcastChannel (fallback: sự kiện storage với mã ngẫu nhiên); không truyền token, thông tin tài khoản hoặc khách hàng. Khi tab bị ẩn/pagehide, giao diện riêng tư bị che ngay; khi hiện lại, focus, pageshow hoặc nhận tín hiệu, gọi trực tiếp GET /internal/me không dùng cache HTTP hay staleTime. Trong lúc kiểm tra, nội dung và native dialog bị ẩn, không tương tác được.
+- Nếu mất phiên hoặc đổi danh tính/vai trò/trạng thái, hủy query cũ, xóa cache, tạo QueryClient và workspace mới để loại bỏ bản nháp, modal và kết quả đến muộn của phiên cũ. Điều hướng về đăng nhập hoặc không gian đúng quyền. Cùng Admin được xác nhận thì giữ workspace/bản nháp; nếu không thể xác minh (kể cả lỗi mạng), chọn an toàn: không giữ màn hình riêng tư và yêu cầu đăng nhập lại.
+- Kiểm tra thực tế bản vá: ESLint, typecheck cả hai workspace, build Backoffice và unit policy 7/7 đều đạt. Chạy Playwright `admin-orders-live-04.spec.ts` và `web-apps.spec.ts` với Chromium headless: **15/15 đạt**, gồm 4 ca hai tab mới: logout 204 rồi quay lại trong 30 giây, đổi Admin thành Staff và pageshow, cùng Admin giữ nội dung nhập khi /me chậm, đăng nhập Staff mới trong khi phản hồi phiên cũ còn chậm. Các ca kiểm tra dữ liệu và dialog bị che trước khi /me trả về.
+- Phạm vi: API mô phỏng trên hai tab cùng BrowserContext, có mô phỏng focus/pageshow (không phải BFCache thật), không kết nối PostgreSQL/FastAPI thật hoặc dịch vụ đám mây; chưa xác minh trình duyệt khác, tab trên thiết bị thực và thao tác ghi trên DB kiểm thử. Reviewer báo đã kiểm tra phân công, thu COD, nhận hàng hoàn trên FastAPI/PostgreSQL cô lập của bản tích hợp; kết quả đó không phải lần chạy của bản vá này.
+
+## Review PR #45 — P2: phân biệt trạng thái đơn và thanh toán
+
+- Dùng chung `features/admin/orders/OrderStatusBadges.tsx` ở danh sách và chi tiết; nhãn “Đơn hàng:” và “Thanh toán:” đi cùng badge tương ứng, phương thức COD/Stripe vẫn riêng. Không đổi enum, policy, điều hướng, bộ lọc, schema/contract hay backend. CSS riêng của component cho phép xuống dòng.
+- Playwright: **2/2 ca P2 đạt**. Stripe: PENDING_PAYMENT/PENDING hiển thị hai giá trị “Chờ thanh toán” với tiêu đề rõ ràng; COD: COMPLETED/PENDING hiện “Hoàn thành” và “Chờ thanh toán” độc lập. Kiểm tra danh sách và chi tiết ở 1440, 390, 320 px, không tràn ngang, không có request ghi.
+- Chạy lại ESLint, typecheck hai workspace, build Backoffice và unit policy (7/7): đạt. Chạy toàn bộ `playwright.split.config.ts --workers=3` trên bản có P0 + P2: **151/151 đạt** (Chromium headless, API giả lập; gồm 4 ca P0 và 2 ca P2).
+- Minh chứng: 8 ảnh PNG tạo từ hai ca P2, tên theo phương thức, chiều rộng 1440/390 và list/detail; dữ liệu toàn bộ là fixture (tên, số điện thoại, email .invalid, mã đơn giả), không chứa dữ liệu thật. Ảnh được xuất vào Playwright test-results và sẽ đính kèm PR, không commit ảnh vào repository. Chưa kiểm tra trực tiếp trên dữ liệu deploy, thiết bị di động thật hay trình duyệt khác.
+
+### Kiểm thử giao diện thực tế sau Change Request
+
+- Đã chạy Backoffice với Backend và database của dự án.
+- Kiểm tra nhãn trạng thái đơn hàng và thanh toán trên
+  danh sách và chi tiết đơn hàng ở Desktop và Mobile.
+- Stripe: đơn chờ thanh toán, thanh toán thất bại;
+  hai trạng thái hiển thị độc lập.
+- COD: đơn hoàn thành, thanh toán chờ xử lý;
+  hai trạng thái hiển thị độc lập.
+- Không ghi nhận lỗi chồng lấn hoặc mất nội dung nhãn
+  trên các ảnh kiểm thử Mobile.
+- Trường hợp Stripe có cả hai trạng thái chờ thanh toán
+  đã được kiểm tra bằng Playwright với dữ liệu giả lập.
+- Minh chứng giao diện thực tế được đính kèm PR #45.
+
+## Kiểm tra tích hợp sau review #45
+
+- Backoffice chỉ chuyển sang đăng nhập sau khi máy chủ xác nhận đăng xuất. Khi mất mạng hoặc máy chủ lỗi, các tab ẩn dữ liệu và cho thử lại. Chỉ lưu cờ chờ xác nhận trên trình duyệt. Lần thử lại đọc phiên trước khi gửi lệnh để tránh đóng nhầm phiên đã đổi tài khoản.
+- Nếu kiểm tra phiên tạm thời thất bại, giữ bản nháp trong bộ nhớ và khóa thao tác. Chỉ mở lại nội dung khi xác nhận đúng người và quyền. Khi hết phiên, bị khóa hoặc đổi người, hủy dữ liệu cũ. Quy tắc này thay cho cách xử lý lỗi mạng ở phần P0 phía trên.
+- Lint, typecheck, build Backoffice, 7 kiểm thử quy tắc đơn và 20 kiểm thử Chromium thuộc `admin-orders-live-04`, `web-apps` đều đạt. Đã thử hai tab với FastAPI và PostgreSQL 17 cô lập, cả BroadcastChannel lẫn dự phòng bằng storage. Giả lập lỗi 503 khi đang nhập lý do khóa khách, ngắt mạng trình duyệt khi đăng xuất, nối lại và thử lại. Bản nháp phục hồi đúng người, dữ liệu tiếp tục ẩn khi đăng xuất lỗi, đăng xuất thành công trả 204 và đọc phiên trả 401. Không thay đổi schema hoặc hợp đồng API.

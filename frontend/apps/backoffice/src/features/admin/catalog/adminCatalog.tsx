@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@veloaxis/api-client";
+import { useProductDraft } from "./productDrafts";
 import {
   ConfirmDialog,
   LiveError,
@@ -61,13 +62,14 @@ export function SaveForm({
   save: (values: FormData) => Promise<unknown>;
   children: ReactNode;
   label?: string;
-  onSaved?: () => void;
+  onSaved?: (result: unknown) => void;
   onClose?: () => void;
   confirm?: (values: FormData) => string | undefined;
   onDirty?: (dirty: boolean) => void;
   disabled?: boolean;
 }) {
   const cache = useQueryClient();
+  const draft = useProductDraft();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [failure, setFailure] = useState<unknown>(null);
@@ -81,28 +83,44 @@ export function SaveForm({
   useAdminAccessError(failure);
   function changed(value: boolean) {
     setDirty(value);
-    onDirty?.(value);
+    if (draft) draft.change(value);
+    else onDirty?.(value);
   }
   async function invalidate() {
     await cache.invalidateQueries({
       predicate: (query) =>
         ["admin-catalog", "admin-inventory", "staff", "stocktakes"].includes(
           String(query.queryKey[0]),
+        ) &&
+        !(
+          draft?.productId &&
+          query.queryKey[0] === "admin-catalog" &&
+          query.queryKey[1] === "detail" &&
+          query.queryKey[2] === draft.productId
         ),
     });
   }
   async function submit(values: FormData, action = save) {
-    if (pending || blocked || disabled) return;
+    if (pending || blocked || disabled || (draft && !draft.begin())) return;
     setPending(true);
     setMessage("");
     setFailure(null);
     setConfirmation(undefined);
     try {
-      await action(values);
-      changed(false);
-      await invalidate();
+      // A product confirmation may have been opened before another section
+      // advanced the version. Use the current save callback and current gate.
+      const result = await (draft ? save : action)(values);
+      if (draft) {
+        // Keep every draft until a successful authoritative detail read.
+        await draft.reload();
+        await invalidate();
+        draft.saved();
+      } else {
+        changed(false);
+        await invalidate();
+      }
       setMessage("Đã lưu.");
-      onSaved?.();
+      onSaved?.(result);
     } catch (error) {
       setFailure(error);
       setMessage(
@@ -120,9 +138,18 @@ export function SaveForm({
             error.status === 403 ||
             error.status === 404))
       ) {
-        setBlocked(true);
+        if (draft) {
+          draft.requireReview();
+          try {
+            await draft.reload();
+            draft.reviewed();
+          } catch {
+            // Retain this form; the review panel offers another read, never a retry write.
+          }
+        } else setBlocked(true);
       }
     } finally {
+      draft?.end();
       setPending(false);
     }
   }
@@ -132,7 +159,8 @@ export function SaveForm({
   }
   function request(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending || blocked || disabled) return;
+    if (pending || blocked || disabled || (draft ? !draft.canSave : false))
+      return;
     const values = new FormData(event.currentTarget);
     const text = confirm?.(values);
     if (text) setConfirmation({ values, text, action: save });
@@ -188,7 +216,9 @@ export function SaveForm({
           <button
             type="submit"
             className="admin-button primary"
-            disabled={pending || blocked || disabled}
+            disabled={
+              pending || blocked || disabled || (draft ? !draft.canSave : false)
+            }
           >
             {pending ? "Đang lưu…" : label}
           </button>
@@ -212,6 +242,7 @@ export function SaveForm({
             <button
               type="button"
               className="admin-button primary"
+              disabled={pending || disabled || (draft ? !draft.canSave : false)}
               onClick={() =>
                 void submit(confirmation.values, confirmation.action)
               }

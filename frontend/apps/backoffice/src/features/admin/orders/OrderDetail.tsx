@@ -8,6 +8,7 @@ import { Details, LiveError, LiveLoading, Section, liveResult } from "../compone
 import { Pagination } from "../components/AdminMasterDetail";
 import { canReconcile, orderPolicy, orderStatuses, type Order } from "./orderPolicy";
 import { StaffName, type OrderAction } from "./OrderActions";
+import { OrderStatusBadges } from "./OrderStatusBadges";
 
 const eventLabels: Record<string, string> = {
   RETURN_REQUESTED: "Chờ nhận hàng hoàn", RETURN_RECEIVED: "Đã kiểm tra hàng hoàn", REDELIVERY: "Giao lại",
@@ -76,7 +77,7 @@ export function OrderDetail({ order, disabled, onAction, backToCustomer }: {
         <div><h2 className="admin-live-code">{order.number}</h2><p className="admin-live-muted">{formatDate(order.created_at)}</p></div>
         <strong className="admin-live-total">{formatVnd(order.total)}</strong>
       </div>
-      <div className="admin-live-badges"><StatusBadge value={order.status} /><StatusBadge value={order.payment_status} /><span className="admin-badge neutral">{order.payment_method === "cod" ? "COD" : "Stripe"}</span></div>
+      <OrderStatusBadges order={order} />
       {policy.review && <p className="admin-live-warning" role="alert">Thanh toán cần đối soát. Chưa thể tiếp tục giao hàng.</p>}
       {policy.returnPending && <p className="admin-live-warning">Chờ nhận hàng hoàn. Chưa nhập lại kho.</p>}
       {order.payment_method === "stripe" && !policy.paid && !policy.closed && !policy.review && <p className="admin-live-warning">Chưa có bằng chứng thu tiền Stripe hợp lệ. Chưa thể tiếp tục giao hàng.</p>}

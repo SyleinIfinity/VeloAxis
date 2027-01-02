@@ -15,6 +15,13 @@ import { StatusBadge } from "../components/AdminUI";
 import { VariantMatrix } from "./VariantMatrix";
 import { VariantEditor } from "./VariantEditor";
 import { ProductGallery } from "./ProductGallery";
+import {
+  ProductDraftSection,
+  ProductDraftWorkspace,
+  informationSnapshot,
+  gallerySnapshot,
+  variantSnapshot,
+} from "./productDrafts";
 
 type Models = components["schemas"];
 export type Product = Models["AdminProduct"];
@@ -85,7 +92,7 @@ function ProductInformation({
       api.POST("/api/v1/admin/products", { headers, body }),
     );
     setCreatedId(created.id);
-    onCreated(created.id);
+    return created;
   }
   return (
     <section className="admin-card" id="product-info">
@@ -94,6 +101,9 @@ function ProductInformation({
         save={save}
         label={product ? "Lưu thông tin" : "Tạo bản nháp"}
         onDirty={onDirty}
+        onSaved={(result) => {
+          if (!product) onCreated((result as Product).id);
+        }}
         disabled={!!createdId}
       >
         <Field label="Tên sản phẩm">
@@ -200,10 +210,13 @@ function ProductInformation({
 function Publication({
   product,
   taxonomy,
+  hasUnpublishedChanges,
 }: {
   product: Product;
   taxonomy: Taxonomy;
+  hasUnpublishedChanges: boolean;
 }) {
+  const [action, setAction] = useState("");
   const missing: { text: string; id: string }[] = [];
   const category = taxonomy.categories.find((c) => c.id === product.category);
   // Ancestors may hide a branch even when the selected category is active.
@@ -235,6 +248,7 @@ function Publication({
     missing.push({ text: "Ảnh sản phẩm", id: "product-gallery" });
   if (!product.variants.some((v) => v.status === "ACTIVE" && v.list_price > 0))
     missing.push({ text: "SKU bán được, có giá hợp lệ", id: "product-skus" });
+  const publishBlocked = hasUnpublishedChanges || missing.length > 0;
   const paths = {
     publish: "/api/v1/admin/products/{id}/publish",
     hide: "/api/v1/admin/products/{id}/hide",
@@ -266,13 +280,15 @@ function Publication({
           </ul>
         </div>
       )}
-      <p>
-        Tồn bằng 0 không phải là thiếu bản ghi tồn. Máy chủ kiểm tra điều kiện
-        xuất bản cuối cùng, bao gồm bản ghi tồn hợp lệ.
-      </p>
+      {hasUnpublishedChanges &&
+        product.status !== "ACTIVE" &&
+        product.status !== "DISCONTINUED" && (
+          <p role="status">Lưu các thay đổi của sản phẩm trước khi xuất bản.</p>
+        )}
       {product.status !== "DISCONTINUED" && (
         <SaveForm
           label="Đổi trạng thái"
+          disabled={action === "publish" && publishBlocked}
           confirm={(form) =>
             "Xác nhận " +
             ({ publish: "xuất bản", hide: "ẩn", discontinue: "ngừng bán" }[
@@ -297,10 +313,15 @@ function Publication({
           }}
         >
           <Field label="Thao tác">
-            <select required name="action" defaultValue="">
+            <select
+              required
+              name="action"
+              value={action}
+              onChange={(event) => setAction(event.target.value)}
+            >
               <option value="">Chọn thao tác</option>
               {product.status !== "ACTIVE" && (
-                <option value="publish" disabled={missing.length > 0}>
+                <option value="publish" disabled={publishBlocked}>
                   Xuất bản
                 </option>
               )}
@@ -321,16 +342,30 @@ export function ProductEditor({
   onCreated,
   onBack,
   onDirty,
+  onBusy,
+  hasUnpublishedChanges,
+  ready,
+  reload,
 }: {
   product?: Product;
   taxonomy: Taxonomy;
   onCreated: (id: string) => void;
   onBack: () => void;
-  onDirty: (dirty: boolean) => void;
+  onDirty: (section: string, dirty: boolean) => void;
+  onBusy: (busy: boolean) => void;
+  hasUnpublishedChanges: boolean;
+  ready: boolean;
+  reload: () => Promise<void>;
 }) {
   const [kind, setKind] = useState<Product["kind"] | undefined>(product?.kind);
   return (
-    <>
+    <ProductDraftWorkspace
+      productId={product?.id}
+      ready={ready}
+      reload={reload}
+      onDirty={onDirty}
+      onBusy={onBusy}
+    >
       <div className="admin-live-detail-nav">
         <button type="button" className="admin-button" onClick={onBack}>
           ← Danh sách
@@ -378,14 +413,21 @@ export function ProductEditor({
               )}
             </section>
           )}
-          <ProductInformation
-            key={(product?.id ?? "new") + ":" + (product?.version ?? 0)}
-            product={product}
-            kind={kind}
-            taxonomy={taxonomy}
-            onCreated={onCreated}
-            onDirty={onDirty}
-          />
+          <ProductDraftSection
+            section="info"
+            label="Thông tin sản phẩm"
+            snapshot={informationSnapshot(product)}
+          >
+            {(change) => (
+              <ProductInformation
+                product={product}
+                kind={kind}
+                taxonomy={taxonomy}
+                onCreated={onCreated}
+                onDirty={change}
+              />
+            )}
+          </ProductDraftSection>
           {product && (
             <>
               <section className="admin-card" id="product-skus">
@@ -395,30 +437,58 @@ export function ProductEditor({
                   Kho.
                 </p>
                 {product.variants.map((v) => (
-                  <VariantEditor
-                    key={v.id + ":" + v.version}
-                    product={product}
-                    variant={v}
-                    onDirty={onDirty}
-                  />
+                  <ProductDraftSection
+                    key={v.id}
+                    section={"sku/" + v.id}
+                    label={"SKU " + v.sku}
+                    snapshot={variantSnapshot(v)}
+                  >
+                    {(change) => (
+                      <VariantEditor
+                        product={product}
+                        variant={v}
+                        onDirty={change}
+                      />
+                    )}
+                  </ProductDraftSection>
                 ))}
-                <VariantEditor
-                  key={"new:" + product.variants.length}
-                  product={product}
-                  onDirty={onDirty}
-                />
+                <ProductDraftSection
+                  section="sku/new"
+                  label="SKU mới"
+                  snapshot={{}}
+                >
+                  {(change) => (
+                    <VariantEditor product={product} onDirty={change} />
+                  )}
+                </ProductDraftSection>
                 <VariantMatrix product={product} onDirty={onDirty} />
               </section>
-              <ProductGallery
-                key={product.id + ":" + product.version}
-                product={product}
-                onDirty={onDirty}
-              />
-              <Publication product={product} taxonomy={taxonomy} />
+              <ProductDraftSection
+                section="gallery"
+                label="Thư viện ảnh"
+                snapshot={gallerySnapshot(product)}
+              >
+                {(change) => (
+                  <ProductGallery product={product} onDirty={change} />
+                )}
+              </ProductDraftSection>
+              <ProductDraftSection
+                section="publication"
+                label="Trạng thái sản phẩm"
+                snapshot={{ "Trạng thái": product.status }}
+              >
+                {() => (
+                  <Publication
+                    product={product}
+                    taxonomy={taxonomy}
+                    hasUnpublishedChanges={hasUnpublishedChanges}
+                  />
+                )}
+              </ProductDraftSection>
             </>
           )}
         </>
       )}
-    </>
+    </ProductDraftWorkspace>
   );
 }

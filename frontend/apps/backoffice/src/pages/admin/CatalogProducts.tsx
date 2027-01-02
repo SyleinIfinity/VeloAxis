@@ -20,6 +20,7 @@ import {
   useDebouncedSearch,
 } from "../../features/admin/components/AdminMasterDetail";
 import { AssetImage } from "../../features/media/CatalogMedia";
+import { useDraftNavigation } from "../../features/admin/components/useDraftNavigation";
 import {
   ProductEditor,
   productKinds,
@@ -37,10 +38,28 @@ function productPrice(product: Product) {
 }
 export function CatalogProducts() {
   const { id } = useParams();
+  return <ProductWorkspace key={id} id={id} />;
+}
+
+function ProductWorkspace({ id }: { id?: string }) {
   const navigate = useNavigate();
   const taxonomy = useTaxonomy();
   const { state, update } = useAdminList("products");
-  const [dirty, setDirty] = useState(false);
+  // The editor is keyed by product ID; keep separate dirty sections within it.
+  const [dirtySections, setDirtySections] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [saving, setSaving] = useState(false);
+  const canLeave = useDraftNavigation(dirtySections.size > 0, saving);
+  function markDirty(section: string, dirty: boolean) {
+    setDirtySections((old) => {
+      if (old.has(section) === dirty) return old;
+      const next = new Set(old);
+      if (dirty) next.add(section);
+      else next.delete(section);
+      return next;
+    });
+  }
   const search = useDebouncedSearch(state.q);
   const list = useQuery({
     queryKey: [
@@ -83,8 +102,7 @@ export function CatalogProducts() {
       ),
   });
   function open(next?: string) {
-    if (dirty && !window.confirm("Bỏ thay đổi chưa lưu?")) return;
-    setDirty(false);
+    if (next === id || !canLeave()) return;
     navigate("/admin/products" + (next ? "/" + encodeURIComponent(next) : ""));
   }
   return (
@@ -208,10 +226,6 @@ export function CatalogProducts() {
                       }
                       key={p.id}
                       to={"/admin/products/" + encodeURIComponent(p.id)}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        open(p.id);
-                      }}
                       aria-current={id === p.id ? "page" : undefined}
                     >
                       <AssetImage
@@ -266,31 +280,59 @@ export function CatalogProducts() {
             </div>
           ) : taxonomy.isPending || (id !== "new" && detail.isPending) ? (
             <p role="status">Đang tải…</p>
-          ) : taxonomy.isError ? (
+          ) : taxonomy.isError && !taxonomy.data ? (
             <QueryError
               error={taxonomy.error}
               retry={() => void taxonomy.refetch()}
             />
-          ) : id !== "new" && detail.isError ? (
+          ) : id !== "new" && detail.isError && !detail.data ? (
             <QueryError
               error={detail.error}
               retry={() => void detail.refetch()}
             />
           ) : (
             taxonomy.data && (
-              <ProductEditor
-                key={id}
-                product={id === "new" ? undefined : detail.data}
-                taxonomy={taxonomy.data}
-                onCreated={(created) => {
-                  setDirty(false);
-                  navigate("/admin/products/" + encodeURIComponent(created), {
-                    replace: true,
-                  });
-                }}
-                onBack={() => open()}
-                onDirty={setDirty}
-              />
+              <>
+                {taxonomy.isError && (
+                  <QueryError
+                    error={taxonomy.error}
+                    retry={() => void taxonomy.refetch()}
+                  />
+                )}
+                {id !== "new" && detail.isError && (
+                  <QueryError
+                    error={detail.error}
+                    retry={() => void detail.refetch()}
+                  />
+                )}
+                <ProductEditor
+                  product={id === "new" ? undefined : detail.data}
+                  taxonomy={taxonomy.data}
+                  onCreated={(created) => {
+                    navigate("/admin/products/" + encodeURIComponent(created), {
+                      replace: true,
+                    });
+                  }}
+                  onBack={() => open()}
+                  onDirty={markDirty}
+                  onBusy={setSaving}
+                  hasUnpublishedChanges={[...dirtySections].some(
+                    (key) => key !== "publication",
+                  )}
+                  ready={
+                    !taxonomy.isError &&
+                    (id === "new" ||
+                      (!!detail.data && !detail.isFetching && !detail.isError))
+                  }
+                  reload={async () => {
+                    if (id !== "new")
+                      await detail.refetch({
+                        throwOnError: true,
+                        cancelRefetch: true,
+                      });
+                  }}
+                />
+              </>
             )
           )
         }

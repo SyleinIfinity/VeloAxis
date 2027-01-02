@@ -6,7 +6,6 @@ import {
   NavLink,
   Outlet,
   useLocation,
-  useNavigate,
 } from "react-router";
 import { useInternalAuth } from "../../features/auth/InternalAuthContext";
 import { AdminListStateProvider } from "../../features/admin/components/AdminMasterDetail";
@@ -70,7 +69,6 @@ function AccessDenied() {
 export function AdminLayout() {
   const { internalUser: user, isLoading, logout } = useInternalAuth();
   const location = useLocation();
-  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [compact, setCompact] = useState(() => window.matchMedia("(max-width: 900px)").matches);
   const mobileToggle = useRef<HTMLButtonElement>(null);
@@ -128,11 +126,6 @@ export function AdminLayout() {
       ? location.pathname === item.to
       : location.pathname.startsWith(item.to),
   );
-
-  async function handleLogout() {
-    await logout();
-    navigate("/login", { replace: true, state: { from: "/admin" } });
-  }
 
   return (
     <div className="admin-shell">
@@ -219,7 +212,7 @@ export function AdminLayout() {
             <button
               type="button"
               className="admin-button"
-              onClick={() => void handleLogout()}
+              onClick={() => void logout()}
             >
               Đăng xuất
             </button>
