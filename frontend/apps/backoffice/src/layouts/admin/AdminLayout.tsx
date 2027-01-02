@@ -16,6 +16,7 @@ import "./admin-live.css";
 const groups = [
   { label: "Điều hành", items: [
     { to: "/admin", label: "Tổng quan", icon: "grid", end: true },
+    { to: "/admin/reports", label: "Báo cáo", icon: "grid" },
     { to: "/admin/assistant", label: "Trợ lý AI", icon: "chat" },
     { to: "/admin/support", label: "Điều phối tư vấn", icon: "chat" },
   ] },
@@ -25,17 +26,20 @@ const groups = [
     { to: "/admin/vouchers", label: "Khuyến mãi", icon: "tag" },
   ] },
   { label: "Hàng hóa", items: [
-    { to: "/admin/categories", label: "Danh mục", icon: "layers" },
-    { to: "/admin/brands", label: "Thương hiệu", icon: "tag" },
-    { to: "/admin/products", label: "Sản phẩm & Kho", icon: "bike" },
+    { to: "/admin/catalog", label: "Danh mục & thương hiệu", icon: "layers" },
+    { to: "/admin/products", label: "Sản phẩm", icon: "bike" },
   ] },
   { label: "Vận hành", items: [
-    { to: "/admin/stocktakes", label: "Kiểm kê kho", icon: "package" },
+    { to: "/admin/inventory", label: "Kho hàng", icon: "package" },
+    { to: "/admin/issues", label: "Yêu cầu & sự cố", icon: "alert" },
   ] },
   { label: "Hệ thống", items: [
-    { to: "/admin/staff", label: "Nhân sự & Yêu cầu", icon: "layers" },
+    { to: "/admin/staff", label: "Nhân viên", icon: "user" },
+    { to: "/admin/email-outbox", label: "Hàng đợi email", icon: "bell" },
+    { to: "/admin/audit-logs", label: "Nhật ký", icon: "clock" },
   ] },
 ];
+
 const navItems = groups.flatMap(group => group.items);
 
 function AccessDenied() {

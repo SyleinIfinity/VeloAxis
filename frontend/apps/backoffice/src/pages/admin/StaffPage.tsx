@@ -1,289 +1,105 @@
-import { CardLayout } from "../../shared/components/CardLayout";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
-import { api, extractApiError, mutationHeaders } from "@veloaxis/api-client";
-import { ErrorState, Loading } from "@veloaxis/ui/States";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
+import { api, ApiError, mutationHeaders as headers } from "@veloaxis/api-client";
+import { PageHeader, formatDate } from "../../features/admin/components/AdminUI";
+import { AdminMasterDetail, Pagination, useAdminList, useDebouncedSearch } from "../../features/admin/components/AdminMasterDetail";
+import { Details, LiveError, LiveLoading, Section } from "../../features/admin/components/AdminLiveUI";
+import { Field } from "../../features/admin/catalog/adminCatalog";
+import { OperationDialog, OpsBadge, OpsNotice, OpsSelect, pageSize, valueOf } from "../../features/admin/operations/OperationUI";
+import { getStaff, read, type Staff } from "../../features/admin/operations/operationsApi";
+import { staffStatuses, staffTransitions } from "../../features/admin/operations/operationsPolicy";
 
-export function StaffPage() {
-  const qc = useQueryClient();
-  const [fullName, setFullName] = useState("");
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [msg, setMsg] = useState("");
+const invitationLabels = { PENDING:"Liên kết chờ kích hoạt", EXPIRED:"Liên kết hết hạn", ACTIVATED:"Đã kích hoạt", REVOKED:"Đã thu hồi" };
+const transitionLabels = { ACTIVE:"Mở khóa", SUSPENDED:"Tạm khóa", REVOKED:"Thu hồi" };
+type Action = "ACTIVE"|"SUSPENDED"|"REVOKED"|"invite";
 
-  const staffQ = useQuery({
-    queryKey: ["admin", "staff-all"],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET("/api/v1/admin/staff", {
-        signal,
-      });
-      if (!data || !response.ok)
-        throw extractApiError(error, response.status, "Chưa tải được nhân viên.");
-      return data.items;
-    },
-  });
-  const issuesQ = useQuery({
-    queryKey: ["admin", "issues"],
-    queryFn: async ({ signal }) => {
-      const { data, error, response } = await api.GET("/api/v1/admin/issues", {
-        signal,
-      });
-      if (!data || !response.ok)
-        throw extractApiError(
-          error,
-          response.status,
-          "Chưa tải được yêu cầu xử lý.",
-        );
-      return data;
-    },
-  });
+function StaffDetail({id, onNotice}:{id:string;onNotice:(text:string)=>void}){
+  const detail=useQuery({queryKey:["admin","staff-detail",id],queryFn:({signal})=>getStaff(id,signal)});
+  const [action,setAction]=useState<{kind:Action;staff:Staff}>();
+  if(detail.isPending)return <LiveLoading/>;
+  if(detail.isError)return <LiveError error={detail.error} retry={()=>void detail.refetch()}/>;
+  const st=detail.data;
+  return <>
+    <Link className="admin-button admin-live-back" to="/admin/staff">← Danh sách</Link>
+    <Section title={st.full_name}>
+      <OpsBadge value={st.status} labels={staffStatuses}/>
+      <Details entries={[
+        ["Mã nhân viên",st.employee_code],["Tên đăng nhập",st.username],
+        ["Email công việc",st.email],["Số điện thoại",st.phone||"Chưa có"],
+        ["Ngày tạo",formatDate(st.created_at)],["Lời mời",st.invitation_status?invitationLabels[st.invitation_status]:"Chưa có dữ liệu"],
+        ["Hạn lời mời",st.invitation_expires_at?formatDate(st.invitation_expires_at):"—"],
+      ]}/>
+      {st.status==="INVITED"&&<OpsNotice>Tài khoản đã được tạo nhưng chưa kích hoạt. Trạng thái liên kết không xác nhận Gmail đã nhận thư. Nếu thư lỗi, gửi lại lời mời cho tài khoản này, không tạo nhân viên lần nữa.</OpsNotice>}
+      <p>Nhóm hạ tầng cấp quyền truy cập IAP riêng. Trước khi khóa hoặc thu hồi tài khoản, hãy kiểm tra và bàn giao các việc còn mở.</p>
+      <div className="ops-actions">
+        {st.status==="INVITED"&&<button className="admin-button primary" disabled={detail.isFetching} onClick={()=>setAction({kind:"invite",staff:st})}>Gửi lại lời mời</button>}
+        {staffTransitions(st.status).map(next=><button key={next} className="admin-button" disabled={detail.isFetching} onClick={()=>setAction({kind:next,staff:st})}>{transitionLabels[next]}</button>)}
+      </div>
+    </Section>
+    {action&&<OperationDialog title={action.kind==="invite"?"Gửi lại lời mời":transitionLabels[action.kind]} onClose={()=>setAction(undefined)} label="Xác nhận" submit={async values=>{
+      const before=action.staff;
+      if(action.kind==="invite"){
+        const latest=await getStaff(id);
+        if(latest.status!=="INVITED"||latest.version!==before.version||latest.invitation_expires_at!==before.invitation_expires_at||latest.invitation_status!==before.invitation_status)throw new ApiError(409,"Lời mời đã thay đổi.");
+        await read(api.POST("/api/v1/admin/staff/{staff_id}/invitations",{params:{path:{staff_id:id}},headers}));
+        onNotice("Đã yêu cầu cấp lời mời mới; liên kết cũ hết hiệu lực. Kiểm tra thư trong hàng đợi.");
+      }else{
+        await read(api.PATCH("/api/v1/admin/staff/{staff_id}",{params:{path:{staff_id:id}},headers,body:{status:action.kind,version:before.version,reason:valueOf(values,"reason")}}));
+        onNotice("Đã cập nhật nhân viên. Kiểm tra và giao lại đơn/đợt còn mở.");
+      }
+    }}>
+      <p><strong>{action.staff.employee_code} · {action.staff.full_name}</strong></p>
+      {action.kind==="invite"?<OpsNotice>Liên kết kích hoạt cũ sẽ hết hiệu lực. Gửi lại cho đúng tài khoản, không tạo thêm nhân viên.</OpsNotice>:<>
+        <p>{action.kind==="ACTIVE"?"Cho phép nhân viên đăng nhập lại. Phiên cũ không tự khôi phục.":"Phiên đăng nhập sẽ bị thu hồi; các đơn hàng và đợt voucher còn mở cần được giao lại."}</p>
+        {action.kind==="REVOKED"&&<OpsNotice>Thu hồi là thao tác cuối cùng, không thể mở lại tài khoản này.</OpsNotice>}
+        <Field label="Lý do"><textarea name="reason" required minLength={2} maxLength={255}/></Field>
+      </>}
+    </OperationDialog>}
+  </>;
+}
 
-  async function inviteStaff(e: FormEvent) {
-    e.preventDefault();
-    setMsg("");
-    const { data, error, response } = await api.POST("/api/v1/admin/staff", {
-      headers: mutationHeaders,
-      body: { full_name: fullName, username, email },
-    });
-    if (!data || !response.ok) {
-      setMsg(
-        extractApiError(error, response.status, "Lỗi mời nhân viên").message,
-      );
-      return;
-    }
-    setFullName("");
-    setUsername("");
-    setEmail("");
-    setMsg(
-      `Đã tạo nhân viên ${data.employee_code} (INVITED · G02 độc lập với khách hàng A01).` +
-        (data.activation_token_preview
-          ? ` Link kích hoạt dev: /staff/activate?token=${data.activation_token_preview}`
-          : ""),
-    );
-    void qc.invalidateQueries({ queryKey: ["admin", "staff-all"] });
-  }
-
-  const updateStaffMut = useMutation({
-    mutationFn: async (vars: {
-      id: string;
-      status: "ACTIVE" | "SUSPENDED" | "REVOKED";
-      version: number;
-    }) => {
-      const { response, error } = await api.PATCH(
-        "/api/v1/admin/staff/{staff_id}",
-        {
-          params: { path: { staff_id: vars.id } },
-          headers: mutationHeaders,
-          body: {
-            status: vars.status,
-            version: vars.version,
-            reason: `Admin chuyển trạng thái sang ${vars.status}`,
-          },
-        },
-      );
-      if (!response.ok)
-        throw extractApiError(error, response.status, "Lỗi cập nhật nhân sự");
-    },
-    onSuccess: () => {
-      setMsg("Đã cập nhật trạng thái nhân sự.");
-      void qc.invalidateQueries({ queryKey: ["admin", "staff-all"] });
-    },
-  });
-
-  return (
-    <div className="backoffice-page-stack">
-      <h1 style={{ margin: 0 }}>
-        Quản lý Nhân viên (NV-) &amp; Yêu cầu xử lý (YC-)
-      </h1>
-      {msg && (
-        <p
-          style={{
-            padding: "10px",
-            background: "#eff6ff",
-            borderRadius: "8px",
-            margin: 0,
-            wordBreak: "break-all",
-          }}
-        >
-          {msg}
-        </p>
-      )}
-      <CardLayout className="admin-card">
-        <h2 style={{ marginTop: 0 }}>Mời nhân viên mới qua Gmail (BP-15)</h2>
-        <form
-          onSubmit={inviteStaff}
-          style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}
-        >
-          <input
-            required
-            placeholder="Họ và tên nhân viên"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            style={{
-              flex: "1 1 180px",
-              padding: "8px",
-              borderRadius: "6px",
-              border: "1px solid #d1d5db",
-            }}
-          />
-          <input
-            required
-            placeholder="Tên đăng nhập"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            style={{
-              width: "160px",
-              padding: "8px",
-              borderRadius: "6px",
-              border: "1px solid #d1d5db",
-            }}
-          />
-          <input
-            required
-            type="email"
-            placeholder="Email công việc"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            style={{
-              flex: "1 1 200px",
-              padding: "8px",
-              borderRadius: "6px",
-              border: "1px solid #d1d5db",
-            }}
-          />
-          <button type="submit" className="admin-button primary">
-            + Gửi lời mời
-          </button>
-        </form>
-      </CardLayout>
-
-      <CardLayout className="admin-card">
-        <h2 style={{ marginTop: 0 }}>
-          Danh sách Staff ({staffQ.data?.length ?? 0})
-        </h2>
-        {staffQ.isPending ? (
-          <Loading label="Đang tải danh sách nhân viên..." />
-        ) : staffQ.isError ? (
-          <ErrorState retry={() => void staffQ.refetch()} />
-        ) : (
-          <table className="admin-operations-table">
-            <thead>
-              <tr>
-                <th>Mã NV</th>
-                <th>Họ tên / Username</th>
-                <th>Email</th>
-                <th>Trạng thái</th>
-                <th>Thao tác</th>
-              </tr>
-            </thead>
-            <tbody>
-              {staffQ.data.map((st) => (
-                <tr key={st.id}>
-                  <td>
-                    <code>{st.employee_code}</code>
-                  </td>
-                  <td>
-                    {st.full_name} ({st.username})
-                  </td>
-                  <td>{st.email}</td>
-                  <td>
-                    <code>{st.status}</code>
-                  </td>
-                  <td className="admin-cell-actions">
-                    {st.status === "ACTIVE" && (
-                      <button
-                        type="button"
-                        className="admin-button"
-                        onClick={() =>
-                          updateStaffMut.mutate({
-                            id: st.id,
-                            status: "SUSPENDED",
-                            version: st.version,
-                          })
-                        }
-                      >
-                        Tạm khóa
-                      </button>
-                    )}
-                    {st.status === "SUSPENDED" && (
-                      <button
-                        type="button"
-                        className="admin-button primary"
-                        onClick={() =>
-                          updateStaffMut.mutate({
-                            id: st.id,
-                            status: "ACTIVE",
-                            version: st.version,
-                          })
-                        }
-                      >
-                        Mở khóa
-                      </button>
-                    )}
-                    {st.status !== "REVOKED" && (
-                      <button
-                        type="button"
-                        className="admin-button"
-                        onClick={() =>
-                          updateStaffMut.mutate({
-                            id: st.id,
-                            status: "REVOKED",
-                            version: st.version,
-                          })
-                        }
-                      >
-                        Thu hồi
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </CardLayout>
-
-      <CardLayout className="admin-card">
-        <h2 style={{ marginTop: 0 }}>
-          Yêu cầu xử lý từ Staff ({issuesQ.data?.length ?? 0})
-        </h2>
-        {issuesQ.isPending ? (
-          <Loading label="Đang tải yêu cầu xử lý..." />
-        ) : issuesQ.isError ? (
-          <ErrorState retry={() => void issuesQ.refetch()} />
-        ) : !issuesQ.data.length ? (
-          <p style={{ color: "#6b7280" }}>Chưa có yêu cầu xử lý nào.</p>
-        ) : (
-          <table className="admin-operations-table">
-            <thead>
-              <tr>
-                <th>Mã YC</th>
-                <th>Đối tượng</th>
-                <th>Lý do</th>
-                <th>Trạng thái</th>
-              </tr>
-            </thead>
-            <tbody>
-              {issuesQ.data.map((it) => (
-                <tr key={it.id}>
-                  <td>
-                    <code>{it.issue_code}</code>
-                  </td>
-                  <td>
-                    {it.order_id
-                      ? `Đơn ${it.order_id.slice(0, 8)}`
-                      : `SKU ${it.variant_id}`}
-                  </td>
-                  <td>{it.reason}</td>
-                  <td>
-                    <code>{it.status}</code>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </CardLayout>
-    </div>
-  );
+export function StaffPage(){
+  const {id}=useParams();
+  const navigate=useNavigate();
+  const {state,update}=useAdminList("operations-staff");
+  const [params,setParams]=useSearchParams();
+  useEffect(()=>{
+    const search=params.get("q");
+    if(search!==null){update({q:search,status:"",page:1,scroll:0});const next=new URLSearchParams(params);next.delete("q");setParams(next,{replace:true});}
+  },[params,setParams,update]);
+  const q=useDebouncedSearch(state.q);
+  const [invite,setInvite]=useState(false);
+  const [notice,setNotice]=useState("");
+  const list=useQuery({queryKey:["admin","staff-list",q,state.status,state.page],queryFn:({signal})=>read(api.GET("/api/v1/admin/staff",{params:{query:{q,status:state.status||undefined,page:state.page,page_size:pageSize}},signal}))});
+  return <div className="backoffice-page-stack ops-page">
+    <PageHeader title="Nhân viên" description="Tra cứu tài khoản và quản lý lời mời, quyền làm việc." action={<button className="admin-button primary" onClick={()=>setInvite(true)}>Mời nhân viên</button>}/>
+    {notice&&<p role="status" className="admin-live-success">{notice}</p>}
+    <AdminMasterDetail listLabel="Danh sách nhân viên" detailLabel="Hồ sơ nhân viên" detailOpen={!!id} listReady={list.isSuccess&&q===state.q.trim()} scroll={state.scroll} onScroll={scroll=>{if(scroll!==state.scroll)update({scroll});}}
+      list={<>
+        <Field label="Tìm mã NV, tên, email"><input type="search" value={state.q} onChange={e=>update({q:e.target.value,page:1,scroll:0})}/></Field>
+        <OpsSelect label="Trạng thái" options={staffStatuses} value={state.status} onChange={status=>update({status,page:1,scroll:0})}/>
+        {list.isError?<LiveError error={list.error} retry={()=>void list.refetch()}/>:list.isPending||q!==state.q.trim()?<LiveLoading/>:<>
+          <div className="admin-live-list-items">{!list.data.items.length&&<p>Không có nhân viên phù hợp.</p>}{list.data.items.map(st=><Link key={st.id} className={"admin-live-list-item"+(id===st.id?" selected":"")} to={"/admin/staff/"+st.id} aria-current={id===st.id?"page":undefined}>
+            <div className="admin-live-row"><strong>{st.employee_code}</strong><OpsBadge value={st.status} labels={staffStatuses}/></div><strong>{st.full_name}</strong><small>{st.email}</small>
+          </Link>)}</div>
+          <Pagination page={state.page} pageSize={pageSize} total={list.data.total} onPage={page=>update({page,scroll:0})}/>
+        </>}
+      </>}
+      detail={id?<StaffDetail key={id} id={id} onNotice={setNotice}/>:<div className="admin-card admin-live-empty"><h2>Chọn nhân viên</h2><p>Xem hồ sơ, trạng thái lời mời và các thao tác phù hợp.</p></div>}
+    />
+    {invite&&<OperationDialog title="Mời nhân viên" onClose={()=>setInvite(false)} label="Tạo tài khoản và xếp thư mời" submit={async values=>{
+      const staff=await read(api.POST("/api/v1/admin/staff",{headers,body:{full_name:valueOf(values,"name"),username:valueOf(values,"username"),email:valueOf(values,"email"),phone:valueOf(values,"phone")||null}}));
+      // Never display or store the preview activation token.
+      setNotice("Đã tạo "+staff.employee_code+" và xếp hàng thư mời. Chờ tự kích hoạt; chưa xác nhận Gmail đã nhận.");
+      update({q:"",status:"",page:1,scroll:0});
+      navigate("/admin/staff/"+staff.id);
+    }}>
+      <Field label="Họ và tên"><input name="name" required minLength={2} maxLength={150}/></Field>
+      <Field label="Tên đăng nhập"><input name="username" required minLength={3} maxLength={50} autoComplete="off"/></Field>
+      <Field label="Gmail công việc"><input type="email" name="email" required maxLength={254}/></Field>
+      <Field label="Số điện thoại (không bắt buộc)"><input type="tel" name="phone" maxLength={20}/></Field>
+      <OpsNotice>Nhân viên tự đặt mật khẩu qua liên kết được gửi. Tài khoản được tạo không đồng nghĩa thư đã đến.</OpsNotice>
+    </OperationDialog>}
+  </div>;
 }

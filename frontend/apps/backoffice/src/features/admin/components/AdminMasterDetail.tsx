@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 type ListState = { q: string; status: string; page: number; scroll: number; selection?: string; kind?: string; category?: string; brand?: string; threshold?: number };
 const initial: ListState = { q: "", status: "", page: 1, scroll: 0 };
@@ -10,19 +10,27 @@ const ListContext = createContext<{
 // Only non-persistent navigation state, destroyed with the authenticated layout.
 export function AdminListStateProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Record<string, ListState>>({});
-  return <ListContext.Provider value={{
-    state,
-    update: (key, patch) => setState(previous => ({
-      ...previous, [key]: { ...(previous[key] ?? initial), ...patch },
-    })),
-  }}>{children}</ListContext.Provider>;
+  const update = useCallback((key: string, patch: Partial<ListState>) => {
+    setState(previous => {
+      const current = previous[key] ?? initial;
+      // URL handoffs and scroll restoration can request the same state again.
+      // Do not re-render the entire Admin layout for a no-op.
+      if ((Object.keys(patch) as (keyof ListState)[]).every(field =>
+        Object.is(current[field], patch[field])
+      )) return previous;
+      return { ...previous, [key]: { ...current, ...patch } };
+    });
+  }, []);
+  return <ListContext.Provider value={{ state, update }}>{children}</ListContext.Provider>;
 }
 
 export function useAdminList(key: string) {
   const context = useContext(ListContext);
   if (!context) throw new Error("AdminListStateProvider is missing");
-  const state = context.state[key] ?? initial;
-  return { state, update: (patch: Partial<ListState>) => context.update(key, patch) };
+  const { state, update } = context;
+  // Keep the per-list update stable even when other lists change.
+  const updateList = useCallback((patch: Partial<ListState>) => update(key, patch), [key, update]);
+  return { state: state[key] ?? initial, update: updateList };
 }
 
 export function useDebouncedSearch(value: string) {

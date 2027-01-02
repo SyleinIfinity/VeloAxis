@@ -75,6 +75,12 @@
 }
 @media (max-width: 640px) {
   .admin-shell .admin-live-account { display: none; }
+  .admin-shell .admin-topbar { height: auto; min-height: 62px; gap: 10px; }
+  .admin-shell .admin-topbar-left { gap: 8px; }
+  .admin-shell .admin-topbar-actions { flex: none; }
+  .admin-shell .admin-mobile-menu { flex: 0 0 44px; }
+  .admin-shell .admin-breadcrumb { min-width: 0; }
+  .admin-shell .admin-breadcrumb strong { overflow-wrap: anywhere; }
   .admin-shell .admin-topbar .admin-button, .admin-shell .admin-mobile-menu { min-height: 44px; }
   .admin-live-fields { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .admin-live-order-line { grid-template-columns: 52px minmax(0, 1fr); }
@@ -82,4 +88,7 @@
   .admin-live-order-image { width: 52px; height: 52px; }
   .admin-live-actions > button { flex: 1 1 135px; }
   .admin-live-dialog { padding: 14px; }
+}
+@media (max-width: 400px) {
+  .admin-shell .admin-breadcrumb > span, .admin-shell .admin-breadcrumb > svg { display: none; }
 }

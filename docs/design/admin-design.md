@@ -6,11 +6,11 @@
 
 Staff và Admin đăng nhập tại `/login` của Backoffice bằng tài khoản nội bộ. Sau đăng nhập, mở trang quản trị được phép hoặc Tổng quan. Trong lúc kiểm tra phiên, chưa hiện dữ liệu riêng. Khi hết phiên, yêu cầu đăng nhập lại. Nếu thiếu quyền, báo rõ và cho quay về cửa hàng. Đăng xuất phải dọn dữ liệu riêng, kể cả hội thoại.
 
-Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận hành · Hệ thống**. Mission 04 bổ sung Khách hàng. Mission 05 gộp Danh mục & Thương hiệu và mở trang Kho riêng; các màn điều hành sẽ tách ở Mission 06. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
+Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận hành · Hệ thống**. Mission 04 bổ sung Khách hàng. Mission 05 gộp Danh mục & Thương hiệu và mở trang Kho riêng. Mission 06 tách Nhân viên, Yêu cầu & sự cố, Hàng đợi email, Nhật ký và Báo cáo. Staff có **Đơn được giao · Tra cứu kho · Kiểm kê kho · Voucher · Tư vấn trực tiếp**. Dùng chung khung và hiện đúng tên, vai trò, đường về cửa hàng và đăng xuất. Sau khi xác thực, Backoffice mở khu làm việc theo quyền. Tài khoản cửa hàng không có menu quản trị.
 
 | Đường dẫn giao diện | Mục đích | Yêu cầu |
 |---|---|---|
-| `/admin` | Tổng quan, chọn kỳ và mở đơn hoặc SKU cần xử lý | FR-B03 |
+| `/admin` | Tổng quan đầu ca, liên kết các hàng chờ và đối chiếu cuối ca | FR-B03 |
 | `/admin/catalog?tab=categories` | Cây danh mục xe, phụ kiện và ảnh bìa (redirect từ `/admin/categories`) | FR-C01, C04 |
 | `/admin/catalog?tab=brands` | Thương hiệu và logo (redirect từ `/admin/brands`) | FR-C01, C04 |
 | `/admin/products` | Danh sách mẫu, tìm SKU, chỉnh giá nhanh | FR-C01–05 |
@@ -20,8 +20,13 @@ Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận h
 | `/admin/orders/:id` | Xử lý đơn, theo dõi thanh toán và email | FR-O03–04, FR-P03, FR-M02 |
 | `/admin/customers` | Tra cứu, lọc và phân trang hồ sơ khách | FR-A03–04 |
 | `/admin/customers/:id` | Hồ sơ, lịch sử mua, khóa/mở tài khoản | FR-A03–04 |
-| `/admin/staff` | Nhân viên, trạng thái lời mời và quyền làm việc | FR-A06–07 |
-| `/admin/vouchers` | Chương trình tái sử dụng, đợt phát hành, danh sách khách và kết quả gửi | FR-V01–03 |
+| `/admin/staff`, `/admin/staff/:id` | Nhân viên, trạng thái lời mời và quyền làm việc | FR-A06–07 |
+| `/admin/issues`, `/admin/issues/:id` | Tiếp nhận sự cố, mở nghiệp vụ liên quan, ghi kết quả và đóng | FR-A07, C03, O03 |
+| `/admin/vouchers?tab=programs` hoặc `?tab=releases` | Chương trình tái sử dụng và đợt phát hành | FR-V01–03 |
+| `/admin/vouchers/programs/:id`, `/admin/vouchers/releases/:id` | Soạn chương trình, lưu nháp, xác nhận và vận hành đợt | FR-V01–03 |
+| `/admin/email-outbox`, `/admin/email-outbox/:id` | Hàng đợi email, lịch sử thử và retry được phép | FR-M02 |
+| `/admin/audit-logs` | Nhật ký gần nhất, chỉ đọc dữ liệu nghiệp vụ an toàn | FR-B03 |
+| `/admin/reports` | Báo cáo theo kỳ, TEST/LIVE và CSV cùng bộ lọc | FR-B03 |
 | `/staff`, `/staff/orders/:id` | Hàng đợi và chi tiết được giao | FR-A07, FR-O03 |
 | `/staff` → Tra cứu tồn kho | Xem tồn và báo chênh lệch | FR-C03 |
 | `/staff` → Kiểm kê kho | Tìm SKU, nhập số đếm, gửi phiếu, xem quyết định và mã biến động từng dòng | FR-C03 |
@@ -30,6 +35,7 @@ Sidebar Admin phân nhóm **Điều hành · Kinh doanh · Hàng hóa · Vận h
 | `/admin/inventory?tab=movements` | Tra BDK, PKK, VA, SKU, loại và thời gian | FR-C03 |
 | `/staff/vouchers` | Theo dõi đợt, tạm dừng cấp, xử lý thư lỗi | FR-V03 |
 | `/admin/assistant` | Tra cứu số liệu bằng hội thoại chỉ đọc | FR-B03–04 |
+| `/admin/support` | Lọc, xem và phân công cuộc tư vấn cho nhân viên | [Tư vấn trực tiếp](../architecture/api-design.md#8-tư-vấn-trực-tiếp) |
 
 ## 2. Danh mục và thương hiệu
 
@@ -99,7 +105,7 @@ Backend quyết định trạng thái cuối. Hỏi xác nhận, tách lý do kh
 
 ## 5. Tổng quan và trợ lý AI
 
-**Tổng quan** · Chọn hôm nay, tuần này, tháng này hoặc khoảng ngày. Đầu trang hiển thị số đơn tạo trong kỳ, số đơn đã thu và tổng thu. Tiếp theo là biểu đồ thu theo thời gian và phân bố trạng thái đơn. Tách số mẫu, số SKU và tồn hiện tại khỏi thống kê theo kỳ. Từ đơn gần đây hoặc cảnh báo tồn, mở đúng chi tiết đơn hoặc SKU. Chỉ cảnh báo sắp hết khi có ngưỡng.
+**Tổng quan (Mission 06)** · Tải độc lập tổng đơn, phiếu chờ duyệt, SKU khả dụng từ 1 đến ngưỡng 3, sự cố OPEN/IN_REVIEW, thư FAILED_PERMANENT và OUTCOME_UNKNOWN. Số đếm từ tổng API hoặc danh sách không phân trang; nguồn lỗi báo lỗi riêng, không gán 0. Nhấn số mở đúng bộ lọc danh sách. Đơn chưa phân công, COD chưa thu, Stripe cần đối soát và hàng hoàn chưa có tổng riêng: chỉ mở danh sách có sẵn, ghi rõ phạm vi. Cuối ca kiểm tra cả phiếu đã ghi kết quả chưa đóng, phân công lại qua đơn hoặc đợt, đối chiếu báo cáo và audit. Không có API lưu biên bản giao ca.
 
 **Trợ lý AI** · Trang hội thoại riêng, có ô nhập, gửi và câu hỏi gợi ý về catalog, kho, đơn và tổng thu. Hiện trả lời, bảng kết quả, đơn vị, kỳ và thời điểm truy vấn. Phân biệt đang xử lý, cần làm rõ, không có kết quả, lỗi và quá thời gian. Cho thử lại. Tách lịch sử khỏi chatbot cửa hàng. Chỉ tra cứu, không đổi dữ liệu, xử lý đơn, gửi thư hoặc chạy SQL tùy ý.
 
@@ -121,11 +127,11 @@ Các nhiệm vụ UI 01–04 có thể kiểm tra bằng dữ liệu cô lập. 
 
 **Khi tích hợp** · Kiểm tra lại quyền thật, dữ liệu sau tải lại, đồng bộ giá với cửa hàng/chatbot và các [ca nghiệm thu liên nghiệp vụ](../requirements/business-processes.md#12-ca-nghiệm-thu-tích-hợp). Cần đối chiếu bộ lọc mã đơn/thanh toán, chuỗi dữ liệu biểu đồ và cảnh báo tồn với [thiết kế API](../architecture/api-design.md).
 
-**Phạm vi live** · Mission 04 mới nối nghiệp vụ đơn hàng, khách hàng và phân quyền nội bộ qua FastAPI; các ca ghi trên môi trường cô lập. Các mục catalog/kho 05 và điều hành 06 là thiết kế đích chưa hoàn thiện trong phạm vi 04.
+**Phạm vi live** · Mission 04 mới nối nghiệp vụ đơn hàng, khách hàng và phân quyền nội bộ qua FastAPI; các ca ghi trên môi trường cô lập. Mission 05 nối catalog/kho; Mission 06 nối điều hành, voucher, email, audit, báo cáo. Chưa nghiệm thu trên shared DB/GCS/worker thật; không chạy ghi dữ liệu kiểm thử trên shared.
 
 ## 7. Nhân viên
 
-- Admin tìm theo tên, email hoặc trạng thái. **Tạo nhân viên** mở form họ tên, username và Gmail, xem lại địa chỉ rồi xác nhận. Sau khi tạo hiển thị riêng trạng thái tài khoản và trạng thái gửi. Cho gửi lại, hủy lời mời, tạm khóa, mở lại hoặc thu hồi theo BP-15. Hiện số việc cần bàn giao trước khi khóa.
+- Admin tìm theo tên, email hoặc trạng thái. **Mời nhân viên** mở form họ tên, username, Gmail và số điện thoại tùy chọn. Sau khi tạo xác nhận xếp hàng thư, không đồng nhất trạng thái liên kết với trạng thái giao thư; không hiển thị token. Chờ kích hoạt chỉ gửi lại hoặc thu hồi. Khóa, mở, thu hồi theo BP-15 có lý do/version và cảnh báo phiên cùng việc cần giao lại. Chưa có API đếm việc theo nhân viên hoặc trạng thái thư mời theo nhân viên, không hiển thị số giả.
 - `/staff/activate` có form đặt và xác nhận mật khẩu. Nếu liên kết cũ, hết hạn hoặc bị hủy, hướng dẫn liên hệ Admin. Không hiển thị mật khẩu tạm.
 - Admin phân công hoặc đổi nhân viên ở chi tiết đơn và đợt. Staff vào danh sách việc được giao sau đăng nhập, mở đơn để xem thông tin giao, tổng sau voucher và bước tiếp theo. Đơn vướng thanh toán chuyển Admin. Không có báo cáo tổng thu hay nút sửa giá, sửa tồn.
 - Hai bên dùng cùng component danh sách và chi tiết. Khi bị thu hồi quyền, xóa dữ liệu riêng, điều hướng phù hợp. Ẩn thao tác ngoài quyền, luôn kiểm tra lại trên máy chủ.
@@ -136,3 +142,16 @@ Các nhiệm vụ UI 01–04 có thể kiểm tra bằng dữ liệu cô lập. 
 - Tab **Đợt phát hành** cho chọn công khai hoặc khách thân thiết, lịch, số lượt và người phụ trách. Đợt riêng có bộ lọc lịch sử mua, danh sách chọn, số nhận hợp lệ, cảnh báo trùng hoặc vượt quota. Xác nhận cuối hiển thị đúng kênh, thời điểm, điều kiện và số thư sẽ gửi.
 - Theo dõi số đã cấp, đã giữ, đã dùng, hết hạn và kết quả chuyển thư. Tách thao tác tạm dừng cấp khỏi kết thúc. Staff chỉ thấy đợt được giao và các hành động được phép. Chặn gửi lại khi thư chưa rõ kết quả.
 - Chi tiết đơn, lịch sử và báo cáo dùng giá tại thời điểm mua. Hiển thị tiền hàng, giảm voucher, phí và tổng thực thu riêng. Biểu đồ dùng cùng khoảng ngày và tổng với thẻ số liệu.
+
+## 9. Sự cố, email, nhật ký và báo cáo (Mission 06)
+
+Khi sửa đợt, khóa phát hành và phân công cho tới khi hủy sửa hoặc lưu xong. Hỏi trước khi bỏ thay đổi. Sau khi lưu, đọc lại đợt và chương trình rồi mới cho xác nhận. Nếu phiên bản đã thay đổi lúc xác nhận, yêu cầu đối chiếu lại và không tự gửi lại lệnh.
+
+Bộ lọc thư giữ cả mã, loại sự kiện, trạng thái và hai mốc giờ trong cùng biểu mẫu. **Áp dụng bộ lọc** kiểm tra khoảng thời gian rồi mở trang 1. **Bỏ lọc** xóa cả giá trị đang nhập. URL của danh sách và chi tiết giữ bộ lọc đã áp dụng cùng số trang để quay lại đúng kết quả.
+
+- **Sự cố:** danh sách theo trạng thái, ưu tiên OPEN; chi tiết nối đúng đơn qua ID và SKU qua mã tra được từ kho. Đọc danh sách lần nữa trước PATCH, chỉ tiến OPEN → IN_REVIEW → RESOLVED → CLOSED; API chưa có version/kiểm tra nguyên tử, cần Backend bổ sung. Không thay trạng thái đơn, tồn hay tiền từ cập nhật sự cố. Nếu SKU không tra được trong 1.000 bản ghi kho đầu hoặc không có tồn, ghi thiếu dữ liệu; không gọi API công khai của Storefront.
+- **Voucher:** chương trình (cả tên/mã danh mục, mẫu, SKU) và đợt tách biệt. PUBLIC không chọn khách; TARGETED có xem trước theo kỳ xét mua riêng nhưng **chặn publish** tới khi Định xác nhận tiêu chí. Xác nhận PUBLIC hiển thị chương trình hiện hành, phạm vi, lịch, quota, không gửi thư tặng riêng. Đọc lại version đợt và chương trình, dùng khóa idempotency ổn định cho version. Backend chưa nhận version chương trình trong publish, nên chưa đảm bảo nguyên tử nếu chương trình đổi giữa hai request. Đợt đã phát hành giữ snapshot, sửa nháp không cấp ví. Phân công, pause/resume/end có xác nhận, lý do ở các chuyển trạng thái. Người nhận có metadata thư theo trang; trạng thái ví hiện chỉ có số tổng đợt.
+- **Email:** lọc mã VA/PH/VX, sự kiện, trạng thái và khoảng giờ Việt Nam. Tải từng lần gửi và toàn bộ trang attempts trước khi xét retry; chỉ thất bại xác nhận, không có bằng chứng nhận, đã đến hạn. Kiểm tra lại nguồn khi có dữ liệu (đơn, đợt); backend quyết định nguồn, lease, voucher và quyền. Thư không rõ hoặc đã tiếp nhận không có nút retry. Không hiển thị payload; không cấp lại voucher hoặc mời lại nhân viên từ retry outbox.
+- **Audit:** chỉ giới hạn 20/50/100/200 mục gần nhất. Hiện tác nhân nếu tra được, hành động, loại đối tượng và mã nghiệp vụ/trạng thái/version nằm trong allowlist. Không hiện JSON, lý do tự do, token, mật khẩu, địa chỉ email hay ID thô. Chưa có API tra Admin khác, lọc toàn bộ lịch sử hoặc phân trang.
+- **Báo cáo:** chọn ngày đầu và ngày cuối bao gồm, gửi ngày kế tiếp làm mốc `to`; nhóm ngày/tháng/năm, TEST/LIVE, threshold, top_n. Tiền hiển thị đúng mode sát số liệu, theo dữ liệu API; không cộng hai chế độ. Tách thống kê theo kỳ và tồn tại thời điểm xem. Biểu đồ thanh có giá trị, phương thức, đơn vị và bảng thay thế; hỗ trợ tab focus. CSV lấy cùng bộ lọc kết quả đang hiển thị. Không link số liệu kỳ tới danh sách chưa hỗ trợ cả bộ lọc báo cáo.
+- **Điều phối tư vấn** tại `/admin/support` dùng danh sách hội thoại theo trạng thái và quyền Admin. Trợ lý AI tại `/admin/assistant` có lịch sử và phạm vi riêng.
