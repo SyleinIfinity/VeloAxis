@@ -67,4 +67,10 @@ Kết quả chạy trên bản sửa P1: lint, typecheck cả hai workspace và 
 - Đã tạo phụ kiện nháp `SP-000019`, thêm SKU `PK-QA-82825347`, mở đúng SKU trong kho, nhập số đếm từ 2 lên 4, xác nhận và tải lại. API trả tồn thực và khả dụng đều bằng 4, chỉ một biến động `BDK-000035` cho lần điều chỉnh. Các mã này chỉ có trong DB thử nghiệm cô lập.
 - Lint, typecheck, build Backoffice, 16/16 kiểm thử đơn vị Admin và 38/38 ca Playwright cho quản trị, kho và phân tách hai web đều đạt. Bộ kiểm thử trình duyệt này dùng phản hồi giả lập riêng, độc lập với lần đối chiếu FastAPI ở trên.
 
-Chưa kiểm chứng upload, URL ký và dọn ảnh trên GCS thật, đối chiếu sau xuất bản trên Storefront hay thiết bị cảm ứng vật lý. Không ghi dữ liệu vào Cloud SQL dùng chung.
+### Đối chiếu bổ sung khi ghép nhánh
+
+- Ẩn `SP-000013` làm API công khai trả 404. Sửa mô tả và giá `ABS-U410-GRN-180`, xuất bản lại rồi mở Storefront bằng phiên khách. Trình duyệt đọc đúng mô tả, giá mới và giải mã được ảnh.
+- Với `SP-000011`, giả lập kho tệp cục bộ lỗi 503 ở lần tải đầu. Ảnh cũ vẫn còn. Thử lại, lưu và tải lại thấy ảnh WebP gắn đúng `GIR-AGLM-BLK-M` cùng ảnh cũ. Dùng FastAPI và PostgreSQL cô lập, thay riêng bộ lưu tệp để tránh ghi lên GCS.
+- Trong kiểm thử tích hợp, tab cũ có thể nhận thông báo hoàn tất đăng xuất trước khi trình duyệt xóa cờ chờ. Khi cờ được xóa, tab đang bị khóa kiểm tra lại phiên với máy chủ rồi mới chuyển trang. Hai ca kiểm tra thứ tự tín hiệu và đăng nhập Staff ở tab khác đạt 20/20 lượt chạy lặp.
+
+Chưa kiểm chứng upload, URL ký và dọn ảnh trên GCS thật hay thiết bị cảm ứng vật lý. Không ghi dữ liệu vào Cloud SQL dùng chung.
