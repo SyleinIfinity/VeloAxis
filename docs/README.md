@@ -114,7 +114,7 @@ Bổ sung theo tiến độ dự án.
 | `testing/` | Kế hoạch, kịch bản và kết quả kiểm thử |
 | `team/` | Phân công frontend Storefront · [Huỳnh Minh Dũng](team/mission/01-huynh-minh-dung.md) · [Võ Hoàng Định](team/mission/01-vo-hoang-dinh.md) |
 | `team/` | Đăng nhập, đăng ký (FE + BE), hồ sơ và API sản phẩm · [Huỳnh Minh Dũng · 03](team/mission/03-huynh-minh-dung.md) · [04 (API Sản phẩm & nối FE)](team/mission/04-huynh-minh-dung.md) |
-| `team/` | Tài khoản, đơn hàng và khuyến mãi · [Võ Hoàng Định · 03](team/mission/03-vo-hoang-dinh.md) · [04 (API & trang Khuyến mãi)](team/mission/04-vo-hoang-dinh.md) |
+| `team/` | Võ Hoàng Định · [03 (Tài khoản và đơn hàng)](team/mission/03-vo-hoang-dinh.md) · [04 (API & trang Khuyến mãi)](team/mission/04-vo-hoang-dinh.md) · [05 (Voucher, email và thông báo)](team/mission/05-vo-hoang-dinh.md) · [06 (Soạn dữ liệu và nhập thương hiệu, danh mục qua Backoffice)](team/mission/06-vo-hoang-dinh.md) |
 | `team/pages/` | Ảnh chụp giao diện mẫu tham chiếu từ bản lab (`01-home.png` – `21-admin-orders.png`) |
 | `team/` | Trần Nguyễn Thanh Dương · [01 (Đặt hàng và kết quả thanh toán)](team/mission/01-tran-nguyen-thanh-duong.md) · [02 (Xe đạp, phụ kiện, khuyến mãi, giỏ và checkout)](team/mission/02-tran-nguyen-thanh-duong.md) · [03 (Hồ sơ và quản lý tài khoản)](team/mission/03-tran-nguyen-thanh-duong.md) · [04 (Giỏ, đặt hàng và theo dõi đơn)](team/mission/04-tran-nguyen-thanh-duong.md) |
 | `team/` | Nguyễn Lương Bin · [01 (Tài khoản và đơn hàng)](team/mission/01-nguyen-luong-bin.md) · [02 (Đăng ký OTP, liên kết Social, quản lý mật khẩu)](team/mission/02-nguyen-luong-bin.md) · [03 (API giỏ, đơn và thanh toán)](team/mission/03-nguyen-luong-bin.md) · [04 (Khuyến mãi, ví và thông báo)](team/mission/04-nguyen-luong-bin.md) |
