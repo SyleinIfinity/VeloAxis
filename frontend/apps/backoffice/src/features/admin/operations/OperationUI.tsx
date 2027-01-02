@@ -30,8 +30,10 @@ export function OpsTable({ headers, children }: {headers:string[]; children:Reac
 }
 export function OpsNotice({ children }: {children:ReactNode}) { return <p className="admin-live-warning">{children}</p>; }
 
-export function OperationForm({ children, submit, onSuccess, onClose, label = "Lưu", confirm, disabled = false, onFailure }: {
-  children:ReactNode; submit:(data:FormData)=>Promise<void>; onSuccess?:()=>void; onClose?:()=>void;
+export function OperationForm<T = void>({ children, submit, onSuccess, onClose, label = "Lưu", closeLabel = "Đóng",
+  confirm, disabled = false, onFailure, onBusyChange, onChange }: {
+  children:ReactNode; submit:(data:FormData)=>Promise<T>; onSuccess?:(result:T)=>void; onClose?:()=>void;
+  closeLabel?:string; onBusyChange?:(busy:boolean)=>void; onChange?:(event:FormEvent<HTMLFormElement>)=>void;
   label?:string; confirm?:string; disabled?:boolean; onFailure?:(error:unknown)=>void;
 }) {
   const cache=useQueryClient();
@@ -46,12 +48,13 @@ export function OperationForm({ children, submit, onSuccess, onClose, label = "L
     if(inFlight.current || blocked || disabled || saved) return;
     const values=new FormData(event.currentTarget);
     if(confirm && !window.confirm(confirm)) return;
-    inFlight.current=true; setBusy(true); setFailure(null);
+    inFlight.current=true; setBusy(true); onBusyChange?.(true); setFailure(null);
     try{
-      await submit(values);
+      const result = await submit(values);
       setSaved(true);
+      // Keep the editor locked until active detail queries have read the saved version.
       await refreshOperations(cache);
-      onSuccess?.();
+      onSuccess?.(result);
     }catch(error){
       setFailure(error);
       if (!(error instanceof ApiError) || error.status === 409 || error.status >= 500 || [401,403,404].includes(error.status)){
@@ -62,15 +65,15 @@ export function OperationForm({ children, submit, onSuccess, onClose, label = "L
           onFailure?.(error);
         }
       }
-    }finally{inFlight.current=false;setBusy(false);}
+    }finally{inFlight.current=false;setBusy(false);onBusyChange?.(false);}
   }
-  return <form onSubmit={execute} className="ops-form">
+  return <form onSubmit={execute} onChange={onChange} className="ops-form">
     <fieldset className="ops-form-fields" disabled={busy||blocked||saved||disabled}>{children}</fieldset>
     {failure!=null&&<p role="alert" className="admin-live-warning">{failure instanceof ValidationError? failure.message:errorMessage(failure)}</p>}
-    {blocked&&<p role="alert">Đã yêu cầu đọc lại dữ liệu. Hãy đối chiếu kết quả mới, đóng và mở lại form; không tự gửi lại yêu cầu.</p>}
+    {blocked&&<p role="alert">Hãy đối chiếu dữ liệu mới nhất rồi đóng và mở lại biểu mẫu trước khi thử lại.</p>}
     {saved&&<p role="status" className="admin-live-success">Đã lưu vào máy chủ.</p>}
     <div className="admin-modal-actions">
-      {onClose&&<button type="button" className="admin-button" disabled={busy} onClick={onClose}>Đóng</button>}
+      {onClose&&<button type="button" className="admin-button" disabled={busy} onClick={onClose}>{closeLabel}</button>}
       <button type="submit" className="admin-button primary" disabled={busy||blocked||saved||disabled}>{busy?"Đang gửi…":label}</button>
     </div>
   </form>;
@@ -83,7 +86,7 @@ export function OperationDialog({ title, children, onClose, submit, onSuccess, l
   const [busy,setBusy]=useState(false);
   return <ConfirmDialog title={title} busy={busy} onClose={onClose}>
     <OperationForm label={label} confirm={confirm} disabled={disabled} onClose={onClose}
-      submit={async data=>{setBusy(true);try{await submit(data);}finally{setBusy(false);}}}
+      submit={submit} onBusyChange={setBusy}
       onSuccess={()=>{onSuccess?.();onClose();}}>
       {children}
     </OperationForm>

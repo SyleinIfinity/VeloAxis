@@ -79,3 +79,112 @@ test("report low-stock link applies its filters once and inventory remains inter
   await expect(page.getByLabel("Tìm SKU, mã vạch hoặc tên")).toHaveValue("Mũ");
   expect(errors).toEqual([]);
 });
+
+const admin = { id: "admin-test", role: "ADMIN", status: "ACTIVE", username: "admin", employee_code: "QT-000001" };
+const emptyPage = { items: [], total: 0, page: 1, page_size: 20 };
+
+test("voucher publishing waits for a saved public draft and a fresh program", async ({ page }) => {
+  const path = "/api/v1/admin/voucher-releases/r1";
+  const rule = { discount_type: "FIXED", discount_value: 10000 };
+  const program = { ...rule, id: "p1", program_code: "KM-000001", name: "Mùa hè", version: 1, scope_type: "ALL" };
+  let release = {
+    id: "r1", program_id: "p1", title: "Đợt một", release_code: "PH-000001", status: "DRAFT",
+    channel: "PUBLIC", quota: 8, issued_count: 0, assigned_staff_id: null, version: 1,
+    starts_at: "2026-01-01T00:00:00Z", ends_at: "2099-12-30T00:00:00Z",
+    rule_snapshot: rule, scope_snapshot: { scope_type: "ALL" },
+  };
+  const publishes: { key: string; body: unknown }[] = [];
+  let finishRead!: () => void;
+  const delayedProgram = new Promise<void>(resolve => { finishRead = resolve; });
+  let readingAfterSave = false;
+  let lastReadVersion = 0;
+
+  await page.route("**/api/v1/**", async route => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (pathname === "/api/v1/internal/me") return route.fulfill({ json: admin });
+    if (pathname === "/api/v1/admin/voucher-releases")
+      return route.fulfill({ json: { ...emptyPage, total: 1, items: [release] } });
+    if (pathname === "/api/v1/admin/staff" || pathname === path + "/recipients")
+      return route.fulfill({ json: emptyPage });
+    if (pathname === "/api/v1/admin/voucher-programs/p1") {
+      if (release.version === 3) {
+        readingAfterSave = true;
+        await delayedProgram;
+      }
+      return route.fulfill({ json: program });
+    }
+    if (pathname === path && request.method() === "PATCH") {
+      const patch = request.postDataJSON();
+      if (patch.version !== release.version) return route.fulfill({ status: 409, json: {} });
+      release = { ...release, ...patch, version: release.version + 1 };
+      return route.fulfill({ json: release });
+    }
+    if (pathname === path) {
+      lastReadVersion = release.version;
+      return route.fulfill({ json: release });
+    }
+    if (pathname === path + "/publish") {
+      publishes.push({ key: request.headers()["idempotency-key"], body: request.postDataJSON() });
+      release = { ...release, status: "ACTIVE", version: release.version + 1 };
+      return route.fulfill({ json: release });
+    }
+    return route.fulfill({ status: 404, json: {} });
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const publish = button("Xác nhận phát hành");
+  const edit = button("Sửa nháp");
+  const channel = page.locator('select[name="channel"]');
+  const quota = page.locator('input[name="quota"]');
+  await page.goto(office + "/admin/vouchers/releases/r1");
+  await expect(publish).toBeEnabled();
+  await edit.click();
+  await expect(publish).toBeDisabled();
+  await channel.selectOption("TARGETED");
+  await quota.fill("1");
+  await expect(publish).toBeDisabled();
+  page.once("dialog", dialog => dialog.dismiss());
+  await button("Hủy sửa").click();
+  await expect(quota).toHaveValue("1");
+  page.once("dialog", dialog => dialog.accept());
+  await button("Hủy sửa").click();
+  await expect(publish).toBeEnabled();
+  await edit.click();
+  await expect(quota).toHaveValue("8");
+  await channel.selectOption("TARGETED");
+  await quota.fill("1");
+  await button("Lưu nháp").click();
+  await expect(page.getByRole("button", { name: /Phát hành tặng riêng/ })).toBeDisabled();
+  await expect(publish).toHaveCount(0);
+  expect(release).toMatchObject({ channel: "TARGETED", quota: 1, version: 2 });
+
+  await edit.click();
+  await channel.selectOption("PUBLIC");
+  await quota.fill("3");
+  await button("Lưu nháp").click();
+  try {
+    await expect.poll(() => readingAfterSave && lastReadVersion === 3).toBeTruthy();
+    await expect(publish).toBeDisabled();
+    await expect(button("Hủy sửa")).toBeDisabled();
+    expect(publishes).toHaveLength(0);
+  } finally {
+    finishRead();
+  }
+
+  const dialog = page.getByRole("dialog");
+  await publish.click();
+  await expect(dialog.locator("dl div").filter({ hasText: "Hạn mức" }).locator("dd")).toHaveText("3");
+  // A second operator changed the program after the confirmation appeared.
+  program.version += 1;
+  await button("Xác nhận").click();
+  await expect(dialog).toContainText("Dữ liệu đã thay đổi");
+  await expect(button("Xác nhận")).toBeDisabled();
+  expect(publishes).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Đóng" }).first().click();
+  await publish.click();
+  await button("Xác nhận").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(button("Tạm dừng cấp mới")).toBeVisible();
+  expect(publishes).toEqual([{ key: "admin-publish-r1-v3", body: { version: 3, customer_ids: [] } }]);
+  expect(release).toMatchObject({ status: "ACTIVE", channel: "PUBLIC", quota: 3 });
+});
