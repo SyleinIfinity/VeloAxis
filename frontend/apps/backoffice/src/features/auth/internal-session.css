@@ -1,0 +1,10 @@
+.internal-session-content { display: contents; }
+.internal-session-content[data-session-blocked] { display: none !important; }
+/* Native modal dialogs are in the top layer and can escape ancestor inertness.
+   Hide them and their backdrop without closing them during verification. */
+.internal-session-content[data-session-blocked] dialog,
+.internal-session-content[data-session-blocked] dialog::backdrop {
+  display: none !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}

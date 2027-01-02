@@ -1,4 +1,4 @@
-import { expect as baseExpect, test, type Page } from "@playwright/test";
+import { expect as baseExpect, test, type BrowserContext, type Page } from "@playwright/test";
 
 test.describe.configure({ timeout: 120_000 });
 const expect = baseExpect.configure({ timeout: 20_000 });
@@ -242,4 +242,174 @@ test("order list/detail at 320, 390, 768, and 1440 px and expired session", asyn
   await page.reload();
   await expect(page).toHaveURL(office + "/login");
   await expect(page.getByText(base.number)).toHaveCount(0);
+});
+
+
+const adminSession = { id: "admin-1", role: "ADMIN", status: "ACTIVE", username: "admin", full_name: "Admin kiểm thử", employee_code: "QT-000001" };
+const staffSession = { ...adminSession, role: "STAFF", employee_code: "NV-000001" };
+
+// All tabs in the context see the same server-side session. Delaying /me
+// after capturing its result also permits testing a superseded response.
+async function sharedSession(context: BrowserContext) {
+  let user: typeof adminSession | null = adminSession;
+  const reads = new Map<Page, number>();
+  const held = new Map<Page, Promise<void>>();
+  await context.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const tab = route.request().frame().page();
+    if (path === "/api/v1/internal/me") {
+      reads.set(tab, (reads.get(tab) ?? 0) + 1);
+      const snapshot = user;
+      await held.get(tab);
+      try {
+        if (snapshot) await route.fulfill({ json: snapshot });
+        else await route.fulfill({ status: 401 });
+      } catch {
+        // The client may abort this deliberately delayed, superseded read.
+      }
+      return;
+    }
+    if (path === "/api/v1/internal/auth/logout") {
+      user = null;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/api/v1/internal/auth/login") {
+      user = staffSession;
+      return route.fulfill({ json: user });
+    }
+    if (!user) return route.fulfill({ status: 401 });
+    if (path.startsWith("/api/v1/admin/") && user.role !== "ADMIN") return route.fulfill({ status: 403 });
+    if (path === customers) return route.fulfill({ json: pageOf([customer]) });
+    if (path === customers + "/" + customer.id) return route.fulfill({ json: customer });
+    if (path === customers + "/" + customer.id + "/orders") return route.fulfill({ json: pageOf([base]) });
+    if (path === "/api/v1/staff/orders") return route.fulfill({ json: pageOf([]) });
+    return route.fulfill({ status: 404 });
+  });
+  return {
+    reads,
+    setUser(next: typeof adminSession | null) { user = next; },
+    hold(tab: Page) {
+      let release!: () => void;
+      const promise = new Promise<void>(resolve => { release = resolve; });
+      held.set(tab, promise);
+      return () => {
+        if (held.get(tab) === promise) held.delete(tab);
+        release();
+      };
+    },
+  };
+}
+
+async function openCustomerDraft(page: Page) {
+  await page.goto(office + "/admin/customers/" + customer.id);
+  await expect(page.getByRole("heading", { name: customer.full_name })).toBeVisible();
+  await page.getByRole("button", { name: "Khóa tài khoản", exact: true }).click();
+  await page.getByRole("dialog").getByLabel("Lý do").fill("Bản nháp chưa gửi");
+}
+
+async function expectPrivacyGate(page: Page) {
+  await expect(page.locator(".internal-session-content")).toHaveAttribute("data-session-blocked", "");
+  await expect(page.locator(".admin-shell")).toBeHidden();
+  await expect(page.locator("dialog")).toBeHidden();
+  await expect(page.getByText(customer.email, { exact: true }).first()).toBeHidden();
+}
+
+test("P0: logout in another tab masks private data and removes old dialogs/cache before login", async ({ page, context }) => {
+  const session = await sharedSession(context);
+  await openCustomerDraft(page);
+  const other = await context.newPage();
+  await other.goto(office + "/admin/customers");
+  await expect(other.getByRole("link", { name: /KH-000001/ })).toBeVisible();
+  const previous = session.reads.get(page) ?? 0;
+  const release = session.hold(page);
+  try {
+    const logout = other.waitForResponse(r => r.url().endsWith("/internal/auth/logout"));
+    await other.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+    expect((await logout).status()).toBe(204);
+    await expect(other).toHaveURL(office + "/login");
+    // Signal received without waiting 30 seconds or reloading the old tab.
+    await expect.poll(() => session.reads.get(page) ?? 0).toBeGreaterThan(previous);
+    await page.bringToFront();
+    await expectPrivacyGate(page);
+  } finally { release(); }
+  await expect(page).toHaveURL(office + "/login");
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page.getByText(customer.email, { exact: true })).toHaveCount(0);
+});
+
+test("P0: recheck on restored old tab after Admin becomes Staff, even with fresh cached identity", async ({ page, context }) => {
+  const session = await sharedSession(context);
+  await openCustomerDraft(page);
+  const other = await context.newPage();
+  await other.goto(office + "/admin/customers");
+  await expect(other.getByRole("link", { name: /KH-000001/ })).toBeVisible();
+  const previous = session.reads.get(page) ?? 0;
+  session.setUser(staffSession);
+  const release = session.hold(page);
+  try {
+    await page.bringToFront();
+    // Exercise BFCache restore as well as the real foreground event.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect.poll(() => session.reads.get(page) ?? 0).toBeGreaterThan(previous);
+    await expectPrivacyGate(page);
+  } finally { release(); }
+  await expect(page).toHaveURL(office + "/staff");
+  await expect(page.getByRole("heading", { name: "Không gian vận hành" })).toBeVisible();
+  await expect(page.locator(".admin-shell, dialog")).toHaveCount(0);
+  await expect(page.getByText(customer.email, { exact: true })).toHaveCount(0);
+});
+
+test("P0: same Admin returns within 30 seconds; slow verification hides but preserves the unfinished form", async ({ page, context }) => {
+  const session = await sharedSession(context);
+  await openCustomerDraft(page);
+  const other = await context.newPage();
+  await other.goto(office + "/admin/customers");
+  await expect(other.getByRole("link", { name: /KH-000001/ })).toBeVisible();
+  const previous = session.reads.get(page) ?? 0;
+  const release = session.hold(page);
+  try {
+    await page.bringToFront();
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect.poll(() => session.reads.get(page) ?? 0).toBeGreaterThan(previous);
+    await expectPrivacyGate(page);
+  } finally { release(); }
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("dialog").getByLabel("Lý do")).toHaveValue("Bản nháp chưa gửi");
+  await page.getByRole("dialog").getByRole("button", { name: "Hủy bỏ" }).click();
+  await expect(page.getByRole("heading", { name: customer.full_name })).toBeVisible();
+});
+
+
+test("P0: new Staff login in the second tab supersedes a slow obsolete session response", async ({ page, context }) => {
+  const session = await sharedSession(context);
+  await openCustomerDraft(page);
+  const other = await context.newPage();
+  await other.goto(office + "/admin/customers");
+  await expect(other.getByRole("link", { name: /KH-000001/ })).toBeVisible();
+  const before = session.reads.get(page) ?? 0;
+  const releaseOld = session.hold(page);
+  let releaseNew: (() => void) | undefined;
+  try {
+    await other.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+    await expect(other).toHaveURL(office + "/login");
+    await expect.poll(() => session.reads.get(page) ?? 0).toBeGreaterThan(before);
+    const beforeLogin = session.reads.get(page) ?? 0;
+    releaseNew = session.hold(page);
+    await other.locator('[name="username"]').fill("staff");
+    await other.locator('[name="password"]').fill("fixture-only");
+    await other.getByRole("button", { name: "Đăng nhập nội bộ" }).click();
+    await expect(other).toHaveURL(office + "/staff");
+    await expect.poll(() => session.reads.get(page) ?? 0).toBeGreaterThan(beforeLogin);
+    await page.bringToFront();
+    await expectPrivacyGate(page);
+    releaseNew();
+    await expect(page).toHaveURL(office + "/staff");
+    releaseOld();
+    await expect(page.getByRole("heading", { name: "Không gian vận hành" })).toBeVisible();
+    await expect(page.locator(".admin-shell, dialog")).toHaveCount(0);
+    await expect(page.getByText(customer.email, { exact: true })).toHaveCount(0);
+  } finally {
+    releaseNew?.();
+    releaseOld();
+  }
 });

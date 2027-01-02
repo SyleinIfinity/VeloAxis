@@ -1,5 +1,4 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, type ReactNode } from "react";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router";
 import { InternalAuthProvider, useInternalAuth } from "../features/auth/InternalAuthContext";
 import { OfficeAuthLayout } from "../layouts/OfficeAuthLayout";
@@ -12,9 +11,6 @@ import { StaffActivatePage } from "../pages/auth/StaffActivatePage";
 import { StaffPortalPage } from "../pages/staff/StaffPortalPage";
 
 const AdminRoutes = lazy(() => import("./AdminRoutes"));
-const client = new QueryClient({
-  defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
-});
 
 function Workspace() {
   const { internalUser, isLoading } = useInternalAuth();
@@ -28,11 +24,24 @@ function LegacyAuth({ to }: { to: string }) {
   return <Navigate replace to={{ pathname: to, search }} />;
 }
 
+// On an actual identity/role switch, leave the old workspace. Direct visits
+// to an unauthorized route still show its existing access-denied page.
+function SessionRedirect({ children }: { children: ReactNode }) {
+  const { sessionDestination, acknowledgeDestination } = useInternalAuth();
+  const { pathname, search } = useLocation();
+  const arrived = pathname === sessionDestination && !search;
+  useEffect(() => {
+    if (sessionDestination && arrived) acknowledgeDestination();
+  }, [sessionDestination, arrived, acknowledgeDestination]);
+  if (sessionDestination && !arrived) return <Navigate to={sessionDestination} replace state={null} />;
+  return children;
+}
+
 export function App() {
   return (
-    <QueryClientProvider client={client}>
-      <InternalAuthProvider>
-        <BrowserRouter>
+    <InternalAuthProvider>
+      <BrowserRouter>
+        <SessionRedirect>
           <Routes>
             <Route index element={<Workspace />} />
             <Route element={<OfficeAuthLayout />}>
@@ -57,8 +66,8 @@ export function App() {
               </Suspense>
             } />
           </Routes>
-        </BrowserRouter>
-      </InternalAuthProvider>
-    </QueryClientProvider>
+        </SessionRedirect>
+      </BrowserRouter>
+    </InternalAuthProvider>
   );
 }
