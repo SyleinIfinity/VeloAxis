@@ -7,6 +7,21 @@ import { fetchInternalMe, logoutInternal, type InternalMe } from "./api";
 import "./internal-session.css";
 
 const SESSION_SIGNAL = "veloaxis:backoffice:changed";
+const LOGOUT_PENDING = "veloaxis:backoffice:signout-pending";
+
+// Only a flag. A reload must not reopen an unconfirmed sign-out.
+function markSignOut(pending: boolean) {
+  try {
+    if (pending) localStorage.setItem(LOGOUT_PENDING, "1");
+    else localStorage.removeItem(LOGOUT_PENDING);
+  } catch { /* The in-memory guard and BroadcastChannel still work. */ }
+}
+
+function signOutPending() {
+  try { return localStorage.getItem(LOGOUT_PENDING) === "1"; }
+  catch { return false; }
+}
+
 const newPrivateClient = () => new QueryClient({
   defaultOptions: { queries: {
     retry: false, staleTime: 30_000,
@@ -21,7 +36,7 @@ interface InternalAuthContextValue {
   setInternalUser: (user: InternalMe | null) => void;
   refreshInternalUser: () => Promise<void>;
   logout: () => Promise<void>;
-  sessionDestination: "/admin" | "/staff" | null;
+  sessionDestination: "/admin" | "/staff" | "/login" | null;
   acknowledgeDestination: () => void;
 }
 
@@ -29,6 +44,7 @@ interface SessionState {
   user: InternalMe | null;
   initialized: boolean;
   blocked: boolean;
+  problem: "verify" | "logout" | null;
   generation: number;
   client: QueryClient;
   destination: InternalAuthContextValue["sessionDestination"];
@@ -48,9 +64,29 @@ function applyGate(element: HTMLDivElement | null, blocked: boolean) {
   element.inert = blocked;
 }
 
+// A second native modal stays accessible even while an unfinished confirmation
+// dialog in the hidden workspace still owns the browser's top layer.
+function SessionRetry({ signingOut, retry }: { signingOut: boolean; retry: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return <dialog className="office-session-retry" ref={ref} aria-labelledby="session-problem"
+    onCancel={event => event.preventDefault()}>
+    <h2 id="session-problem">{signingOut ? "Chưa thể đăng xuất" : "Chưa thể xác minh phiên"}</h2>
+    <p>{signingOut ? "Phiên có thể vẫn còn hiệu lực. Kiểm tra kết nối và thử đăng xuất lại."
+      : "Nội dung đang được ẩn. Kiểm tra kết nối và thử lại để tiếp tục."}</p>
+    <button className="button primary" type="button" onClick={retry}>
+      {signingOut ? "Thử đăng xuất lại" : "Thử lại"}
+    </button>
+  </dialog>;
+}
+
 export function InternalAuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<SessionState>(() => ({
-    user: null, initialized: false, blocked: true, generation: 0,
+    user: null, initialized: false, blocked: true, problem: null, generation: 0,
     client: newPrivateClient(), destination: null,
   }));
   const current = useRef(session);
@@ -77,10 +113,10 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
     applyGate(gate.current, session.blocked);
   });
 
-  const notifyTabs = useCallback(() => {
+  const notifyTabs = useCallback((event: "changed" | "logout" = "changed") => {
     try {
       if (channel.current) {
-        channel.current.postMessage("changed");
+        channel.current.postMessage(event);
         return;
       }
     } catch { /* Fall back to a storage event. */ }
@@ -90,7 +126,7 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
     } catch { /* Focus/visibility/pageshow verification still applies. */ }
   }, []);
 
-  const applyIdentity = useCallback((next: InternalMe | null, announce: boolean) => {
+  const applyIdentity = useCallback((next: InternalMe | null, announce: boolean, signedOut = false) => {
     // A non-active account is not an authorized internal session.
     if (next?.status && next.status !== "ACTIVE") next = null;
     const previous = current.current;
@@ -108,8 +144,9 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
       };
     }
     const blocked = suspended.current || document.visibilityState === "hidden";
-    update({ ...patch, user: next, initialized: true, blocked });
-    if (announce && changed) notifyTabs();
+    if (signedOut) patch.destination = "/login";
+    update({ ...patch, user: next, initialized: true, blocked, problem: null });
+    if (announce && (changed || signedOut)) notifyTabs();
     if (!changed && next && !blocked && !announce) {
       // Resume ordinary stale reads only after a successful foreground check.
       // Do not retry permission errors automatically (that could loop).
@@ -124,23 +161,29 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
     pending.current = null;
   }, []);
 
-  const verify = useCallback(async (announce = false) => {
+  const verify = useCallback(async (announce = false, changedElsewhere = false) => {
     block();
     if (loggingOut.current) return;
     // A newer focus / session-change signal supersedes an earlier read.
     abortVerification();
+    if (signOutPending() || (current.current.problem === "logout" && !changedElsewhere)) {
+      update({ problem: "logout" });
+      return;
+    }
+    if (current.current.problem) update({ problem: null });
     const request = new AbortController();
     pending.current = request;
-    let next: InternalMe | null = null;
     try {
-      next = await fetchInternalMe(request.signal);
+      const next = await fetchInternalMe(request.signal);
+      if (pending.current !== request) return;
+      applyIdentity(next, announce);
     } catch {
-      // Fail closed if the server cannot confirm the session.
+      // A failed read is not proof of logout. Keep drafts mounted, hidden and inert.
+      if (pending.current === request) update({ problem: "verify" });
+    } finally {
+      if (pending.current === request) pending.current = null;
     }
-    if (request.signal.aborted || pending.current !== request) return;
-    pending.current = null;
-    applyIdentity(next, announce);
-  }, [abortVerification, applyIdentity, block]);
+  }, [abortVerification, applyIdentity, block, update]);
 
   useEffect(() => {
     const onSignal = () => { void verify(); };
@@ -148,12 +191,17 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
       if (typeof BroadcastChannel !== "undefined") {
         channel.current = new BroadcastChannel(SESSION_SIGNAL);
         channel.current.onmessage = event => {
-          if (event.data === "changed") onSignal();
+          if (event.data === "changed") void verify(false, true);
+          if (event.data === "logout") {
+            block();
+            abortVerification();
+            update({ problem: "logout" });
+          }
         };
       }
     } catch { /* Fall back to storage + lifecycle events. */ }
     const onStorage = (event: StorageEvent) => {
-      if (event.key === SESSION_SIGNAL && event.newValue) onSignal();
+      if (event.key === SESSION_SIGNAL && event.newValue) void verify(false, true);
     };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") block();
@@ -183,12 +231,12 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("online", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [abortVerification, block, verify]);
+  }, [abortVerification, block, update, verify]);
 
   const generation = session.generation;
   const setInternalUser = useCallback((next: InternalMe | null) => {
     // An async mutation from an already destroyed workspace is obsolete.
-    if (current.current.generation !== generation || loggingOut.current) return;
+    if (current.current.generation !== generation || loggingOut.current || current.current.problem === "logout") return;
     block();
     abortVerification();
     applyIdentity(next, true);
@@ -203,13 +251,29 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
     loggingOut.current = true;
     block();
     abortVerification();
+    const retry = current.current.problem === "logout";
+    const previous = current.current.user;
+    update({ problem: null });
+    markSignOut(true);
     try {
-      await logoutInternal();
+      // A lost response can mean the server already closed the session.
+      // Recheck on explicit retry, without logging out a different user.
+      const active = retry ? await fetchInternalMe() : previous;
+      if (active && previous && !sameIdentity(previous, active)) {
+        markSignOut(false);
+        applyIdentity(active, true);
+        return;
+      }
+      if (active) await logoutInternal();
+      markSignOut(false);
+      applyIdentity(null, true, true);
+    } catch {
+      update({ problem: "logout" });
+      notifyTabs("logout");
     } finally {
       loggingOut.current = false;
-      applyIdentity(null, true);
     }
-  }, [abortVerification, applyIdentity, block, generation]);
+  }, [abortVerification, applyIdentity, block, generation, notifyTabs, update]);
 
   const acknowledgeDestination = useCallback(() => {
     if (current.current.generation === generation && current.current.destination) update({ destination: null });
@@ -221,7 +285,9 @@ export function InternalAuthProvider({ children }: { children: ReactNode }) {
       setInternalUser, refreshInternalUser, logout,
       sessionDestination: session.destination, acknowledgeDestination,
     }}>
-      {session.blocked && <p className="office-loading" role="status">Đang kiểm tra phiên…</p>}
+      {session.problem ? <SessionRetry signingOut={session.problem === "logout"}
+        retry={() => void (session.problem === "logout" ? logout() : verify())} />
+        : session.blocked && <p className="office-loading" role="status">Đang kiểm tra phiên…</p>}
       <div ref={gate} className="internal-session-content" data-session-blocked={session.blocked ? "" : undefined} inert={session.blocked}>
         {session.initialized && <QueryClientProvider key={generation} client={session.client}>
           {children}

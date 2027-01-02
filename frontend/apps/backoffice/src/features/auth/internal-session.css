@@ -1,4 +1,15 @@
 .internal-session-content { display: contents; }
+.office-session-retry {
+  width: min(400px, calc(100% - 32px));
+  margin: auto;
+  padding: 24px;
+  color: #172033;
+  background: white;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+}
+.office-session-retry p { margin: 12px 0 20px; color: #475569; }
+.office-session-retry::backdrop { background: #f3f5f8; }
 .internal-session-content[data-session-blocked] { display: none !important; }
 /* Native modal dialogs are in the top layer and can escape ancestor inertness.
    Hide them and their backdrop without closing them during verification. */

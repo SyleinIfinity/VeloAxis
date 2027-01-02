@@ -310,9 +310,70 @@ async function openCustomerDraft(page: Page) {
 async function expectPrivacyGate(page: Page) {
   await expect(page.locator(".internal-session-content")).toHaveAttribute("data-session-blocked", "");
   await expect(page.locator(".admin-shell")).toBeHidden();
-  await expect(page.locator("dialog")).toBeHidden();
+  await expect(page.locator(".internal-session-content dialog")).toBeHidden();
   await expect(page.getByText(customer.email, { exact: true }).first()).toBeHidden();
 }
+
+test("an interrupted sign-out stays locked in every tab until a confirmed retry", async ({ page, context }) => {
+  await sharedSession(context);
+  await openCustomerDraft(page);
+  const other = await context.newPage();
+  await other.goto(office + "/admin/customers");
+  await other.route("**/internal/auth/logout", route => route.fulfill({ status: 503 }), { times: 1 });
+  await other.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  for (const tab of [other, page]) {
+    await expect(tab.getByRole("dialog", { name: "Chưa thể đăng xuất" })).toBeVisible();
+    await tab.evaluate(() => {
+      window.dispatchEvent(new Event("online"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await expectPrivacyGate(tab);
+    await expect(tab).not.toHaveURL(office + "/login");
+  }
+  await other.reload();
+  await expectPrivacyGate(other);
+  await other.getByRole("button", { name: "Thử đăng xuất lại" }).click();
+  for (const tab of [other, page]) {
+    await expect(tab).toHaveURL(office + "/login");
+    await expect(tab.locator(".admin-shell, dialog")).toHaveCount(0);
+  }
+});
+
+test("retrying a failed logout never signs out a newly identified Staff account", async ({ context, page }) => {
+  const session = await sharedSession(context);
+  let attempts = 0;
+  await page.route("**/internal/auth/logout", route => {
+    attempts++;
+    return route.abort("internetdisconnected");
+  });
+  await page.goto(office + "/admin/customers");
+  await page.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expectPrivacyGate(page);
+  session.setUser(staffSession);
+  await page.getByRole("button", { name: "Thử đăng xuất lại" }).click();
+  await expect(page).toHaveURL(office + "/staff");
+  expect(attempts).toBe(1);
+  await expect(page.locator(".admin-shell")).toHaveCount(0);
+});
+
+test("a failed session check keeps a hidden draft only for the same active Admin", async ({ page, context }) => {
+  const session = await sharedSession(context);
+  await openCustomerDraft(page);
+  for (const expired of [false, true]) {
+    await page.route("**/internal/me", route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(page.getByRole("dialog", { name: "Chưa thể xác minh phiên" })).toBeVisible();
+    await expectPrivacyGate(page);
+    if (expired) session.setUser(null);
+    await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+    if (expired) {
+      await expect(page).toHaveURL(office + "/login");
+      await expect(page.locator("dialog")).toHaveCount(0);
+    } else {
+      await expect(page.getByRole("dialog").getByLabel("Lý do")).toHaveValue("Bản nháp chưa gửi");
+    }
+  }
+});
 
 test("P0: logout in another tab masks private data and removes old dialogs/cache before login", async ({ page, context }) => {
   const session = await sharedSession(context);

@@ -64,3 +64,9 @@
 - Trường hợp Stripe có cả hai trạng thái chờ thanh toán
   đã được kiểm tra bằng Playwright với dữ liệu giả lập.
 - Minh chứng giao diện thực tế được đính kèm PR #45.
+
+## Kiểm tra tích hợp sau review #45
+
+- Backoffice chỉ chuyển sang đăng nhập sau khi máy chủ xác nhận đăng xuất. Khi mất mạng hoặc máy chủ lỗi, các tab ẩn dữ liệu và cho thử lại. Chỉ lưu cờ chờ xác nhận trên trình duyệt. Lần thử lại đọc phiên trước khi gửi lệnh để tránh đóng nhầm phiên đã đổi tài khoản.
+- Nếu kiểm tra phiên tạm thời thất bại, giữ bản nháp trong bộ nhớ và khóa thao tác. Chỉ mở lại nội dung khi xác nhận đúng người và quyền. Khi hết phiên, bị khóa hoặc đổi người, hủy dữ liệu cũ. Quy tắc này thay cho cách xử lý lỗi mạng ở phần P0 phía trên.
+- Lint, typecheck, build Backoffice, 7 kiểm thử quy tắc đơn và 20 kiểm thử Chromium thuộc `admin-orders-live-04`, `web-apps` đều đạt. Đã thử hai tab với FastAPI và PostgreSQL 17 cô lập, cả BroadcastChannel lẫn dự phòng bằng storage. Giả lập lỗi 503 khi đang nhập lý do khóa khách, ngắt mạng trình duyệt khi đăng xuất, nối lại và thử lại. Bản nháp phục hồi đúng người, dữ liệu tiếp tục ẩn khi đăng xuất lỗi, đăng xuất thành công trả 204 và đọc phiên trả 401. Không thay đổi schema hoặc hợp đồng API.
