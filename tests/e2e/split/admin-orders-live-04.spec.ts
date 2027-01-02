@@ -413,3 +413,41 @@ test("P0: new Staff login in the second tab supersedes a slow obsolete session r
     releaseOld();
   }
 });
+
+for (const scenario of [
+  { method: "stripe", orderStatus: "PENDING_PAYMENT", orderLabel: "Chờ thanh toán", methodLabel: "Stripe" },
+  { method: "cod", orderStatus: "COMPLETED", orderLabel: "Hoàn thành", methodLabel: "COD" },
+]) {
+  test(`P2: ${scenario.method} shows order and payment independently in list/detail on desktop and mobile`, async ({ page }, testInfo) => {
+    const state = await setup(page, { status: scenario.orderStatus, payment_method: scenario.method, payment_status: "PENDING" });
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto(office + "/admin/orders");
+      const row = page.getByRole("link", { name: /VA-000001/ });
+      const listBadges = row.locator(".admin-order-status-badges");
+      const assertBadges = async (badges: ReturnType<Page["locator"]>) => {
+        const orderPair = badges.locator(".admin-order-status-pair").filter({ hasText: "Đơn hàng:" });
+        const paymentPair = badges.locator(".admin-order-status-pair").filter({ hasText: "Thanh toán:" });
+        await expect(orderPair).toBeVisible();
+        await expect(orderPair.locator(".admin-badge")).toHaveText(scenario.orderLabel);
+        await expect(paymentPair).toBeVisible();
+        await expect(paymentPair.locator(".admin-badge")).toHaveText("Chờ thanh toán");
+        await expect(badges.getByText(scenario.methodLabel, { exact: true })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      };
+      const evidence = async (screen: string) => {
+        if (width === 320) return;
+        const name = `${scenario.method}-${width}-${screen}.png`;
+        const path = testInfo.outputPath(name);
+        await page.screenshot({ path, animations: "disabled" });
+        await testInfo.attach(name, { path, contentType: "image/png" });
+      };
+      await assertBadges(listBadges);
+      await evidence("list");
+      await openOrder(page);
+      await assertBadges(page.locator(".admin-live-detail .admin-order-status-badges"));
+      await evidence("detail");
+    }
+    expect(state.writes).toHaveLength(0);
+  });
+}

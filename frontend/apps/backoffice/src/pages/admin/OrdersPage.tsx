@@ -2,11 +2,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api } from "@veloaxis/api-client";
-import { PageHeader, StatusBadge, formatDate, formatVnd } from "../../features/admin/components/AdminUI";
+import { PageHeader, formatDate, formatVnd } from "../../features/admin/components/AdminUI";
 import { AdminMasterDetail, Pagination, useAdminList, useDebouncedSearch } from "../../features/admin/components/AdminMasterDetail";
 import { LiveError, LiveLoading, liveResult } from "../../features/admin/components/AdminLiveUI";
 import { OrderActionDialog, type OrderAction } from "../../features/admin/orders/OrderActions";
 import { OrderDetail } from "../../features/admin/orders/OrderDetail";
+import { OrderStatusBadges } from "../../features/admin/orders/OrderStatusBadges";
 import { orderPolicy, orderStatuses, type Order, type OrderStatus } from "../../features/admin/orders/orderPolicy";
 
 const pageSize = 20;
@@ -82,7 +83,7 @@ export function OrdersPage() {
             {list.data.items.map(order => <Link key={order.id} className={`admin-live-list-item${id === order.id ? " selected" : ""}`} to={`/admin/orders/${order.id}`} aria-current={id === order.id ? "page" : undefined}>
               <div className="admin-live-row"><strong>{order.number}</strong><small>{formatDate(order.created_at)}</small></div>
               <div className="admin-live-row"><span>{order.recipient.full_name}</span><strong>{formatVnd(order.total)}</strong></div>
-              <div className="admin-live-badges"><StatusBadge value={order.status} /><StatusBadge value={order.payment_status} /><span className="admin-badge neutral">{order.payment_method === "cod" ? "COD" : "Stripe"}</span></div>
+              <OrderStatusBadges order={order} />
               {orderPolicy(order).review && <span className="danger-text">Cần đối soát</span>}
               {orderPolicy(order).returnPending && <span className="danger-text">Chờ nhận hàng hoàn</span>}
             </Link>)}
