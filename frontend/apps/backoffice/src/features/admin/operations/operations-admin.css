@@ -1,4 +1,12 @@
 .ops-page { min-width: 0; }
+.ops-page .admin-field { font-size: 14px; font-weight: 600; }
+.ops-page .admin-field :is(input, select, textarea), .ops-page .admin-button {
+  font-size: 14px;
+  min-height: 44px;
+}
+.ops-page .admin-badge, .ops-page .admin-live-list-item small { font-size: 12px; }
+.ops-page .admin-live-list-item { overflow-wrap: anywhere; }
+.ops-page .admin-live-list-scroll > :is(.admin-field, .admin-button, p) { margin: 12px 16px; }
 .ops-page h2, .ops-page h3 { margin: .25rem 0 .75rem; }
 .ops-page p { overflow-wrap: anywhere; }
 .ops-actions, .ops-report-meta { display:flex; flex-wrap:wrap; align-items:center; gap: .65rem; }
@@ -6,7 +14,7 @@
 .ops-grid, .ops-metrics, .ops-dashboard-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 200px),1fr)); gap: .85rem; }
 .ops-form, .ops-form-fields, .ops-filter-form, .ops-picker { display:grid; gap:.75rem; min-width:0; }
 .ops-form-fields { border:0; padding:0; margin:0; min-inline-size:0; }
-.ops-filter-form { padding:.25rem; }
+.ops-filter-form { padding: 16px; border-bottom: 1px solid var(--admin-line); }
 .ops-form input:not([type=checkbox]), .ops-form select, .ops-form textarea, .ops-filter-form input, .ops-filter-form select { width:100%; min-width:0; }
 .ops-form textarea { min-height:94px; resize:vertical; }
 .ops-options { display:grid; gap:.3rem; max-height:19rem; overflow:auto; border:1px solid #d7e1e8; border-radius:8px; padding:.4rem; }

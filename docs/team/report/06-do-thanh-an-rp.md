@@ -1,38 +1,41 @@
 # 06 · Đỗ Thành An — Điều hành cửa hàng, khuyến mãi và báo cáo Admin
 
-[Nhiệm vụ](../mission/06-do-thanh-an.md) · `feature/06-do-thanh-an-admin-operations` · nền Task 04 + Task 05 live trên dev 37d97db.
+[Nhiệm vụ](../mission/06-do-thanh-an.md) · [PR #47](https://github.com/SyleinIfinity/VeloAxis/pull/47) · `feature/06-do-thanh-an-admin-operations`
 
 ## Đã làm
 
-- Nhân viên: danh sách, tìm kiếm, lọc, phân trang/tổng server; chi tiết mã NV, liên hệ, trạng thái và hạn lời mời. Mời nhập tên, username, Gmail, điện thoại tùy chọn; chỉ xác nhận xếp thư, không hiện token. Gửi lại cho INVITED; thu hồi là cuối; khóa/mở/thu hồi có snapshot version, lý do và cảnh báo giao lại việc. Làm mới cache bộ chọn, đơn, đợt, báo cáo/audit sau thao tác.
-- Sự cố: trang riêng, lọc OPEN/IN_REVIEW/RESOLVED/CLOSED hoặc chưa đóng, hiển thị thời điểm, nội dung, người báo nếu tra được, liên kết đơn/SKU và quay lại. Đọc lại list trước khi ghi, chỉ cho chuyển tiếp OPEN → IN_REVIEW → RESOLVED → CLOSED; không tự thay tồn, đơn hay tiền.
-- Voucher: bỏ quick publish. Hai tab và detail routes, tạo/sửa/lưu trữ/khôi phục chương trình với phạm vi theo tên/mã; đợt nháp độc lập có kênh, tiêu đề, giờ Việt Nam, hạn mức và Staff. PUBLIC chỉ publish sau xác nhận, đọc lại version, dùng khóa idempotency ổn định theo đợt/version; nhãn đã lên lịch khác đã mở. TARGETED xem trước kỳ xét mua, khách và quota, xóa lựa chọn khi điều kiện đổi; **chặn publish tới khi Định xác nhận tiêu chí**. Phân công/gỡ, pause/resume/end theo API; giữ snapshot cũ, hiện impact khi xác nhận. Người nhận phân trang, tổng chọn/cấp/bỏ qua/giữ/dùng/hết hạn và metadata email.
-- Email: danh sách lọc VA/PH/VX, sự kiện, trạng thái, khoảng giờ Việt Nam; detail và attempts. Retry chỉ khi có đầy đủ bằng chứng thất bại đã xác nhận, đến hạn, không có kết quả bất định/tiếp nhận. Lý do, đọc lại trước ghi, khóa lặp; endpoint retry riêng trong đợt. Không thêm lượt voucher hay tự gửi lại thư mời/OTP.
-- Audit: limit recent 20/50/100/200; tác nhân nếu tra được, hành động, loại bản ghi và tóm tắt allowlist mã nghiệp vụ/trạng thái/version. Không hiện JSON, lý do tự do, nội dung thư, thông tin xác thực/UUID thô.
-- Dashboard: các nguồn đọc độc lập, tổng đơn, phiếu chờ duyệt, tồn thấp, sự cố mở và thư lỗi/chưa rõ; số đếm mở đúng danh sách, lỗi không thành 0. Link kiểm tra đầu/giữa/cuối ca, không giả lập tổng chưa có API hay biên bản giao ca. Reports: thời gian inclusive → exclusive, nhóm ngày/tháng/năm, TEST/LIVE, threshold, top_n; hiển thị tiền theo nguồn server, phương thức, kỳ, tỷ lệ hủy, top hàng, voucher, Staff, tồn hiện tại. Biểu đồ có giá trị và bảng thay thế. CSV dùng bộ lọc kết quả đang xem.
-- Sửa luồng từ Báo cáo/Tổng quan sang Kho: ổn định callback lưu bộ lọc dùng chung và bỏ qua cập nhật không thay đổi, tránh vòng lặp khi nhận tham số URL. Thêm ca E2E hồi quy `admin-report-inventory-06.spec.ts` (lọc tồn thấp, ngưỡng, đổi lọc/tab và mở SKU từ Báo cáo).
-- Giữ Staff, Storefront, chatbot, backend/schema/contract/dependencies. Không thêm fixture runtime hay ghi dev, không đổi route assistant. Admin thêm route riêng và CSS.
+| Khu vực | Cách vận hành |
+|---|---|
+| Nhân viên | Tìm, lọc và phân trang theo dữ liệu máy chủ. Mời, gửi lại lời mời, khóa, mở khóa hoặc thu hồi. Tách trạng thái kích hoạt khỏi trạng thái gửi thư và quyền IAP. Khi khóa hoặc thu hồi, kiểm tra việc cần bàn giao. |
+| Yêu cầu và sự cố | Tách khỏi trang Nhân viên. Mở đúng đơn hoặc SKU rồi quay lại phiếu. Đọc lại trước khi tiếp nhận, ghi kết quả và đóng. Đóng phiếu không tự điều chỉnh kho, hủy đơn hay hoàn tiền. |
+| Khuyến mãi | Tái sử dụng chương trình cho nhiều đợt độc lập. Khóa phát hành và phân công suốt lúc sửa hoặc lưu. Hỏi trước khi bỏ thay đổi. Lưu xong phải đọc lại đợt và chương trình. Khi xác nhận, kiểm tra phiên bản lần nữa và dùng khóa chống phát hành trùng. Có thể phân công, tạm dừng, tiếp tục và kết thúc đợt theo trạng thái. |
+| Hàng đợi email | Nhập mã, sự kiện, trạng thái, hai mốc giờ Việt Nam theo thứ tự bất kỳ. Áp dụng một lần về trang 1. Mở chi tiết rồi quay về đúng trang và bộ lọc. Bỏ lọc xóa cả phần chưa áp dụng. Chỉ cho xếp lại thư thất bại đủ điều kiện sau khi nhập lý do và đối chiếu lịch sử gửi. Không cấp lại voucher từ thao tác này. |
+| Nhật ký | Xem 20, 50, 100 hoặc 200 mục gần nhất, người thực hiện, đối tượng và thay đổi nghiệp vụ được phép. Ẩn dữ liệu xác thực, nội dung thư và lý do tự do. |
+| Đầu ca và cuối ca | Các nguồn trên Tổng quan tải độc lập. Lỗi từng nguồn có nút tải lại. Mở danh sách tương ứng, giữ bộ lọc khi chuyển từ báo cáo sang kho. Báo cáo tách TEST và LIVE, kỳ bán hàng và tồn hiện tại. CSV dùng sáu tham số của kết quả đang xem. |
+| Điều hướng | Sau khi ghép [#45](https://github.com/SyleinIfinity/VeloAxis/pull/45) và [#46](https://github.com/SyleinIfinity/VeloAxis/pull/46), giữ 14 mục Admin, gồm Trợ lý AI và Điều phối tư vấn. Giữ cơ chế đăng xuất nhiều tab, nhãn đơn và thanh toán, bộ sửa sản phẩm và các liên kết quay lại. |
 
 ## Chạy và xem
 
-- Theo [Local Setup](../../development/local-setup.md), dùng cấu hình hiện hành của nhóm, đúng schema và TLS. `npm --prefix frontend ci`, `npm --prefix frontend run dev:backoffice`, http://127.0.0.1:5180/login. Đọc các bản ghi hiện có; chỉ thử ghi và retry trên môi trường cô lập được phép.
-- Routes: /admin, /admin/staff, /admin/issues, /admin/vouchers, /admin/vouchers/programs/:id, /admin/vouchers/releases/:id, /admin/email-outbox, /admin/audit-logs, /admin/reports.
-- `node --experimental-strip-types --test frontend/tests/admin-orders-live.test.mjs frontend/tests/admin-catalog-inventory.test.mjs frontend/tests/admin-operations.test.mjs`
+Theo [Local Setup](../../development/local-setup.md), khởi động API và Backoffice bằng cấu hình nội bộ của nhóm. Chạy `npm --prefix frontend run dev:backoffice`, đăng nhập tại `http://127.0.0.1:5180/login` với quyền Admin và mở `/admin`. Các trang, chuyển hướng và giới hạn được mô tả trong [thiết kế Admin](../../design/admin-design.md).
 
-## Kiểm tra
+## Kiểm tra sau khi ghép nhánh
 
-- `npm --prefix frontend ci`, lint, typecheck cả hai app, build:backoffice, build:storefront: pass.
-- Unit frontend: **28/28 pass** (12 Task 06, 16 Task 04–05).
-- Backend guard/contract/permissions/serverless/env/CI/split web: **41/41 pass**, chỉ kiểm thử không cần DB thật.
-- `git diff --cached --check` và áp dụng patch trên baseline Task 04 + 05: pass.
-- 12 unit test Task 06: chuyển trạng thái Staff/sự cố/đợt, stale read, chặn TARGETED, retry hợp lệ và thiếu bằng chứng, giá trị integer, mốc Việt Nam và audit allowlist. Hồi quy 16 ca Task 04–05.
-- Playwright hồi quy vừa bổ sung chưa chạy được do môi trường kiểm thử thiếu executable Chromium; cần xác nhận lại trên máy phát triển. Chưa nghiệm thu giao diện toàn bộ, chưa tạo chương trình/đợt thật, chưa thử ghi đồng thời PostgreSQL, Mailtrap, GCS/worker; không báo hoàn thành nghiệm thu 06.
-- Các ca cần chạy ở lượt nghiệm thu (test DB cô lập): phân trang staff, hủy xác nhận, mời lại và xung đột phiên; sự cố đóng không có thao tác; tạo hai đợt cùng chương trình, public/scheduled/targeted bị chặn, pause/resume/end và không cấp trùng; thư thất bại vs unknown; audit đối chiếu tác nhân; summary và CSV ở ranh giới 31/12 cho TEST/LIVE, nguồn lỗi riêng; luồng đầu–cuối ca, desktop 1440px và mobile 320/390/768px; chạy E2E hồi quy hiện có.
+- Đã chạy lint, typecheck, build Backoffice và Storefront. Cả 28 kiểm thử đơn vị Admin đều đạt.
+- Playwright Chromium đạt 175/175 ca với cấu hình `playwright.split.config.ts` dùng phản hồi giả lập cho hai web. Bộ `admin-report-inventory-06.spec.ts` kiểm tra liên kết báo cáo tới kho, phát hành trong lúc sửa hoặc đang chờ đọc lại, thay đổi chương trình lúc xác nhận, cả hai thứ tự lọc thư, phân trang và thanh điều hướng trên hai tab danh mục.
+- Đo 18 trang và trạng thái ở 320, 390, 768 và 1440 px trên Chromium. Cả 72 lượt đều không tràn ngang. Thử menu bằng bàn phím, chuyển hướng từ ba đường dẫn cũ và đăng xuất.
+- Với FastAPI và PostgreSQL 17 cô lập, dùng dữ liệu thử riêng của bộ kiểm thử. Không chạy migration, tạo tài khoản hoặc phát hành voucher trên Cloud SQL dùng chung. Không gửi thư thật hay gọi Stripe. Thử nghiệm LIVE dưới đây chỉ là nhãn trên bản ghi cô lập.
+
+| Thử nghiệm | Kết quả quan sát |
+|---|---|
+| Nhân viên | Trang 2 hiện đúng mã nhân viên. Hủy tạm khóa giữ ACTIVE. Sửa từ hai phiên trả 409 ở phiên cũ, chặn gửi lại và cho mở khóa trên bản mới. Mời lại giữ nguyên số tài khoản. Hủy thu hồi giữ INVITED. Thu hồi xong không có nút mở lại. |
+| Vận hành trên 1440 và 390 px | Từ Tổng quan mở phiếu, theo liên kết SKU rồi quay lại. Tiếp nhận, ghi kết quả, đóng và tải lại thấy CLOSED. Tồn kho không đổi. Giả lập riêng nguồn đơn trả 503, năm nguồn khác vẫn hoạt động và tải lại khôi phục đủ sáu nguồn. |
+| Voucher | Đổi nháp công khai 8 lượt thành tặng riêng 1 lượt không gửi yêu cầu phát hành. Lưu lại công khai 3 lượt, hộp xác nhận và dữ liệu thực khớp 3, chỉ phát hành một lần. Tạm dừng, tiếp tục và kết thúc thành công. Chương trình `KM-000013` có đợt công khai hẹn giờ `PH-000013` và đợt riêng `PH-000014` chỉ xem trước. Cả hai chưa cấp lượt và không thêm thư. |
+| Thư và nhật ký | Với kết quả nhà cung cấp giả lập, chỉ thư FAILED_PERMANENT đủ điều kiện được xếp lại một lần. Thư OUTCOME_UNKNOWN vẫn bị chặn. Nhật ký hiện đúng mã quản trị và không lộ lý do tự do. |
+| Báo cáo và CSV | Từ 01 đến hết 31/12/2026, giờ Việt Nam. Khoản thu lúc 23 giờ 59 phút 59 giây được tính, 0h ngày 01/01 bị loại. Giao diện, API và CSV cùng trả 100.000 ₫ cho TEST và 200.000 ₫ cho LIVE. Đổi ngưỡng nhưng chưa áp dụng không làm sai CSV. 20 ca pytest về báo cáo và thử gửi lại thư đều đạt. |
 
 ## Phối hợp tiếp
 
-- Dương/Bin: chưa có API đếm việc theo nhân viên hoặc hàng chờ đơn chưa gán, COD chờ thu, đối soát, hàng hoàn; dùng liên kết theo bộ lọc sẵn có, không suy tổng từ trang. Chưa có API đối chiếu trạng thái gửi lời mời theo nhân viên; lời mời và kích hoạt tách biệt.
-- Backend: issues chưa version, pre-read không giải quyết race nguyên tử. Publish nhận version đợt nhưng không nhận version chương trình, vẫn có khe hở giữa đọc lại và publish. Tra SKU theo ID chưa có endpoint Admin, tra kho tối đa 1.000 bản ghi, không đoán mã ngoài phạm vi; cần API đọc trực tiếp. Audit chỉ recent, tra Admin khác chưa có endpoint, không lọc/paginate toàn lịch sử.
-- Định: chưa xác nhận tiêu chí khách thân thiết, giữ nháp/xem trước nhưng khóa phát hành TARGETED; việc chọn người chỉ ở phiên xem trước, chưa lưu danh sách vào backend. Wallet/recipients chưa có status ví từng người; tổng lấy từ DTO đợt. Retry kiểm tra nguồn được nhìn thấy, điều kiện lease/source/recipient/voucher còn do backend quyết định; không hiển thị payload để so khớp.
-- Khánh: báo cáo TEST/LIVE giữ nguyên bộ lọc CSV; số tiền không suy từ order list. Bộ lọc kỳ của đơn chưa hỗ trợ cùng phạm vi báo cáo nên không link các số theo kỳ sang danh sách khác. Xem dữ liệu mới khi refetch; form xung đột phải đóng/mở lại trước khi ghi.
-- Mạnh: giữ /admin/assistant, chưa mở /admin/support. Không tạo giao ca giả. Chưa có ảnh PR hoặc PR thật từ môi trường này.
+- Định xác nhận tiêu chí khách thân thiết. Giữ khóa phát hành thật `TARGETED` theo nhiệm vụ 06. Danh sách xem trước có thể gồm COD chưa thu hoặc giao dịch thử nghiệm. Trạng thái ví theo từng người chưa có trong phản hồi người nhận.
+- Backend cần kiểm tra phiên bản sự cố và phiên bản chương trình trong cùng giao dịch ghi. Kiểm tra trước khi gửi từ giao diện chưa loại được thay đổi đồng thời giữa hai yêu cầu. Tra SKU từ kho giới hạn ở 1.000 dòng đầu, nhật ký chỉ có danh sách gần nhất.
+- Dương và Bin phối hợp khi có tổng việc theo nhân viên, đơn chưa giao người xử lý, COD chưa thu, đối soát và hàng hoàn. Khánh đối chiếu báo cáo theo đúng chế độ tiền. Mạnh phụ trách hội thoại tại `/admin/support` và trợ lý tại `/admin/assistant`.
+- Chưa thử trên thiết bị cảm ứng vật lý, IAP thật, Mailtrap thật hoặc worker gửi thư ra ngoài. Không thay đổi schema, contract, dịch vụ hay cấu hình triển khai.

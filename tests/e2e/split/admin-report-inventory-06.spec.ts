@@ -270,3 +270,37 @@ for (const statusFirst of [false, true]) {
     for (const input of [code, event, status, since, until]) await expect(input).toHaveValue("");
   });
 }
+
+test("both catalog tabs keep the menu, title and sign-out within the viewport", async ({ page }) => {
+  await page.route("**/api/v1/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/internal/me") return route.fulfill({ json: admin });
+    if (path === "/api/v1/admin/categories" || path === "/api/v1/admin/brands")
+      return route.fulfill({ json: [] });
+    return route.fulfill({ status: 404, json: {} });
+  });
+  const menu = page.getByRole("button", { name: "Mở menu" });
+  const logout = page.getByRole("button", { name: "Đăng xuất", exact: true });
+  const title = page.locator(".admin-breadcrumb strong");
+  await page.goto(office + "/admin/catalog");
+  await expect(title).toHaveText("Danh mục & thương hiệu");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const tab of ["Danh mục", "Thương hiệu"]) {
+      const button = page.getByRole("button", { name: tab, exact: true });
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(logout).toBeInViewport({ ratio: 1 });
+      await expect(title).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (width <= 900) {
+        await expect(menu).toBeInViewport({ ratio: 1 });
+        await menu.click();
+        await expect(menu).toHaveAttribute("aria-expanded", "true");
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeFocused();
+      }
+    }
+  }
+});

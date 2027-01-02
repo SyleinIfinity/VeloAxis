@@ -31,7 +31,7 @@ function StaffDetail({id, onNotice}:{id:string;onNotice:(text:string)=>void}){
         ["Hạn lời mời",st.invitation_expires_at?formatDate(st.invitation_expires_at):"—"],
       ]}/>
       {st.status==="INVITED"&&<OpsNotice>Tài khoản đã được tạo nhưng chưa kích hoạt. Trạng thái liên kết không xác nhận Gmail đã nhận thư. Nếu thư lỗi, gửi lại lời mời cho tài khoản này, không tạo nhân viên lần nữa.</OpsNotice>}
-      <p>Quyền truy cập IAP do nhóm hạ tầng quản lý riêng. API chưa trả số việc còn mở theo nhân viên.</p>
+      <p>Nhóm hạ tầng cấp quyền truy cập IAP riêng. Trước khi khóa hoặc thu hồi tài khoản, hãy kiểm tra và bàn giao các việc còn mở.</p>
       <div className="ops-actions">
         {st.status==="INVITED"&&<button className="admin-button primary" disabled={detail.isFetching} onClick={()=>setAction({kind:"invite",staff:st})}>Gửi lại lời mời</button>}
         {staffTransitions(st.status).map(next=><button key={next} className="admin-button" disabled={detail.isFetching} onClick={()=>setAction({kind:next,staff:st})}>{transitionLabels[next]}</button>)}

@@ -14,7 +14,7 @@ import { Field } from "../../features/admin/catalog/adminCatalog";
 
 function Actor({row}:{row:Schema["AuditLogDTO"]}){
   const {internalUser}=useInternalAuth();
-  if(row.actor_type==="INTERNAL"&&row.internal_account_id)return <>{row.actor_role??"Nội bộ"} · {row.actor_role==="STAFF"||row.internal_account_id===internalUser?.id?<StaffName id={row.internal_account_id}/>:"Chưa có mã tác nhân qua API"}</>;
+  if(row.actor_type==="INTERNAL"&&row.internal_account_id)return <>{row.actor_role??"Nội bộ"} · {row.actor_role==="STAFF"||row.internal_account_id===internalUser?.id?<StaffName id={row.internal_account_id}/>:"Chưa xác định người thao tác"}</>;
   if(row.actor_type==="CUSTOMER"&&row.customer_id)return <>Khách · <CustomerLink id={row.customer_id}/></>;
   return <>{row.actor_type} · {row.actor_role??"Hệ thống"}</>;
 }
@@ -29,15 +29,15 @@ export function AuditLogsPage(){
   const [limit,setLimit]=useState(50);
   const logs=useQuery({queryKey:["admin","audit",limit],queryFn:({signal})=>read(api.GET("/api/v1/admin/audit-logs",{params:{query:{limit}},signal}))});
   return <div className="backoffice-page-stack ops-page">
-    <PageHeader title="Nhật ký quản trị" description="Chỉ đọc các thao tác gần nhất do máy chủ trả về."/>
+    <PageHeader title="Nhật ký quản trị" description="Đối chiếu người thực hiện, thời điểm và bản ghi liên quan."/>
     <Section title="Nhật ký gần nhất">
       <div className="ops-actions">
         <Field label="Số mục gần nhất"><select value={limit} onChange={e=>setLimit(Number(e.target.value))}>{[20,50,100,200].map(n=><option key={n} value={n}>{n}</option>)}</select></Field>
         <button className="admin-button" type="button" disabled={logs.isFetching} onClick={()=>void logs.refetch()}>Làm mới</button>
       </div>
-      <p>Chưa có bộ lọc toàn bộ lịch sử hoặc phân trang API. Chỉ hiển thị các trường nghiệp vụ an toàn; ẩn nội dung lý do tự do, JSON thô, thông tin xác thực và nội dung thư.</p>
+      <p>Danh sách hiển thị tối đa 200 thao tác gần nhất. Thông tin xác thực và nội dung thư được ẩn.</p>
       {logs.isPending?<LiveLoading/>:logs.isError?<LiveError error={logs.error} retry={()=>void logs.refetch()}/>:<>
-        <p>{logs.data.length} mục được trả về (giới hạn {limit})</p>
+        <p>{logs.data.length} mục gần nhất (giới hạn {limit})</p>
         {!logs.data.length?<p>Chưa có mục nhật ký.</p>:<OpsTable headers={["Thời điểm","Tác nhân","Hành động","Đối tượng","Thay đổi được phép"]}>{logs.data.map(row=>{
           const fields=safeAuditChanges(row.changes);
           return <tr key={row.id}><td>{formatDate(row.created_at)}</td><td><Actor row={row}/></td><td>{row.action}</td><td><Target row={row}/></td><td>{fields.length?<ul className="ops-compact-list">{fields.map(([label,value],i)=><li key={i}>{label}: {value}</li>)}</ul>:"Không có trường tóm tắt được phép"}</td></tr>;

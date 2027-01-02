@@ -65,7 +65,7 @@ export function ReportsPage(){
           <button className="admin-button" type="button" disabled={summary.isFetching} onClick={()=>void summary.refetch()}>Làm mới</button>
           <button className="admin-button" type="button" disabled={!summary.isSuccess||summary.isFetching||downloading} onClick={()=>void exportCsv()}>{downloading?"Đang tải CSV…":"Tải CSV của kết quả đang xem"}</button>
         </div>
-        <p>Ngày cuối được tính trọn ngày. API nhận mốc kết thúc là ngày kế tiếp, không bao gồm mốc đó. Áp dụng bộ lọc trước khi tải CSV.</p>
+        <p>Báo cáo tính trọn ngày kết thúc theo giờ Việt Nam. Áp dụng bộ lọc trước khi tải CSV để xuất đúng kỳ đang xem.</p>
       </form>
       {failure!=null&&<p role="alert">{errorMessage(failure)}</p>}
     </Section>

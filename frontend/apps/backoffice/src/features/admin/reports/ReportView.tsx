@@ -45,7 +45,7 @@ export function ReportView({data:s}:{data:Summary}){
   return <>
     <div className="ops-report-meta"><strong>Chế độ tiền: <span className="ops-mode">{mode}</span></strong><span>Cập nhật: {formatDate(s.as_of)} · {s.timezone}</span><span>Ngày đầu: {s.filters.from??"—"} · Mốc kết thúc (không tính): {s.filters.to??"—"}</span></div>
     <Section title="Tiền và kết quả trong kỳ">
-      <p>Tiền đã thu theo nguồn máy chủ. TEST và LIVE tách riêng; COD dev có thể thuộc LIVE. Số đơn, nhân viên và lượt voucher trong kỳ không phải chỉ số tiền.</p>
+      <p>Báo cáo tách tiền đã thu theo chế độ TEST và LIVE. Khi đối chiếu COD, hãy kiểm tra cả LIVE, kể cả khi đang dùng cửa hàng thử nghiệm. Các số liệu về đơn, nhân viên và lượt voucher tính theo kỳ đã chọn.</p>
       <div className="ops-metrics">
         <ReportMetric name="Tiền đã thu" value={formatVnd(s.paid_revenue_vnd)} mode={mode}/>
         <ReportMetric name="Đơn đã thu" value={number(s.paid_orders)} mode={mode}/>

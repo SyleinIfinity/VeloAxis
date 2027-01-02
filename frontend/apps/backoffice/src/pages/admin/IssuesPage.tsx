@@ -38,7 +38,7 @@ function IssueDetail({id}:{id:string}){
         ["Nội dung",issue.reason],["Người xử lý",issue.handled_by?<StaffName id={issue.handled_by}/>:"Chưa tiếp nhận"],
         ["Kết quả",issue.resolution||"Chưa ghi"],["Thời điểm kết quả/đóng",issue.closed_at?formatDate(issue.closed_at):"—"],
       ]}/>
-      <OpsNotice>Đóng phiếu chỉ ghi kết quả xử lý, không tự hủy đơn, cộng tồn hay hoàn tiền. API hiện chưa có phiên bản; không chỉnh cùng phiếu ở nhiều tab.</OpsNotice>
+      <OpsNotice>Đóng phiếu chỉ ghi kết quả xử lý, không tự hủy đơn, cộng tồn hay hoàn tiền. Chỉ chỉnh một phiếu ở một tab để tránh ghi đè.</OpsNotice>
       {next&&<button type="button" className="admin-button primary" disabled={data.isFetching} onClick={()=>setSnapshot(issue)}>{actions[next]}</button>}
     </Section>
     {snapshot&&issueNext(snapshot.status)&&<OperationDialog title={actions[issueNext(snapshot.status)!]} onClose={()=>setSnapshot(undefined)} label="Xác nhận" submit={async values=>{

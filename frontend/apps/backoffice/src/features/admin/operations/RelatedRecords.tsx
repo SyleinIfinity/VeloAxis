@@ -16,7 +16,7 @@ export function VariantLink({id,backTo}:{id:string;backTo?:string}){
   if(stock.isPending)return <span>Đang tra SKU…</span>;
   if(stock.isError)return <span>Chưa tra được SKU · <button className="admin-text-link" onClick={()=>void stock.refetch()}>Thử lại</button></span>;
   const row=stock.data.items.find(v=>v.variant_id===id);
-  if(!row)return <span>Chưa có mã SKU {stock.data.complete?"trong danh sách kho":"trong phạm vi tra cứu 1.000 SKU"}. Cần API đọc SKU theo ID.</span>;
+  if(!row)return <span>Không tìm thấy mã SKU {stock.data.complete?"trong danh sách kho":"trong 1.000 SKU đầu tiên"}. Hãy kiểm tra tại mục Kho hàng.</span>;
   return <Link to={"/admin/inventory?"+new URLSearchParams({tab:"stock",variant:id,sku:row.sku})} state={backTo?{fromOperations:backTo}:undefined}>{row.sku}</Link>;
 }
 export function CustomerLink({id}:{id:string}){

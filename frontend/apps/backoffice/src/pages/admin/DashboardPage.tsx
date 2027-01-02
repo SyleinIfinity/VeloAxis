@@ -48,7 +48,7 @@ export function DashboardPage(){
         <Link to="/admin/staff">Nhân viên và lời mời</Link>
         <Link to="/admin/issues?status=open">Tiếp nhận sự cố</Link>
       </div>
-      <OpsNotice>Chưa có API tổng riêng cho đơn chưa gán, COD chưa thu, giao dịch cần đối soát hay chờ nhận hàng hoàn. Các liên kết mở danh sách theo phạm vi API hiện hỗ trợ; không phải số đếm các hàng chờ này.</OpsNotice>
+      <OpsNotice>Mở chi tiết từng đơn để kiểm tra người phụ trách, tiền COD đã thu, giao dịch cần đối soát và hàng hoàn.</OpsNotice>
     </Section>
     <Section title="Cuối ca · kiểm tra trước bàn giao">
       <div className="ops-quick-links">
@@ -61,7 +61,7 @@ export function DashboardPage(){
         <Link to="/admin/reports">Báo cáo tiền, kho và CSV</Link>
         <Link to="/admin/audit-logs">Nhật ký gần nhất</Link>
       </div>
-      <p>Mở đúng đơn hoặc đợt để giao người tiếp nhận và đọc lại kết quả. Không có API biên bản bàn giao ca, chưa lưu biên bản giả ở frontend.</p>
+      <p>Trước khi bàn giao, mở từng đơn hoặc đợt khuyến mãi còn dang dở và kiểm tra người tiếp nhận.</p>
     </Section>
   </div>;
 }
