@@ -188,3 +188,85 @@ test("voucher publishing waits for a saved public draft and a fresh program", as
   expect(publishes).toEqual([{ key: "admin-publish-r1-v3", body: { version: 3, customer_ids: [] } }]);
   expect(release).toMatchObject({ status: "ACTIVE", channel: "PUBLIC", quota: 3 });
 });
+
+for (const statusFirst of [false, true]) {
+  test("email filters apply together and survive detail navigation, status " + (statusFirst ? "first" : "last"), async ({ page }) => {
+    await page.setViewportSize({ width: statusFirst ? 390 : 1440, height: 900 });
+    const list = "/api/v1/admin/email-outbox";
+    const requests: Record<string, string>[] = [];
+    const delivery = {
+      id: "mail-1", recipient: "customer@example.invalid", status: "FAILED_PERMANENT",
+      event_type: "ORDER_PAYMENT_SUCCEEDED", attempt_count: 1,
+      created_at: "2026-12-29T03:00:00Z", next_attempt_at: "2026-12-29T03:01:00Z",
+    };
+    await page.route("**/api/v1/**", route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/v1/internal/me") return route.fulfill({ json: admin });
+      if (url.pathname === list) {
+        requests.push(Object.fromEntries(url.searchParams));
+        return route.fulfill({ json: {
+          items: [delivery], total: 21, page: Number(url.searchParams.get("page")), page_size: 20,
+        } });
+      }
+      if (url.pathname === list + "/mail-1") return route.fulfill({ json: delivery });
+      if (url.pathname === list + "/mail-1/attempts") return route.fulfill({ json: emptyPage });
+      return route.fulfill({ status: 404, json: {} });
+    });
+    const home = office + "/admin/email-outbox";
+    const form = page.locator(".ops-filter-form");
+    const code = form.locator('[name="code"]');
+    const event = form.locator('[name="event"]');
+    const status = form.getByRole("combobox");
+    const since = form.locator('[name="since"]');
+    const until = form.locator('[name="until"]');
+    const apply = form.getByRole("button", { name: "Áp dụng bộ lọc" });
+    const reset = form.getByRole("button", { name: "Bỏ lọc" });
+    const row = page.locator(".admin-live-list-item").first();
+    await page.goto(home + "?page=2");
+    await expect(row).toBeVisible();
+    const before = requests.length;
+    if (statusFirst) await status.selectOption(delivery.status);
+    await code.fill("VA-000123");
+    await event.fill(delivery.event_type);
+    await since.fill("2026-12-29T09:15");
+    await until.fill("2026-12-28T12:45");
+    if (!statusFirst) await status.selectOption(delivery.status);
+    await apply.click();
+    await expect(form.getByRole("alert")).toBeVisible();
+    expect(requests).toHaveLength(before);
+    await expect(page).toHaveURL(home + "?page=2");
+    await until.fill("2026-12-30T12:45");
+    await apply.click();
+    const query = {
+      page: "1", page_size: "20", related_code: "VA-000123",
+      event_type: delivery.event_type, status: delivery.status,
+      since: "2026-12-29T02:15:00.000Z", until: "2026-12-30T05:45:00.000Z",
+    };
+    await expect.poll(() => requests.slice(before)).toEqual([query]);
+    await page.getByRole("button", { name: "Sau", exact: true }).click();
+    await expect.poll(() => requests.at(-1)).toEqual({ ...query, page: "2" });
+    const secondPage = page.url();
+    await row.click();
+    await expect(page.getByRole("heading", { name: "Chi tiết lần gửi" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Thử lại lần gửi" })).toHaveCount(0);
+    if (statusFirst) await page.getByRole("link", { name: /Danh sách email/ }).click();
+    else await page.goBack();
+    await expect(page).toHaveURL(secondPage);
+    await expect(code).toHaveValue("VA-000123");
+    await expect(event).toHaveValue(delivery.event_type);
+    await expect(status).toHaveValue(delivery.status);
+    await expect(since).toHaveValue("2026-12-29T09:15");
+    await expect(until).toHaveValue("2026-12-30T12:45");
+    await apply.click();
+    await expect(page).not.toHaveURL(/page=2/);
+    await expect(page.getByText("1/2 · 21 kết quả")).toBeVisible();
+    await expect.poll(() => requests.at(-1)).toEqual(query);
+    await reset.click();
+    await expect(page).toHaveURL(home);
+    await expect.poll(() => requests.at(-1)).toEqual({ page: "1", page_size: "20" });
+    await code.fill("PH-000001");
+    await status.selectOption("OUTCOME_UNKNOWN");
+    await reset.click();
+    for (const input of [code, event, status, since, until]) await expect(input).toHaveValue("");
+  });
+}
