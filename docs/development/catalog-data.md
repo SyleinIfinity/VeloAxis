@@ -1,6 +1,6 @@
 # Kết nối Storefront và nhập sản phẩm thật
 
-**Chưa phân công người nhập liệu.** Nhận API đọc từ [Dũng · 04](../team/mission/04-huynh-minh-dung.md). Phối hợp người quản lý catalog để duyệt giá và tồn. Không nhập dữ liệu vào DB chung trong bước thiết kế.
+**[Võ Hoàng Định · 06](../team/mission/06-vo-hoang-dinh.md)** chuẩn bị bộ dữ liệu thật cho xe đạp và phụ kiện, sau đó thêm thương hiệu và danh mục qua Backoffice. Phần tạo sản phẩm, SKU, nhập tồn và thử thanh toán ở mục 2–3 thuộc đợt tiếp theo, sau khi người quản lý xác nhận giá và tồn. Storefront dùng API đọc từ [Dũng · 04](../team/mission/04-huynh-minh-dung.md).
 
 ## 1. Nối giao diện User
 
